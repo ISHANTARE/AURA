@@ -1,3 +1,5 @@
+export 'platform_channel_error.dart';
+
 /// Platform channel name constants for AURA native Android integration.
 abstract class AuraChannels {
   static const String overlayMethod = 'aura/overlay';

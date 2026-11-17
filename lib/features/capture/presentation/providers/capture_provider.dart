@@ -259,6 +259,12 @@ class CaptureNotifier extends StateNotifier<CaptureState> {
         existingWorkspaces: existingWorkspaces,
       );
 
+      final isHighConfidence = outcome.result.confidence >= 0.90;
+      final isSafeIntent = outcome.result.intentType == 'create_alarm' ||
+          outcome.result.intentType == 'create_task' ||
+          outcome.result.intentType == 'create_reminder' ||
+          outcome.result.intentType == 'add_note';
+
       state = state.copyWith(
         status: CaptureStatus.confirming,
         intentResult: outcome.result,
@@ -267,6 +273,11 @@ class CaptureNotifier extends StateNotifier<CaptureState> {
         clearAiNotice: outcome.fallbackNotice == null,
         hardError: false,
       );
+
+      // High-confidence safe intents auto-save immediately (frictionless voice OS)
+      if (isHighConfidence && isSafeIntent && outcome.fallbackNotice == null) {
+        await confirmAndSave();
+      }
     } on LlmApiException catch (e) {
       // Config-level AI failure (bad key / dead model): never mask it —
       // surface an actionable error instead of silently degrading.

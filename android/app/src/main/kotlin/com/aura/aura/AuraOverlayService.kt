@@ -106,7 +106,10 @@ class AuraOverlayService : Service() {
         val savedX = prefs.getInt("orb_x", -(12 * density).toInt())
         val savedY = prefs.getInt("orb_y", (200 * density).toInt())
 
-        orbView = OrbCanvasView(this)
+        orbView = OrbCanvasView(this).apply {
+            contentDescription = "AURA Assistant Orb. Tap to capture voice command, long-press to open app."
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
         orbView.updateColor(currentColorHex)
 
         val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -152,7 +155,7 @@ class AuraOverlayService : Service() {
                         if (!isDragging) {
                             isLongPressed = true
                             orbView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            launchOrbMenu(params.x, params.y)
+                            launchMainActivity()
                         }
                     }
                 }
@@ -236,12 +239,9 @@ class AuraOverlayService : Service() {
         startActivity(intent)
     }
 
-    private fun launchOrbMenu(x: Int, y: Int) {
-        val intent = Intent(this, OrbMenuActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra("orb_x", x)
-            putExtra("orb_y", y)
-            putExtra("colorHex", currentColorHex)
+    private fun launchMainActivity() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         startActivity(intent)
     }

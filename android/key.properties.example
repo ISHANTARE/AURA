@@ -1,0 +1,19 @@
+# AURA Release Signing — key.properties
+# -------------------------------------------------------
+# Copy this file to android/key.properties and fill in your values.
+# key.properties is in .gitignore — NEVER commit it.
+#
+# To generate a keystore (run once, store the .jks file somewhere safe outside the repo):
+#
+#   keytool -genkey -v \
+#     -keystore ~/.keystores/aura-release.jks \
+#     -alias aura \
+#     -keyalg RSA \
+#     -keysize 4096 \
+#     -validity 10000
+#
+storePassword=<your-keystore-password>
+keyPassword=<your-key-password>
+keyAlias=aura
+storeFile=<absolute-path-to-aura-release.jks>
+

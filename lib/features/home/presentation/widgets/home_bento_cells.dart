@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
@@ -7,7 +7,7 @@ import '../../../../core/constants/spacing.dart';
 import '../../../../core/constants/typography.dart';
 import 'bento_card.dart';
 
-/// Bento Row 1 Left — URGENT cell.
+/// Bento Row 1 Left â€” URGENT cell.
 /// Shows up to 3 tasks due today or overdue.
 class UrgentCell extends StatelessWidget {
   const UrgentCell({
@@ -28,7 +28,7 @@ class UrgentCell extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header ──────────────────────────────────────────────────
+          // â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           Row(
             children: [
               Text('URGENT', style: AuraTypography.label),
@@ -46,11 +46,11 @@ class UrgentCell extends StatelessWidget {
           ),
           const SizedBox(height: AuraSpacing.sm),
 
-          // ── Divider ─────────────────────────────────────────────────
+          // â”€â”€ Divider â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           Container(height: 1, color: AuraColors.borderOf(context)),
           const SizedBox(height: AuraSpacing.sm),
 
-          // ── Content ─────────────────────────────────────────────────
+          // â”€â”€ Content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           if (items.isEmpty)
             Expanded(
               child: Center(
@@ -118,9 +118,9 @@ class _UrgentItem extends StatelessWidget {
   }
 }
 
-// ── ORB CELL ────────────────────────────────────────────────────────────────
+// â”€â”€ ORB CELL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/// Bento Row 1 Right — Orb call-to-action cell.
+/// Bento Row 1 Right â€” Orb call-to-action cell.
 /// Static representation of the floating orb (not the actual draggable orb).
 class OrbCell extends StatefulWidget {
   const OrbCell({super.key, required this.onTap});
@@ -222,9 +222,9 @@ class _OrbCellState extends State<OrbCell> with SingleTickerProviderStateMixin {
   }
 }
 
-// ── FOCUS CELL ──────────────────────────────────────────────────────────────
+// â”€â”€ FOCUS CELL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/// Bento Row 2 — TODAY'S FOCUS (full width).
+/// Bento Row 2 â€” TODAY'S FOCUS (full width).
 /// AI-suggested ordered task list.
 class FocusCell extends StatelessWidget {
   const FocusCell({
@@ -244,7 +244,7 @@ class FocusCell extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header ──────────────────────────────────────────────────
+          // â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           Row(
             children: [
               Text("TODAY'S FOCUS", style: AuraTypography.label),
@@ -254,7 +254,7 @@ class FocusCell extends StatelessWidget {
           Container(height: 1, color: AuraColors.borderMuted),
           const SizedBox(height: AuraSpacing.xs),
 
-          // ── Items ───────────────────────────────────────────────────
+          // â”€â”€ Items â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: AuraSpacing.sm),
@@ -337,9 +337,9 @@ class _FocusItem extends StatelessWidget {
   }
 }
 
-// ── NEXT UP CELL ─────────────────────────────────────────────────────────────
+// â”€â”€ NEXT UP CELL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/// Bento Row 3 Left — NEXT UP cell.
+/// Bento Row 3 Left â€” NEXT UP cell.
 class NextUpCell extends StatelessWidget {
   const NextUpCell({
     super.key,
@@ -449,9 +449,9 @@ class _NextUpItem extends StatelessWidget {
   }
 }
 
-// ── HABITS CELL ──────────────────────────────────────────────────────────────
+// â”€â”€ HABITS CELL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/// Bento Row 3 Right — HABITS cell.
+/// Bento Row 3 Right â€” HABITS cell.
 class HabitsCell extends StatelessWidget {
   const HabitsCell({
     super.key,
@@ -542,9 +542,9 @@ class _HabitRow extends StatelessWidget {
   }
 }
 
-// ── WORKSPACES CELL ──────────────────────────────────────────────────────────
+// â”€â”€ WORKSPACES CELL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/// Bento Row 4 — WORKSPACES horizontal scroll.
+/// Bento Row 4 â€” WORKSPACES horizontal scroll.
 class WorkspacesCell extends StatelessWidget {
   const WorkspacesCell({
     super.key,

@@ -1,3 +1,4 @@
+import 'package:aura/platform/overlay_channel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,6 +111,17 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<CaptureState>(captureProvider, (prev, next) {
+      if (next.status == CaptureStatus.savedSuccess && prev?.status != CaptureStatus.savedSuccess) {
+        Future.delayed(const Duration(milliseconds: 1400), () async {
+          if (!mounted) return;
+          ref.read(captureProvider.notifier).reset();
+          if (!context.mounted) return;
+          await VoiceCaptureOverlay.closeOverlay(context);
+        });
+      }
+    });
+
     final captureState = ref.watch(captureProvider);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
@@ -272,6 +284,58 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
           ),
         ),
 
+        // Quick actions menu popup
+        PopupMenuButton<String>(
+          tooltip: 'AURA Actions',
+          padding: EdgeInsets.zero,
+          icon: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AuraColors.bgElevated,
+              shape: BoxShape.circle,
+              border: Border.all(color: AuraColors.border, width: 1),
+            ),
+            child: const Icon(LucideIcons.moreVertical, color: AuraColors.textSecondary, size: 16),
+          ),
+          color: AuraColors.cardOf(context),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          onSelected: _handleMenuAction,
+          itemBuilder: (ctx) => [
+            const PopupMenuItem(
+              value: 'alarms',
+              child: Row(
+                children: [
+                  Icon(LucideIcons.alarmClock, size: 18),
+                  SizedBox(width: 8),
+                  Text('Open Alarms'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: 'notes',
+              child: Row(
+                children: [
+                  Icon(LucideIcons.fileText, size: 18),
+                  SizedBox(width: 8),
+                  Text('Open Notes'),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            const PopupMenuItem(
+              value: 'dismiss_orb',
+              child: Row(
+                children: [
+                  Icon(LucideIcons.eyeOff, size: 18, color: AuraColors.accentRed),
+                  SizedBox(width: 8),
+                  Text('Dismiss Floating Orb', style: TextStyle(color: AuraColors.accentRed)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 8),
         // Cancel (✕) button
         GestureDetector(
           onTap: () async {
@@ -290,7 +354,7 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
               border: Border.all(color: AuraColors.border, width: 1),
             ),
             child: const Icon(
-              Icons.close,
+              LucideIcons.x,
               color: AuraColors.textSecondary,
               size: 16,
             ),
@@ -520,6 +584,20 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
         ),
       ],
     );
+  }
+
+  Future<void> _handleMenuAction(String val) async {
+    HapticFeedback.selectionClick();
+    if (val == 'dismiss_orb') {
+      await OverlayChannel.stopOverlay();
+    } else if (val == 'alarms') {
+      await OverlayChannel.openAppRoute('/alarms');
+    } else if (val == 'notes') {
+      await OverlayChannel.openAppRoute('/notes');
+    }
+    if (mounted) {
+      await VoiceCaptureOverlay.closeOverlay(context);
+    }
   }
 
   String _getStatusLabel(CaptureStatus status) {

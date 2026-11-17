@@ -18,10 +18,13 @@ void notificationTapBackground(NotificationResponse response) async {
 
   try {
     final prefs = await SharedPreferences.getInstance();
+    final actions = prefs.getStringList('pending_bg_actions') ?? <String>[];
     if (actionId == NotificationService.actionMarkDone) {
-      await prefs.setString('pending_bg_action', 'MARK_DONE:$payload');
+      actions.add('MARK_DONE:');
+      await prefs.setStringList('pending_bg_actions', actions);
     } else if (actionId == NotificationService.actionSnooze30m) {
-      await prefs.setString('pending_bg_action', 'SNOOZE_30M:$payload');
+      actions.add('SNOOZE_30M:');
+      await prefs.setStringList('pending_bg_actions', actions);
     }
   } catch (e) {
     debugPrint('Background notification action error: $e');

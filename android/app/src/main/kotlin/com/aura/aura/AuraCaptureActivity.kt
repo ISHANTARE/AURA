@@ -1,7 +1,9 @@
 package com.aura.aura
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs
 import io.flutter.embedding.android.RenderMode
@@ -14,6 +16,7 @@ class AuraCaptureActivity : FlutterActivity() {
 
     companion object {
         const val CHANNEL_NAME = "aura/capture_activity"
+        private const val TAG = "AuraCaptureActivity"
     }
 
     private var captureChannel: MethodChannel? = null
@@ -35,6 +38,8 @@ class AuraCaptureActivity : FlutterActivity() {
         if (cached != null) {
             return cached
         }
+        
+        Log.w(TAG, "Cached capture engine missing; creating fallback engine")
         val engine = FlutterEngine(context.applicationContext).apply {
             navigationChannel.setInitialRoute("/capture-overlay")
             dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())

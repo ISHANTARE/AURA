@@ -1,4 +1,4 @@
-package com.aura.aura
+﻿package com.aura.aura
 
 import android.app.Activity
 import android.app.NotificationManager
@@ -48,10 +48,10 @@ object AuraChannelRegistrar {
         speechChannels.remove(engineId)?.destroy()
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // aura/overlay — single handler; includes ringtone picker when Activity
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // aura/overlay â€” single handler; includes ringtone picker when Activity
     // is available so MainActivity never double-registers this channel.
-    // ──────────────────────────────────────────────────────────────────────────
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     private fun registerOverlayChannel(
         context: Context,
         engine: FlutterEngine,
@@ -61,7 +61,7 @@ object AuraChannelRegistrar {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
 
-                    // ── Overlay service management ────────────────────────
+                    // â”€â”€ Overlay service management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                     "startOverlay" -> {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
                             !Settings.canDrawOverlays(context)
@@ -86,6 +86,16 @@ object AuraChannelRegistrar {
                             Log.e("AuraChannelRegistrar", "startOverlay failed: ${e.message}", e)
                             result.success(false)
                         }
+                    }
+
+                    "openAppRoute" -> {
+                        val route = call.argument<String>("route") ?: "/"
+                        val intent = Intent(context, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            putExtra("route", route)
+                        }
+                        context.startActivity(intent)
+                        result.success(true)
                     }
 
                     "stopOverlay" -> {
@@ -143,7 +153,7 @@ object AuraChannelRegistrar {
 
                     "ping" -> result.success("pong")
 
-                    // ── Ringtone picker — Activity required ───────────────
+                    // â”€â”€ Ringtone picker â€” Activity required â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
                     "pickSound" -> {
                         if (activity == null) { result.success(null); return@setMethodCallHandler }
                         val type = call.argument<String>("type") ?: "alarm"
@@ -214,9 +224,9 @@ object AuraChannelRegistrar {
             }
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // aura/share
-    // ──────────────────────────────────────────────────────────────────────────
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     private fun registerShareChannel(context: Context, engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "aura/share")
             .setMethodCallHandler { call, result ->
@@ -245,9 +255,9 @@ object AuraChannelRegistrar {
             }
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // com.aura.aura/dnd & com.aura.aura/dnd_events
-    // ──────────────────────────────────────────────────────────────────────────
+    // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     private fun registerDndChannels(context: Context, engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "com.aura.aura/dnd")
             .setMethodCallHandler { call, result ->

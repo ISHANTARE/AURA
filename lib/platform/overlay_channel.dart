@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+﻿import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'channels.dart';
 
@@ -55,6 +55,18 @@ class OverlayChannel {
     }
   }
 
+  /// Open main app at a specific route from the floating overlay
+  static Future<bool> openAppRoute(String route) async {
+    try {
+      final bool success =
+          await _channel.invokeMethod('openAppRoute', {'route': route}) ?? false;
+      return success;
+    } catch (e) {
+      debugPrint('[OverlayChannel] Error opening app route: ');
+      return false;
+    }
+  }
+
   /// Stop system-level floating orb overlay service
   static Future<bool> stopOverlay() async {
     try {
@@ -98,6 +110,7 @@ class OverlayChannel {
   static void listenToOrbTaps(VoidCallback onOrbTapped) {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onOrbTapped') {
+        HapticFeedback.mediumImpact();
         onOrbTapped();
       }
     });
@@ -135,7 +148,8 @@ class OverlayChannel {
         return Map<String, String>.from(res);
       }
     } on PlatformException catch (e) {
-      debugPrint('[OverlayChannel] Error picking sound: $e');
+      final err = PlatformChannelError.fromPlatformException(e);
+      debugPrint('[OverlayChannel] Error picking sound: $err');
     }
     return null;
   }
@@ -155,7 +169,8 @@ class OverlayChannel {
     try {
       await _channel.invokeMethod('clearNativePrefs');
     } on PlatformException catch (e) {
-      debugPrint('[OverlayChannel] Error clearing native prefs: $e');
+      final err = PlatformChannelError.fromPlatformException(e);
+      debugPrint('[OverlayChannel] Error clearing native prefs: $err');
     } on MissingPluginException catch (e) {
       debugPrint('[OverlayChannel] clearNativePrefs unavailable: $e');
     }

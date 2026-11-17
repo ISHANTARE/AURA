@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'channels.dart';
 
@@ -67,7 +68,9 @@ class ShareChannel {
           return SharedPayload.fromMap(decoded);
         }
       }
-    } on PlatformException catch (_) {
+    } on PlatformException catch (e) {
+      final err = PlatformChannelError.fromPlatformException(e);
+      debugPrint('[ShareChannel] getInitialSharePayload error: $err');
       return null;
     }
     return null;

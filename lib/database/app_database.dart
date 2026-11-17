@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -98,7 +98,7 @@ class AppDatabase extends _$AppDatabase {
                 await m.createTable(table);
               } catch (e) {
                 if (_isAlreadyExistsError(e)) {
-                  debugPrint('Migration v$from→v2: '
+                  debugPrint('Migration v$fromâ†’v2: '
                       'createTable(${table.actualTableName}) skipped (already exists).');
                 } else {
                   rethrow;
@@ -112,7 +112,7 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(items, items.parentId);
             } catch (e) {
               if (_isAlreadyExistsError(e)) {
-                debugPrint('Migration v$from→v3: addColumn(parent_id) skipped (already exists).');
+                debugPrint('Migration v$fromâ†’v3: addColumn(parent_id) skipped (already exists).');
               } else {
                 rethrow;
               }
@@ -124,7 +124,7 @@ class AppDatabase extends _$AppDatabase {
               await m.addColumn(items, items.soundUri);
             } catch (e) {
               if (_isAlreadyExistsError(e)) {
-                debugPrint('Migration v$from→v4: addColumn(sound_uri) skipped (already exists).');
+                debugPrint('Migration v$fromâ†’v4: addColumn(sound_uri) skipped (already exists).');
               } else {
                 rethrow;
               }
@@ -146,7 +146,7 @@ class AppDatabase extends _$AppDatabase {
                 await customStatement(sql);
               } catch (e) {
                 if (_isAlreadyExistsError(e)) {
-                  debugPrint('Migration v$from→v5: index already exists.');
+                  debugPrint('Migration v$fromâ†’v5: index already exists.');
                 } else {
                   rethrow;
                 }
@@ -155,6 +155,9 @@ class AppDatabase extends _$AppDatabase {
           }
         },
         beforeOpen: (details) async {
+          if (details.versionBefore != null && details.versionBefore! > schemaVersion) {
+            debugPrint('Database version is newer than supported app schema');
+          }
           await customStatement('PRAGMA busy_timeout = 10000;');
           await customStatement('PRAGMA foreign_keys = ON;');
           await customStatement('PRAGMA cache_size = 2000;');

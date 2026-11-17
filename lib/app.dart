@@ -131,42 +131,52 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
   Future<void> _processPendingBackgroundActions() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final pendingAction = prefs.getString('pending_bg_action');
-      if (pendingAction == null || pendingAction.isEmpty) return;
-
-      await prefs.remove('pending_bg_action');
-      final parts = pendingAction.split(':');
-      if (parts.length < 2) return;
-
-      final action = parts[0];
-      final payload = parts.sublist(1).join(':');
-      final rawItemId = payload.startsWith('item:') ? payload.substring(5) : payload;
-      final itemId = rawItemId.trim();
-
-      // Validate ID format: safe alphanumeric / UUID format (no SQL injection or arbitrary chars)
-      final idPattern = RegExp(r'^[a-zA-Z0-9_\-]{1,64}$');
-      if (!idPattern.hasMatch(itemId)) {
-        debugPrint('Discarding invalid pending background action item ID: $itemId');
-        return;
+      // Support both new list queue and legacy single item for migration
+      final actions = prefs.getStringList('pending_bg_actions') ?? <String>[];
+      final legacyAction = prefs.getString('pending_bg_action');
+      if (legacyAction != null && legacyAction.isNotEmpty) {
+        actions.add(legacyAction);
+        await prefs.remove('pending_bg_action');
       }
+
+      if (actions.isEmpty) return;
+      await prefs.remove('pending_bg_actions');
 
       final itemDao = ref.read(itemDaoProvider);
       final snoozeUseCase = ref.read(snoozeReminderUseCaseProvider);
+      final idPattern = RegExp(r'^[a-zA-Z0-9_\-]{1,64}$');
 
-      if (action == 'MARK_DONE') {
-        await itemDao.updateStatus(itemId, 'completed');
-      } else if (action == 'SNOOZE_30M') {
-        final item = await itemDao.getById(itemId);
-        if (item != null) {
-          await snoozeUseCase.execute(
-            reminderId: itemId,
-            taskTitle: item.title,
-            taskId: itemId,
-            preset: SnoozePreset.minutes30,
-          );
+      for (final pendingAction in actions) {
+        final parts = pendingAction.split(':');
+        if (parts.length < 2) continue;
+
+        final action = parts[0];
+        final payload = parts.sublist(1).join(':');
+        final rawItemId = payload.startsWith('item:') ? payload.substring(5) : payload;
+        final itemId = rawItemId.trim();
+
+        if (!idPattern.hasMatch(itemId)) {
+          debugPrint('Discarding invalid pending background action item ID: ');
+          continue;
+        }
+
+        if (action == 'MARK_DONE') {
+          await itemDao.updateStatus(itemId, 'completed');
+        } else if (action == 'SNOOZE_30M') {
+          final item = await itemDao.getById(itemId);
+          if (item != null) {
+            await snoozeUseCase.execute(
+              reminderId: itemId,
+              taskTitle: item.title,
+              taskId: itemId,
+              preset: SnoozePreset.minutes30,
+            );
+          }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Error processing pending background actions: ');
+    }
   }
 
   /// Unified notification tap grammar:

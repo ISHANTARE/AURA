@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +15,7 @@ import '../usecases/execute_ai_action_usecase.dart';
 ///
 /// Fixes applied (Audit FIX-04):
 ///   1. Routes ALL intent types through [ExecuteAiActionUseCase] (not just create_task).
-///   2. Resolves workspace dynamically from DB — never hardcodes 'w-general'.
+///   2. Resolves workspace dynamically from DB â€” never hardcodes 'w-general'.
 ///   3. Caps retry attempts at [_maxAttempts] to prevent an infinite retry loop.
 class OfflineQueueProcessor {
   final OfflineQueueDao _queueDao;
@@ -72,9 +72,10 @@ class OfflineQueueProcessor {
 
       for (final item in pending) {
         // Items already at the shared retry cap are marked failed, not
-        // processed — they stay visible to the user via the FAILED badge.
+        // processed â€” they stay visible to the user via the FAILED badge.
         if (item.attempts >= OfflineQueueDao.maxAttempts) {
           await _queueDao.markFailed(item.id);
+            await NotificationService().showInstantNotification(id: NotificationIds.offlineReview, title: 'Offline Voice Capture Failed', body: 'Voice capture could not be processed. Tap to review.', payload: 'route:/');
           continue;
         }
 
@@ -133,7 +134,7 @@ class OfflineQueueProcessor {
   }
 }
 
-// ── Riverpod Provider ─────────────────────────────────────────────────────────
+// â”€â”€ Riverpod Provider â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 final offlineQueueProcessorProvider = Provider<OfflineQueueProcessor>((ref) {
   final db = ref.watch(databaseProvider);

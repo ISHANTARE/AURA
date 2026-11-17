@@ -65,7 +65,9 @@ class SpeechChannel {
     try {
       final result = await _methodChannel.invokeMethod<bool>('isAvailable');
       return result ?? false;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      final err = PlatformChannelError.fromPlatformException(e);
+      _errorController.add(err.message);
       return false;
     }
   }
@@ -82,7 +84,8 @@ class SpeechChannel {
       );
       return result ?? false;
     } on PlatformException catch (e) {
-      _errorController.add(e.message ?? 'Failed to start listening');
+      final err = PlatformChannelError.fromPlatformException(e);
+      _errorController.add(err.message);
       return false;
     }
   }

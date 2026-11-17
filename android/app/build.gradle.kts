@@ -1,8 +1,21 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Load release signing credentials from android/key.properties (never committed to git).
+// If the file is absent (CI without secrets, debug builds) we fall back to the debug keystore
+// so the build never fails outright — just don't distribute that APK externally.
+val keyPropsFile = rootProject.file("key.properties")
+val keyProps = Properties()
+val hasReleaseKey = keyPropsFile.exists()
+if (hasReleaseKey) {
+    keyProps.load(FileInputStream(keyPropsFile))
 }
 
 android {
@@ -29,9 +42,26 @@ android {
         multiDexEnabled = true
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                keyAlias     = keyProps["keyAlias"]     as String
+                keyPassword  = keyProps["keyPassword"]  as String
+                storeFile    = file(keyProps["storeFile"] as String)
+                storePassword = keyProps["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Use the production keystore when key.properties exists; fall back to debug
+            // only for local test builds — never distribute a debug-signed APK externally.
+            signingConfig = if (hasReleaseKey)
+                signingConfigs.getByName("release")
+            else
+                signingConfigs.getByName("debug")
+
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

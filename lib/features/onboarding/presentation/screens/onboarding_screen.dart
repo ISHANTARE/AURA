@@ -1,3 +1,5 @@
+﻿import 'package:aura/core/security/secret_store.dart';
+import 'package:aura/core/services/permission_rationale_service.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +24,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _apiKeyController = TextEditingController();
   String? _nameError;
   int _currentPage = 0;
 
@@ -32,6 +35,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void dispose() {
     _pageController.dispose();
     _nameController.dispose();
+    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -42,9 +46,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _completeOnboarding() async {
     final name = _nameController.text.trim();
-    if (_isNameValid) {
-      await ref.read(userNameProvider.notifier).setName(name);
-    }
+    if (_isNameValid) { await ref.read(userNameProvider.notifier).setName(name); }
+    final key = _apiKeyController.text.trim();
+    if (key.isNotEmpty) { await SecretStore().writeApiKey(key); }
 
     // Persist selected workspaces into SQLite so they appear in the Workspaces tab.
     if (_selectedWorkspaces.isNotEmpty) {
@@ -68,7 +72,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           );
           colourIdx++;
         } catch (e) {
-          // IDs are fresh UUIDs, so this can only be a real DB failure —
+          // IDs are fresh UUIDs, so this can only be a real DB failure â€”
           // log it instead of pretending duplicates were skipped.
           debugPrint('Onboarding: workspace "$wsName" insert failed: $e');
         }
@@ -116,7 +120,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: [
                   // Dot Indicators
                   Row(
-                    children: List.generate(4, (index) {
+                    children: List.generate(5, (index) {
                       final isSelected = _currentPage == index;
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 200),
@@ -148,7 +152,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 children: [
                   _buildWelcomeSlide(),
                   _buildPermissionsSlide(),
-                  _buildWorkspacesSlide(),
+                    _buildAiSetupSlide(),
+                    _buildWorkspacesSlide(),
                   _buildTryItNowSlide(),
                 ],
               ),
@@ -284,7 +289,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               title: 'Floating Orb Overlay',
               desc: 'Allows the AURA orb to float above all apps.',
               onRequest: () async {
-                await Permission.systemAlertWindow.request();
+                await PermissionRationaleService.requestOverlayWithRationale(context);
               },
             ),
             const SizedBox(height: 16),
@@ -293,7 +298,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               title: 'Microphone Access',
               desc: 'Required for real-time voice capture.',
               onRequest: () async {
-                await Permission.microphone.request();
+                await PermissionRationaleService.requestMicrophoneWithRationale(context);
               },
             ),
             const SizedBox(height: 16),
@@ -302,7 +307,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               title: 'Notifications',
               desc: 'Ensures deadlines and reminders reach you.',
               onRequest: () async {
-                await Permission.notification.request();
+                await PermissionRationaleService.requestNotificationWithRationale(context);
               },
             ),
             const SizedBox(height: 16),
@@ -340,6 +345,61 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   // Slide 3: First Workspaces
+    // Slide: AI Engine Setup (UX-02)
+  Widget _buildAiSetupSlide() {
+    return Padding(
+      padding: const EdgeInsets.all(AuraSpacing.xl),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(LucideIcons.sparkles, size: 48, color: AuraColors.accentOrange),
+            const SizedBox(height: 16),
+            Text('Connect AI Engine', style: AuraTypography.display.copyWith(fontSize: 26)),
+            const SizedBox(height: 8),
+            Text(
+              'AURA uses Google Gemini 2.0 Flash to parse your speech into tasks, deadlines, and reminders.',
+              style: AuraTypography.bodySmall,
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              controller: _apiKeyController,
+              decoration: InputDecoration(
+                labelText: 'Gemini API Key (Optional)',
+                hintText: 'AIzaSy...',
+                prefixIcon: const Icon(LucideIcons.key),
+                filled: true,
+                fillColor: AuraColors.bgCard,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AuraColors.accentOrange.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AuraColors.accentOrange.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.alertCircle, size: 20, color: AuraColors.accentOrange),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'If skipped, voice capture operates in offline rule-based mode. You can set this later in Settings.',
+                      style: AuraTypography.bodySmall.copyWith(color: AuraColors.accentOrange),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildWorkspacesSlide() {
     const suggestions = ['Personal', 'Work', 'Health', 'Finance', 'Projects', 'Studies'];
 

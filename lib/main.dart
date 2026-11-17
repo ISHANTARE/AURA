@@ -17,17 +17,24 @@ Future<void> main() async {
     // If .env is missing, app runs using fallback or defaults
   }
 
-  // Migrate any legacy plaintext API key into encrypted storage.
-  await SecretStore().migrateLegacyKey();
+  // Startup watchdog (REL-04) guards against hanging async services on cold launch
+  try {
+    await Future.any([
+      Future.wait([
+        SecretStore().migrateLegacyKey(),
+        NotificationService().initialize(),
+      ]),
+      Future.delayed(const Duration(seconds: 8)),
+    ]);
+  } catch (e) {
+    debugPrint('Startup initialization watchdog: $e');
+  }
 
-  // Initialize local notifications (channels + timezone)
-  final notificationService = NotificationService();
-  await notificationService.initialize();
   // Defer permission request to post-frame so the plugin context is fully
-  // bound — prevents NullPointerException on Android 16 cold launch.
+  // bound - prevents NullPointerException on Android 16 cold launch.
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     try {
-      await notificationService.requestPermissions();
+      await NotificationService().requestPermissions();
     } catch (e) {
       debugPrint('Notification permissions deferred: $e');
     }

@@ -22,7 +22,13 @@ class AuraBootReceiver : BroadcastReceiver() {
                     this.action = "START_ORB"
                 }
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try {
+                            context.startForegroundService(serviceIntent)
+                        } catch (fgsEx: android.app.ForegroundServiceStartNotAllowedException) {
+                            android.util.Log.w("AuraBootReceiver", "ForegroundServiceStartNotAllowedException on Android 12+: ${fgsEx.message}")
+                        }
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         context.startForegroundService(serviceIntent)
                     } else {
                         context.startService(serviceIntent)
