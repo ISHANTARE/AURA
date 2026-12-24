@@ -19,29 +19,44 @@ class _FloatingCaptureOverlayScreenState
     extends ConsumerState<FloatingCaptureOverlayScreen> {
   static const _captureActivityChannel = MethodChannel('aura/capture_activity');
 
+  /// Whether AuraCaptureActivity says this screen is really on display.
+  bool _onDisplay = false;
+
   @override
   void initState() {
     super.initState();
     ref.read(themeModeProvider.notifier).reloadThemeMode();
     ref.read(themeAccentProvider.notifier).reloadAccent();
 
+    // Never start the microphone from here. This screen is also built in the
+    // hidden engine that MainActivity prepares on every launch. A message sent
+    // before this handler exists is buffered by Flutter and delivered now.
     _captureActivityChannel.setMethodCallHandler((call) async {
-      if (call.method == 'restartCapture') {
-        ref.read(themeModeProvider.notifier).reloadThemeMode();
-        ref.read(themeAccentProvider.notifier).reloadAccent();
-        await ref.read(captureProvider.notifier).cancelCapture();
-        if (mounted) {
-          ref.read(captureProvider.notifier).startCapture();
-        }
+      switch (call.method) {
+        case 'restartCapture':
+          await _onDisplayed();
+        case 'captureHidden':
+          _onDisplay = false;
+          await ref.read(captureProvider.notifier).onSheetHidden();
       }
       return null;
     });
+  }
 
-    // Start capture immediately after handler is registered so we don't
-    // race with the onResume-triggered restartCapture from the native side.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(captureProvider.notifier).startCapture();
-    });
+  @override
+  void dispose() {
+    _captureActivityChannel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _onDisplayed() async {
+    _onDisplay = true;
+    ref.read(themeModeProvider.notifier).reloadThemeMode();
+    ref.read(themeAccentProvider.notifier).reloadAccent();
+    await ref.read(captureProvider.notifier).cancelCapture();
+    if (mounted && _onDisplay) {
+      await ref.read(captureProvider.notifier).startCapture();
+    }
   }
 
   @override

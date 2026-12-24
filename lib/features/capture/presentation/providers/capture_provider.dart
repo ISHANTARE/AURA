@@ -128,7 +128,14 @@ class CaptureNotifier extends StateNotifier<CaptureState> {
     final prefs = await SharedPreferences.getInstance();
     final localeId = prefs.getString(kVoiceLocalePrefKey);
 
+    // Cancelled while we were preparing: the microphone must stay off.
+    if (!mounted || state.status != CaptureStatus.starting) return;
+
     final success = await _speechChannel.startListening(localeId: localeId);
+    if (!mounted || state.status != CaptureStatus.starting) {
+      await _speechChannel.cancelListening();
+      return;
+    }
     if (success) {
       state = state.copyWith(status: CaptureStatus.listening);
       _resetSilenceTimer();
@@ -386,7 +393,18 @@ class CaptureNotifier extends StateNotifier<CaptureState> {
     _silenceTimer?.cancel();
     await _speechChannel.cancelListening();
     await _cancelSubscriptions();
+    if (!mounted) return;
     state = const CaptureState(status: CaptureStatus.idle);
+  }
+
+  /// Turn the microphone off because the capture sheet is no longer visible.
+  /// Typed text and captures already being processed or confirmed are kept.
+  Future<void> onSheetHidden() async {
+    if (!mounted) return;
+    if (state.status == CaptureStatus.starting ||
+        state.status == CaptureStatus.listening) {
+      await cancelCapture();
+    }
   }
 
   /// Reset state to idle. Awaits subscription cancellation so a late speech

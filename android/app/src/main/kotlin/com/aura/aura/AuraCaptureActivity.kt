@@ -80,4 +80,10 @@ class AuraCaptureActivity : FlutterActivity() {
             channel.invokeMethod("restartCapture", null)
         }
     }
+
+    override fun onStop() {
+        // The engine outlives this activity, so tell it to turn the microphone off.
+        captureChannel?.invokeMethod("captureHidden", null)
+        super.onStop()
+    }
 }

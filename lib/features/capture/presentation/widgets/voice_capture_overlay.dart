@@ -80,6 +80,9 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
   late final AnimationController _pulseController;
   late final Animation<double> _glowAnimation;
 
+  /// The capture this sheet started, so that closing the sheet can stop it.
+  CaptureNotifier? _ownedCapture;
+
   @override
   void initState() {
     super.initState();
@@ -96,14 +99,19 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
 
     // Auto-start capture on overlay launch (only when not managed externally)
     if (widget.autoStart) {
+      final notifier = ref.read(captureProvider.notifier);
+      _ownedCapture = notifier;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.read(captureProvider.notifier).startCapture();
+        if (mounted) notifier.startCapture();
       });
     }
   }
 
   @override
   void dispose() {
+    // Deferred: providers must not change while the tree is being torn down.
+    final notifier = _ownedCapture;
+    if (notifier != null) Future.microtask(notifier.onSheetHidden);
     _textController.dispose();
     _pulseController.dispose();
     super.dispose();
