@@ -81,15 +81,31 @@ class _CaptureOverlayState extends ConsumerState<CaptureOverlay> {
         _saved == null &&
         (state is CaptureReview ||
             state is CaptureReading ||
+            state is CaptureListening ||
             (state is CaptureReady &&
                 ref.read(captureProvider.notifier).draft.trim().isNotEmpty));
     if (isUnfinished) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
+    // Its words must not get into the new one.
+    ref.invalidate(captureProvider);
     setState(() {
       _round++;
       _saved = null;
       _isOpen = true;
     });
+  }
+
+  bool _isAsking = false;
+
+  /// The user taps beside the sheet or goes back.
+  Future<void> _leave() async {
+    if (_isAsking) return;
+    _isAsking = true;
+    final mayClose = _saved != null ||
+        !ref.read(isCorrectedProvider) ||
+        await mayLoseCorrections(context);
+    _isAsking = false;
+    if (mayClose && mounted) await _close();
   }
 
   Future<void> _close() async {
@@ -115,7 +131,7 @@ class _CaptureOverlayState extends ConsumerState<CaptureOverlay> {
     final saved = _saved;
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (didPop, _) => _close(),
+      onPopInvokedWithResult: (didPop, _) => _leave(),
       child: Scaffold(
         backgroundColor: Colors.black54,
         resizeToAvoidBottomInset: false,
@@ -127,7 +143,7 @@ class _CaptureOverlayState extends ConsumerState<CaptureOverlay> {
                 button: true,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: _close,
+                  onTap: _leave,
                 ),
               ),
             ),
@@ -177,7 +193,7 @@ class _SavedViewState extends State<_SavedView> {
     final theme = Theme.of(context);
     return SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Gaps.l, 0, Gaps.l, Gaps.l),
         child: PageWidth(
           child: Column(

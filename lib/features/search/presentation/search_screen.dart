@@ -47,26 +47,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
-          title: TextField(
-            controller: _controller,
-            autofocus: true,
-            textInputAction: TextInputAction.search,
-            onChanged: _changed,
-            decoration: InputDecoration(
-              hintText: 'Search tasks and notes',
-              filled: false,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              suffixIcon: IconButton(
-                tooltip: 'Clear',
-                icon: const Icon(Icons.close),
-                onPressed: () {
-                  _controller.clear();
-                  _changed('');
-                },
-              ),
-            ),
-          ),
+          title: Named('Search',
+              child: TextField(
+                controller: _controller,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onChanged: _changed,
+                decoration: InputDecoration(
+                  hintText: 'Search tasks and notes',
+                  filled: false,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  suffixIcon: IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      _controller.clear();
+                      _changed('');
+                    },
+                  ),
+                ),
+              )),
         ),
         body: _query.isEmpty
             ? const Notice(

@@ -114,6 +114,13 @@ final captureProvider =
     NotifierProvider.autoDispose<CaptureController, CaptureState>(
         CaptureController.new);
 
+/// The review in which the user has corrected something.
+final correctedReviewProvider = StateProvider<CaptureReview?>((_) => null);
+
+/// Whether closing the sheet now would lose a correction.
+final isCorrectedProvider = Provider.autoDispose((ref) =>
+    identical(ref.watch(correctedReviewProvider), ref.watch(captureProvider)));
+
 /// One capture from the first word until it is saved.
 class CaptureController extends AutoDisposeNotifier<CaptureState> {
   /// Goes up with every step, so that a late answer of an earlier one is
@@ -493,11 +500,6 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     final throwAway = _throwAway;
     _throwAway = null;
     await (await throwAway)?.call();
-  }
-
-  Future<void> undo(Saved saved) async {
-    await saved.undo?.call();
-    if (!_isDisposed) edit('');
   }
 }
 

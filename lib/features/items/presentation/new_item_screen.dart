@@ -80,20 +80,12 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
               _draft.recurrence != null ||
               (_draft.place?.trim().isNotEmpty ?? false));
 
-  /// What is missing, or null if the item can be saved.
-  String? get _missing => switch (_draft.type) {
-        ItemType.alarm =>
-          _draft.time == null ? 'Choose a time for the alarm' : null,
-        ItemType.note => _words.isEmpty ? 'Write something first' : null,
-        _ => _draft.title.trim().isEmpty ? 'Give it a name first' : null,
-      };
-
   /// Returns whether it is saved. Pressing twice saves once.
   Future<bool> _save() =>
       _saving ??= _trySave().whenComplete(() => _saving = null);
 
   Future<bool> _trySave() async {
-    if (_missing case final missing?) {
+    if (_draft.missing case final missing?) {
       showDone(context, missing);
       return false;
     }
@@ -116,13 +108,7 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
   }
 
   Future<Item> _store() async {
-    var draft = _draft;
-    if (draft.title.trim().isEmpty) {
-      draft = draft.copyWith(
-          title: draft.type == ItemType.alarm
-              ? 'Alarm'
-              : draft.notes!.trim().split('\n').first);
-    }
+    final draft = _draft.named;
     final kept = await _kept;
     if (kept == null) return _service.create(draft);
     await _service.edit(kept.id, draft);

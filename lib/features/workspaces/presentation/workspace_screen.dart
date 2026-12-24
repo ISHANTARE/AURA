@@ -83,11 +83,11 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     if (w == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: workspace.isLoading
-            ? null
-            : const Notice(
+        body: workspace.hasValue
+            ? const Notice(
                 icon: Icons.search_off,
-                title: 'This workspace no longer exists'),
+                title: 'This workspace no longer exists')
+            : Live(workspace, builder: (_) => const SizedBox.shrink()),
       );
     }
     final items = ref.watch(_itemsProvider(id));
@@ -99,7 +99,17 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           children: [
             WorkspaceBadge.of(w, size: 32),
             const SizedBox(width: Gaps.m),
-            Expanded(child: Text(w.name, overflow: TextOverflow.ellipsis)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(w.name, overflow: TextOverflow.ellipsis),
+                  if (w.isArchived)
+                    Text('Archived',
+                        style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
           ],
         ),
         actions: [
@@ -135,11 +145,18 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                 leadingIcon: Icon(w.isArchived
                     ? Icons.unarchive_outlined
                     : Icons.archive_outlined),
-                onPressed: () => attempt(
-                    context,
-                    () => ref
-                        .read(workspaceServiceProvider)
-                        .setArchived(id, archived: !w.isArchived)),
+                onPressed: () {
+                  final service = ref.read(workspaceServiceProvider);
+                  final wasArchived = w.isArchived;
+                  changeWithUndo(
+                      context,
+                      wasArchived
+                          ? '${w.name} is back'
+                          : '${w.name} is in the archive', () async {
+                    await service.setArchived(id, archived: !wasArchived);
+                    return () => service.setArchived(id, archived: wasArchived);
+                  });
+                },
                 child: Text(w.isArchived ? 'Bring back' : 'Archive'),
               ),
               MenuItemButton(

@@ -18,7 +18,7 @@ enum AiProblem {
   answer,
 }
 
-/// Why the AI provider could not help. [message] is written for the user.
+/// Why the AI service could not help. [message] is written for the user.
 class AiException implements Exception {
   const AiException(this.problem, this.message);
 
@@ -86,19 +86,19 @@ class AiClient {
       return _readAnswer(response);
     } on TimeoutException {
       throw const AiException(
-          AiProblem.temporary, 'The AI provider took too long to answer.');
+          AiProblem.temporary, 'The AI service took too long to answer.');
     } on SocketException {
       throw const AiException(
-          AiProblem.temporary, 'The AI provider could not be reached.');
+          AiProblem.temporary, 'The AI service could not be reached.');
     } on HandshakeException {
       throw const AiException(AiProblem.temporary,
-          'A safe connection to the AI provider was not possible.');
+          'A safe connection to the AI service was not possible.');
     } on http.ClientException {
       throw AiException(
           AiProblem.temporary,
           request?._isCancelled ?? false
               ? 'Stopped.'
-              : 'The AI provider could not be reached.');
+              : 'The AI service could not be reached.');
     } on AiException {
       rethrow;
     } catch (_) {
@@ -119,24 +119,24 @@ class AiClient {
         code == 403 ||
         (code == 400 && body.contains('api key'))) {
       throw const AiException(
-          AiProblem.settings, 'The AI provider did not accept your key.');
+          AiProblem.settings, 'The AI service did not accept your key.');
     }
     if (code == 400 || code == 404) {
       throw AiException(
           AiProblem.settings,
-          'The AI provider does not know the model "${settings.model}", '
+          'The AI service does not know the model "${settings.model}", '
           'or it cannot be used with your key.');
     }
     if (code == 402) {
       throw const AiException(AiProblem.settings,
-          'Your account with the AI provider has no credit left.');
+          'Your account with the AI service has no credit left.');
     }
     if (code == 429) {
       throw const AiException(AiProblem.temporary,
-          'You have reached the limit of your AI provider for now.');
+          'You have reached the limit of your AI service for now.');
     }
     throw AiException(AiProblem.temporary,
-        'The AI provider has a problem at the moment ($code).');
+        'The AI service has a problem at the moment ($code).');
   }
 
   Map<String, Object?> _readAnswer(http.Response response) {

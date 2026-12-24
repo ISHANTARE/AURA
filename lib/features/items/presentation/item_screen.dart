@@ -171,6 +171,27 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     }
   }
 
+  /// A repeating item moves on when it is done, so a second visit would do the
+  /// next day by mistake.
+  Future<void> _finish() async {
+    final now = ref.read(nowProvider);
+    final next = widget.item.storedTime;
+    if (widget.item.isRecurring &&
+        next != null &&
+        dayOf(next).isAfter(dayOf(now)) &&
+        !await confirm(context,
+            title: 'Done already?',
+            text: 'The next time is ${_inSentence(
+              context.timeText.day(next, now: now),
+            )}.',
+            action: 'Done')) {
+      return;
+    }
+    await _leaveAfter((item) => toggleDone(context, ref, item, isDone: false));
+  }
+
+  static String _inSentence(String day) => day == 'Tomorrow' ? 'tomorrow' : day;
+
   /// Saves, closes the page and runs [action] with the item as it is now.
   /// A second tap does nothing.
   Future<void> _leaveAfter(Future<void> Function(Item item) action) async {
@@ -287,8 +308,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
                         label: const Text('Open again'),
                       )
                     : FilledButton.icon(
-                        onPressed: () => _leaveAfter((item) =>
-                            toggleDone(context, ref, item, isDone: false)),
+                        onPressed: _finish,
                         icon: const Icon(Icons.check),
                         label: const Text('Mark as done'),
                       ),
@@ -374,12 +394,13 @@ class _StepsState extends ConsumerState<_Steps> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Edit step'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (text) => Navigator.pop(context, text),
-        ),
+        content: Named('Step',
+            child: TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              onSubmitted: (text) => Navigator.pop(context, text),
+            )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
@@ -436,25 +457,26 @@ class _StepsState extends ConsumerState<_Steps> {
               ),
             Padding(
               padding: const EdgeInsets.only(left: Gaps.l),
-              child: TextField(
-                controller: _controller,
-                focusNode: _focus,
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  hintText: 'Add a step',
-                  filled: false,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  suffixIcon: IconButton(
-                    tooltip: 'Add step',
-                    icon: const Icon(Icons.add),
-                    onPressed: _add,
-                  ),
-                ),
-                onSubmitted: (_) => _add(),
-              ),
+              child: Named('New step',
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: _focus,
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      hintText: 'Add a step',
+                      filled: false,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      suffixIcon: IconButton(
+                        tooltip: 'Add step',
+                        icon: const Icon(Icons.add),
+                        onPressed: _add,
+                      ),
+                    ),
+                    onSubmitted: (_) => _add(),
+                  )),
             ),
           ],
         ),

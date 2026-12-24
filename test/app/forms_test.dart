@@ -430,6 +430,109 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('an event that repeats keeps its end', (tester) async {
+    final db = await openItem(
+        tester,
+        ItemDraft(
+            type: ItemType.event,
+            title: 'Class',
+            time: inDays(1, 14),
+            end: inDays(1, 15)));
+    await tap(tester, 'Repeat');
+    // The day after the one that was chosen, so the start moves.
+    final other = inDays(2).weekday;
+    await tap(
+        tester, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][other - 1]);
+    await tap(tester, 'Use these days');
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    final item = await parent(db);
+    expect(item.recurrence, Recurrence.weekly([other]));
+    expect(item.storedTime, inDays(2, 14));
+    expect(
+        item.storedEnd!.difference(item.storedTime!), const Duration(hours: 1));
+    await closeApp(tester);
+  });
+
+  testWidgets('a repeating task is done early only on purpose', (tester) async {
+    final db = await openItem(
+        tester,
+        ItemDraft(
+            type: ItemType.task,
+            title: 'Water plants',
+            time: inDays(1),
+            recurrence: Recurrence.daily));
+    await tap(tester, 'Mark as done');
+    expect(find.text('The next time is tomorrow.'), findsOneWidget);
+    await tap(tester, 'Cancel');
+    expect((await parent(db)).storedTime, inDays(1));
+    await tap(tester, 'Mark as done');
+    await tap(tester, find.widgetWithText(FilledButton, 'Done'));
+    expect((await parent(db)).storedTime, inDays(2));
+    await closeApp(tester);
+  });
+
+  testWidgets('a place can be seen and removed on a task, too', (tester) async {
+    final db = await openItem(
+        tester,
+        const ItemDraft(
+            type: ItemType.task, title: 'Parcel', place: 'Post office'));
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Post office'), 'Kiosk');
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect((await parent(db)).location, 'Kiosk');
+    await closeApp(tester);
+  });
+
+  testWidgets('a filled field still has a name for screen readers',
+      (tester) async {
+    await openItem(
+        tester,
+        const ItemDraft(
+            type: ItemType.task, title: 'Parcel', notes: 'Bring the card'));
+    for (final name in ['Title', 'Notes']) {
+      expect(
+          find.descendant(
+              of: find.bySemanticsLabel(name),
+              matching: find.byType(TextField)),
+          findsOneWidget,
+          reason: name);
+    }
+    await closeApp(tester);
+  });
+
+  testWidgets('an archived workspace says so, and can come back',
+      (tester) async {
+    final db = await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      await WorkspaceService(db, ItemService(db, onChanged: (_) async {}))
+          .create('Trip');
+    });
+    await tap(tester, 'Workspaces');
+    await tap(tester, 'Trip');
+    await tap(tester, find.byTooltip('More'));
+    await tap(tester, 'Archive');
+    expect(find.text('Archived'), findsOneWidget);
+    expect(await db.workspaceDao.getAll(), isEmpty);
+    await tap(tester, 'Undo');
+    expect(await db.workspaceDao.getAll(), hasLength(1));
+    expect(find.text('Archived'), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('an alarm is not offered a workspace', (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      await ItemService(db, onChanged: (_) async {}).create(
+          ItemDraft(type: ItemType.alarm, title: 'Up', time: inDays(1)));
+    });
+    await tap(tester, 'Alarms');
+    await tester.longPress(find.text('Up'));
+    await settle(tester);
+    expect(find.text('Duplicate'), findsOneWidget);
+    expect(find.text('Move to a workspace'), findsNothing);
+    await closeApp(tester);
+  });
+
   testWidgets('a sound list that does not open changes nothing',
       (tester) async {
     phone.soundsFail = true;
@@ -441,8 +544,9 @@ void main() {
             time: inDays(1),
             soundUri: 'content://mine'));
     await tap(tester, 'Sound');
-    expect(tester.takeException(), isNotNull);
-    expect(find.textContaining('did not work'), findsOneWidget);
+    // A message at the bottom would be hidden behind the capture sheet.
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tap(tester, 'OK');
     expect((await parent(db)).soundUri, 'content://mine');
     await closeApp(tester);
   });

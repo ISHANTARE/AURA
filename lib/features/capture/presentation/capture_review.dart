@@ -34,7 +34,7 @@ class CaptureReviewView extends ConsumerWidget {
         ],
         switch (review.understood.action) {
           CreateItem(:final draft, :final workspaceName) =>
-            _ReviewItem(draft, workspaceName: workspaceName),
+            _ReviewItem(review, draft, workspaceName: workspaceName),
           CreateWorkspace(:final name) => _ReviewWorkspace(name),
           DeleteByName(
             kind: DeleteKind.item,
@@ -72,8 +72,9 @@ class _Title extends StatelessWidget {
 }
 
 class _ReviewItem extends ConsumerStatefulWidget {
-  const _ReviewItem(this.draft, {this.workspaceName});
+  const _ReviewItem(this.review, this.draft, {this.workspaceName});
 
+  final CaptureReview review;
   final ItemDraft draft;
   final String? workspaceName;
 
@@ -108,22 +109,20 @@ class _ReviewItemState extends ConsumerState<_ReviewItem> {
     });
   }
 
-  String? get _missing => _draft.title.trim().isEmpty
-      ? 'Give it a name first'
-      : _draft.type == ItemType.alarm && _draft.time == null
-          ? 'Choose a time for the alarm'
-          : null;
-
   @override
   Widget build(BuildContext context) {
     final newWorkspace = _draft.workspaceId == null ? _newWorkspace : null;
+    final missing = _draft.missing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _Title('Is this right?'),
         ItemForm(
           draft: _draft,
-          onChanged: (draft) => setState(() => _draft = draft),
+          onChanged: (draft) {
+            setState(() => _draft = draft);
+            ref.read(correctedReviewProvider.notifier).state = widget.review;
+          },
         ),
         if (newWorkspace != null)
           CheckboxListTile(
@@ -135,13 +134,13 @@ class _ReviewItemState extends ConsumerState<_ReviewItem> {
           ),
         const SizedBox(height: Gaps.l),
         FilledButton(
-          onPressed: _missing != null
+          onPressed: missing != null
               ? null
               : () => ref.read(captureProvider.notifier).confirm((saver, id) =>
-                  saver.saveReviewed(_draft,
+                  saver.saveReviewed(_draft.named,
                       id: id,
                       newWorkspace: _createWorkspace ? newWorkspace : null)),
-          child: Text(_missing ?? 'Save'),
+          child: Text(missing ?? 'Save'),
         ),
       ],
     );

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/ai_providers.dart';
 import '../../../core/config/ai_settings.dart';
+import '../../../core/navigation/leave_guard.dart';
 import '../../../core/security/secret_store.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
@@ -200,21 +201,13 @@ class _AiScreenState extends ConsumerState<AiScreen> {
     final provider = _provider;
     final keyUrl = provider?.keyUrl;
     final isLocal = AiProvider.isLocalAddress(_address.text);
-    return PopScope(
-      canPop: !_isDirty,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final leave = await confirm(context,
-            title: 'Discard your changes?',
-            text: 'The AI settings have not been saved.',
-            action: 'Discard',
-            cancel: 'Keep editing');
-        if (!leave || !context.mounted) return;
-        setState(() => _isDirty = false);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) Navigator.pop(context);
-        });
-      },
+    return LeaveGuard(
+      isUnsaved: _isDirty,
+      onLeave: () => confirm(context,
+          title: 'Discard your changes?',
+          text: 'The AI settings have not been saved.',
+          action: 'Discard',
+          cancel: 'Keep editing'),
       child: Scaffold(
         appBar: AppBar(title: const Text('AI service')),
         body: _providerId == null
@@ -255,48 +248,57 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                 ],
                 if (_hasOwnAddress) ...[
                   const SectionTitle('Address'),
-                  TextField(
-                    controller: _address,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                        hintText: 'https://example.com/v1'),
-                    onChanged: (_) => _addressChanged(),
+                  Named(
+                    'Address',
+                    child: TextField(
+                      controller: _address,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                          hintText: 'https://example.com/v1'),
+                      onChanged: (_) => _addressChanged(),
+                    ),
                   ),
                 ],
                 const SectionTitle('Model'),
-                TextField(
-                  controller: _model,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    hintText: 'Name of the model',
-                    suffixIcon: provider == null
-                        ? null
-                        : IconButton(
-                            tooltip: 'Suggested models',
-                            icon: const Icon(Icons.expand_more),
-                            onPressed: _chooseModel,
-                          ),
+                Named(
+                  'Model',
+                  child: TextField(
+                    controller: _model,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      hintText: 'Name of the model',
+                      suffixIcon: provider == null
+                          ? null
+                          : IconButton(
+                              tooltip: 'Suggested models',
+                              icon: const Icon(Icons.expand_more),
+                              onPressed: _chooseModel,
+                            ),
+                    ),
+                    onChanged: (_) => _changed(),
                   ),
-                  onChanged: (_) => _changed(),
                 ),
                 SectionTitle(isLocal ? 'API key, if it needs one' : 'API key'),
-                TextField(
-                  controller: _key,
-                  obscureText: !_showKey,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    hintText: 'Paste your key',
-                    suffixIcon: IconButton(
-                      tooltip: _showKey ? 'Hide the key' : 'Show the key',
-                      icon: Icon(_showKey
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined),
-                      onPressed: () => setState(() => _showKey = !_showKey),
+                Named(
+                  'API key',
+                  child: TextField(
+                    controller: _key,
+                    obscureText: !_showKey,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      hintText: 'Paste your key',
+                      suffixIcon: IconButton(
+                        tooltip: _showKey ? 'Hide the key' : 'Show the key',
+                        icon: Icon(_showKey
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined),
+                        onPressed: () => setState(() => _showKey = !_showKey),
+                      ),
                     ),
+                    onChanged: (_) => _changed(),
                   ),
-                  onChanged: (_) => _changed(),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(Gaps.xs),

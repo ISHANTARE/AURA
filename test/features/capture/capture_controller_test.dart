@@ -134,12 +134,8 @@ void main() {
     await until<CaptureReading>();
     reader.answer('buy milk', task('Milk'));
 
-    final done = await until<CaptureSaved>();
+    await until<CaptureSaved>();
     expect(await saved(), ['Milk']);
-
-    await controller().undo(done.saved);
-    expect(await saved(), isEmpty);
-    expect(state(), isA<CaptureReady>());
   });
 
   test('without consent the microphone stays off', () async {

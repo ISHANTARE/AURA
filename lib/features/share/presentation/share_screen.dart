@@ -122,6 +122,8 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       });
 
   Future<void> _fillIn() async {
+    // The answer would overwrite what is typed while it is on its way.
+    FocusScope.of(context).unfocus();
     final before = _draft;
     final text = '${_draft.title}\n${_draft.notes ?? ''}'.trim();
     setState(() => _isBusy = true);
@@ -137,8 +139,17 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
             ? null
             : await ref.read(workspaceServiceProvider).find(workspaceName);
         if (!mounted) return;
-        _draft =
-            draft.copyWith(notes: _draft.notes, workspaceId: workspace?.id);
+        // What the user chose stays, unless the AI found something better.
+        final hasTime = draft.time != null || draft.type == ItemType.note;
+        _draft = draft.copyWith(
+          notes: before.notes,
+          workspaceId: workspace?.id ?? before.workspaceId,
+          time: hasTime ? null : before.time,
+          allDay: hasTime ? null : before.allDay,
+          recurrence: hasTime ? null : before.recurrence,
+          place: draft.place ?? before.place,
+          reminders: draft.reminders ?? before.reminders,
+        );
         _titleTouched = _isTouched = true;
         showDone(context, 'Filled in. Please check it.', undo: () async {
           if (mounted) setState(() => _draft = before);
@@ -148,6 +159,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       }
     } on AiException catch (e) {
       problem = e.message;
+    } catch (e) {
+      debugPrint('Filling in failed: $e');
+      problem = 'That did not work. Please try again.';
     }
     if (!mounted) return;
     setState(() => _isBusy = false);
@@ -156,14 +170,12 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   Future<void> _save() async {
     if (_isBusy) return;
-    if (_draft.type == ItemType.alarm && _draft.time == null) {
-      return showDone(context, 'Choose a time for the alarm');
-    }
+    if (_draft.missing case final missing?) return showDone(context, missing);
     setState(() => _isBusy = true);
     final files = AttachmentStore(ref.read(databaseProvider));
     final service = ref.read(itemServiceProvider);
     final item = await attempt(context, () async {
-      final item = await service.create(_draft);
+      final item = await service.create(_draft.named);
       try {
         for (final file in _content?.files ?? const <SharedFile>[]) {
           await files.add(item.id, file);
@@ -263,7 +275,13 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                     ]),
                     const SizedBox(height: Gaps.m),
                   ],
-                  ItemForm(draft: _draft, onChanged: _change),
+                  ExcludeFocus(
+                    excluding: _isBusy,
+                    child: AbsorbPointer(
+                      absorbing: _isBusy,
+                      child: ItemForm(draft: _draft, onChanged: _change),
+                    ),
+                  ),
                   if (_usesAi) ...[
                     const SizedBox(height: Gaps.l),
                     OutlinedButton.icon(

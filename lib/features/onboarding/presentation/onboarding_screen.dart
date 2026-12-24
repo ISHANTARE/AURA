@@ -85,14 +85,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           const _Example(Icons.alarm, '“Wake me up at 7 every weekday”'),
           const _Example(Icons.notes, '“Note that the parking code is 4821”'),
           const SizedBox(height: Gaps.xl),
-          TextField(
-            controller: _name,
-            maxLength: 40,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-                hintText: 'Your name, if you like', counterText: ''),
-          ),
+          Named('Your name',
+              child: TextField(
+                controller: _name,
+                maxLength: 40,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                    hintText: 'Your name, if you like', counterText: ''),
+              )),
         ],
       );
 

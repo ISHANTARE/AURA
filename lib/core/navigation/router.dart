@@ -85,13 +85,16 @@ GoRouter createRouter({required bool onboardingDone}) => GoRouter(
 /// for. What is not saved yet is not thrown away without a question.
 Future<void> openRoute(GoRouter router, String route) async {
   const tabs = {'/', '/alarms', '/workspaces', '/notes'};
-  if (tabs.contains(route)) {
-    // A calendar, a menu or a sheet belongs to the page below it.
-    router.routerDelegate.navigatorKey.currentState
-        ?.popUntil((r) => r is PageRoute);
-    if (await LeaveGuard.mayLeaveAll()) router.go(route);
-  } else if (route == '/settings' ||
-      RegExp(r'^/item/[\w-]+$').hasMatch(route)) {
+  final isPage =
+      route == '/settings' || RegExp(r'^/item/[\w-]+$').hasMatch(route);
+  if (!isPage && !tabs.contains(route)) return;
+  // A calendar, a menu or a sheet belongs to the page below it. Left open, it
+  // would close the new page in its place.
+  router.routerDelegate.navigatorKey.currentState
+      ?.popUntil((r) => r is PageRoute);
+  if (isPage) {
     if (router.state.uri.path != route) unawaited(router.push(route));
+  } else if (await LeaveGuard.mayLeaveAll()) {
+    router.go(route);
   }
 }

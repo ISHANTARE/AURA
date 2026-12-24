@@ -30,10 +30,14 @@ void _show(
   String message,
   Future<void> Function()? undo,
 ) {
+  final textScale = MediaQuery.textScalerOf(messenger.context).scale(1);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(message),
+      content: Text(message, maxLines: 4, overflow: TextOverflow.ellipsis),
+      // Flutter does not count large text here, and would squeeze the message
+      // into a narrow column beside "Undo".
+      actionOverflowThreshold: (.25 / textScale).clamp(0, 1),
       duration: const Duration(seconds: 5),
       action: undo == null
           ? null
@@ -107,6 +111,29 @@ Future<bool> confirm(
   return answer ?? false;
 }
 
+/// Says something in a sheet, where a message at the bottom would be hidden.
+Future<void> tell(BuildContext context, String text) => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: SingleChildScrollView(child: Text(text)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: const Text('OK')),
+        ],
+      ),
+    );
+
+/// A name for a field, which a screen reader also says when it is filled in.
+class Named extends StatelessWidget {
+  const Named(this.name, {super.key, required this.child});
+
+  final String name;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(label: name, child: child);
+}
+
 /// What a list shows when there is nothing in it, or when it failed.
 class Notice extends StatelessWidget {
   const Notice({
@@ -126,7 +153,7 @@ class Notice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(Gaps.xxl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

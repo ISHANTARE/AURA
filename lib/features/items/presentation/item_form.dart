@@ -44,9 +44,14 @@ class _ItemFormState extends ConsumerState<ItemForm> {
 
   ItemDraft get _draft => widget.draft;
 
+  /// A place that came with a task, for example from the AI. The field stays
+  /// when it is emptied, or it would go while the user types.
+  late bool _hasPlace = _draft.place?.isNotEmpty ?? false;
+
   @override
   void didUpdateWidget(ItemForm old) {
     super.didUpdateWidget(old);
+    if (_draft.place?.isNotEmpty ?? false) _hasPlace = true;
     // Changed from outside, for example by Undo.
     for (final (controller, before, after) in [
       (_title, old.draft.title, _draft.title),
@@ -159,11 +164,10 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     final rule = choice.recurrence;
     if (rule == null) return _set(draft.copyWith(clearRecurrence: true));
     final time = draft.time ?? endOfDay(now);
-    _set(draft.copyWith(
-      recurrence: rule,
-      time: rule.firstFrom(dayOf(time), time: time),
-      allDay: draft.time == null || draft.allDay,
-    ));
+    _set(draft
+        .movedTo(rule.firstFrom(dayOf(time), time: time),
+            allDay: draft.time == null || draft.allDay)
+        .copyWith(recurrence: rule));
   }
 
   Future<void> _pickReminders() async {
@@ -186,18 +190,19 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Future<void> _pickSound() async {
-    final choice = await attempt(context, () async {
-      try {
-        return await SoundChannel.pick(_draft.soundUri);
-      } on PlatformException catch (e) {
-        if (e.code != 'unreadable' || !mounted) rethrow;
-        showDone(context, 'AURA may not play that sound. Choose another one.');
-        return null;
-      }
-    });
-    if (choice == null || !mounted) return;
-    _set(_draft.copyWith(
-        soundUri: choice.sound, clearSound: choice.sound == null));
+    try {
+      final choice = await SoundChannel.pick(_draft.soundUri);
+      if (choice == null || !mounted) return;
+      _set(_draft.copyWith(
+          soundUri: choice.sound, clearSound: choice.sound == null));
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      await tell(
+          context,
+          e.code == 'unreadable'
+              ? 'AURA may not play that sound. Choose another one.'
+              : 'The list of sounds could not be opened.');
+    }
   }
 
   // ── Layout ────────────────────────────────────────────────────────────────
@@ -226,23 +231,26 @@ class _ItemFormState extends ConsumerState<ItemForm> {
           ),
           const SizedBox(height: Gaps.l),
         ],
-        TextField(
-          controller: _title,
-          autofocus: widget.autofocus,
-          textCapitalization: TextCapitalization.sentences,
-          textInputAction: TextInputAction.done,
-          minLines: 1,
-          maxLines: 4,
-          style: theme.textTheme.titleMedium,
-          decoration: InputDecoration(
-            hintText: switch (type) {
-              ItemType.task => 'What needs to be done?',
-              ItemType.event => 'What is happening?',
-              ItemType.alarm => 'Name of the alarm',
-              ItemType.note => 'Title',
-            },
+        Named(
+          'Title',
+          child: TextField(
+            controller: _title,
+            autofocus: widget.autofocus,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            minLines: 1,
+            maxLines: 4,
+            style: theme.textTheme.titleMedium,
+            decoration: InputDecoration(
+              hintText: switch (type) {
+                ItemType.task => 'What needs to be done?',
+                ItemType.event => 'What is happening?',
+                ItemType.alarm => 'Name of the alarm',
+                ItemType.note => 'Title',
+              },
+            ),
+            onChanged: (text) => _set(_draft.copyWith(title: text)),
           ),
-          onChanged: (text) => _set(_draft.copyWith(title: text)),
         ),
         const SizedBox(height: Gaps.m),
         if (type == ItemType.note) ...[
@@ -263,15 +271,18 @@ class _ItemFormState extends ConsumerState<ItemForm> {
               if (type == ItemType.task) _priorityRow(),
             ]),
             const SizedBox(height: Gaps.m),
-            if (type == ItemType.event) ...[
-              TextField(
-                controller: _place,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Place',
-                  prefixIcon: Icon(Icons.place_outlined),
+            if (type == ItemType.event || _hasPlace) ...[
+              Named(
+                'Place',
+                child: TextField(
+                  controller: _place,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Place',
+                    prefixIcon: Icon(Icons.place_outlined),
+                  ),
+                  onChanged: (text) => _set(_draft.copyWith(place: text)),
                 ),
-                onChanged: (text) => _set(_draft.copyWith(place: text)),
               ),
               const SizedBox(height: Gaps.m),
             ],
@@ -282,14 +293,17 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     );
   }
 
-  Widget _notesField(String hint, {required int minLines}) => TextField(
-        controller: _notes,
-        textCapitalization: TextCapitalization.sentences,
-        keyboardType: TextInputType.multiline,
-        minLines: minLines,
-        maxLines: null,
-        decoration: InputDecoration(hintText: hint),
-        onChanged: (text) => _set(_draft.copyWith(notes: text)),
+  Widget _notesField(String hint, {required int minLines}) => Named(
+        'Notes',
+        child: TextField(
+          controller: _notes,
+          textCapitalization: TextCapitalization.sentences,
+          keyboardType: TextInputType.multiline,
+          minLines: minLines,
+          maxLines: null,
+          decoration: InputDecoration(hintText: hint),
+          onChanged: (text) => _set(_draft.copyWith(notes: text)),
+        ),
       );
 
   List<Widget> _timeRows() {

@@ -4,6 +4,24 @@ import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('says what is missing, and finds a name where one can do without', () {
+    ItemDraft draft(ItemType type, {String title = '', String? notes}) =>
+        ItemDraft(type: type, title: title, notes: notes);
+    final at7 = DateTime(2026, 12, 25, 7);
+    expect(draft(ItemType.task).missing, 'Give it a name first');
+    expect(draft(ItemType.event, notes: 'x').missing, 'Give it a name first');
+    expect(draft(ItemType.note).missing, 'Write something first');
+    expect(draft(ItemType.alarm, title: 'Up').missing,
+        'Choose a time for the alarm');
+    expect(draft(ItemType.task, title: 'a').missing, isNull);
+    expect(draft(ItemType.alarm).copyWith(time: at7).missing, isNull);
+    expect(draft(ItemType.note, notes: 'x').missing, isNull);
+
+    expect(draft(ItemType.note, notes: ' One\ntwo').named.title, 'One');
+    expect(draft(ItemType.alarm).named.title, 'Alarm');
+    expect(draft(ItemType.note, title: 'Mine', notes: 'x').named.title, 'Mine');
+  });
+
   test('without a time, reminders within one day become one', () {
     final draft = ItemDraft(
       type: ItemType.task,

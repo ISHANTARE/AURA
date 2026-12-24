@@ -1,5 +1,6 @@
 import 'package:aura/app.dart';
 import 'package:aura/core/navigation/app_shell.dart';
+import 'package:aura/database/app_database.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
@@ -51,6 +52,39 @@ void main() {
     await tapNotification(tester, '/alarms');
     expect(find.text('Duplicate'), findsNothing);
     expect(tab(tester), 1);
+    await closeApp(tester);
+  });
+
+  testWidgets('an item opens on the page, not on an open sheet',
+      (tester) async {
+    late Item idea;
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      idea = await ItemService(db, onChanged: (_) async {})
+          .create(const ItemDraft(type: ItemType.note, title: 'Idea'));
+    });
+    await tap(tester, 'Notes');
+    await tester.longPress(find.text('Idea'));
+    await settle(tester);
+    await tapNotification(tester, '/item/${idea.id}');
+    expect(find.byTooltip('More'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Duplicate'), findsNothing);
+    expect(isOnTabs(tester), isTrue);
+    await closeApp(tester);
+  });
+
+  testWidgets('AI settings that are not saved are not thrown away',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, 'AI service');
+    await tester.enterText(find.byType(TextField).last, 'test-key');
+    await tester.pump();
+    await tapNotification(tester, '/alarms');
+    expect(find.text('Discard your changes?'), findsOneWidget);
+    await tap(tester, 'Keep editing');
+    expect(find.text('Save and test'), findsOneWidget);
     await closeApp(tester);
   });
 

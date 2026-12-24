@@ -85,14 +85,15 @@ class _You extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Your name'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 40,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(counterText: ''),
-          onSubmitted: (text) => Navigator.pop(context, text),
-        ),
+        content: Named('Your name',
+            child: TextField(
+              controller: controller,
+              autofocus: true,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(counterText: ''),
+              onSubmitted: (text) => Navigator.pop(context, text),
+            )),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
@@ -429,7 +430,10 @@ class _OrbState extends ConsumerState<_Orb> {
       await orb.openPermission();
       return;
     } else {
-      await orb.turnOn(ref.read(settingsProvider).accent.onDark);
+      final isOn = await orb.turnOn(ref.read(settingsProvider).accent.onDark);
+      await _load();
+      if (!isOn) throw StateError('Android did not start the floating button');
+      return;
     }
     await _load();
   }

@@ -116,8 +116,12 @@ class AlertsChannel {
     );
   }
 
-  Future<void> openSettings(AlertSettingsPage page) =>
-      channel.invokeMethod('openSettings', page.name);
+  /// Throws if this phone has no such page.
+  Future<void> openSettings(AlertSettingsPage page) async {
+    if (await channel.invokeMethod<bool>('openSettings', page.name) == false) {
+      throw StateError('There is no settings page for ${page.name}');
+    }
+  }
 
   /// If the phone is in another time zone than the one that was confirmed
   /// last, returns it with the same clock times in it. Otherwise null.

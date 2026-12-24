@@ -71,6 +71,21 @@ class ItemDraft {
   Set<int> get effectiveReminders =>
       time == null || type == ItemType.note ? const {} : reminders ?? const {0};
 
+  /// What the user still has to give, or null if this can be saved.
+  String? get missing => switch (type) {
+        ItemType.alarm => time == null ? 'Choose a time for the alarm' : null,
+        ItemType.note => _text.isEmpty ? 'Write something first' : null,
+        _ => title.trim().isEmpty ? 'Give it a name first' : null,
+      };
+
+  /// With a name, also if the user gave none to an alarm or a note.
+  ItemDraft get named => title.trim().isNotEmpty
+      ? this
+      : copyWith(
+          title: type == ItemType.alarm ? 'Alarm' : _text.split('\n').first);
+
+  String get _text => '$title\n${notes ?? ''}'.trim();
+
   /// The same item at another time of day.
   ///
   /// It stays on the day that the user chose. If the clock chose the day, as

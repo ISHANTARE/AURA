@@ -36,5 +36,7 @@ Future<void> askForReminders(BuildContext context, Item item) async {
           'hour. Switch on “Alarms & reminders” for AURA.',
       action: 'Open settings',
       cancel: 'Not now');
-  if (open) await alerts.openSettings(AlertSettingsPage.exactAlarms);
+  if (!open || !context.mounted) return;
+  await attempt(
+      context, () => alerts.openSettings(AlertSettingsPage.exactAlarms));
 }

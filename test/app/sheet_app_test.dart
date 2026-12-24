@@ -5,10 +5,12 @@ import 'package:aura/features/capture/data/capture_reader.dart';
 import 'package:aura/features/capture/domain/capture_action.dart';
 import 'package:aura/features/capture/presentation/capture_controller.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
+import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
 import 'package:aura/features/share/data/image_text.dart';
 import 'package:aura/features/share/data/page_title.dart';
 import 'package:aura/features/share/presentation/share_screen.dart';
+import 'package:aura/features/workspaces/domain/workspace_service.dart';
 import 'package:aura/sheet_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,14 +24,20 @@ class _NoText implements ImageText {
 }
 
 class _Reader implements CaptureReader {
+  _Reader([this.delay = Duration.zero]);
+
+  final Duration delay;
+
   @override
   Future<Understanding> read(String text,
           {required DateTime spokenAt,
           required List<String> workspaces,
-          AiRequest? request}) async =>
-      const Understanding(
-          CreateItem(ItemDraft(type: ItemType.task, title: 'Pay the bill')),
-          isSure: true);
+          AiRequest? request}) =>
+      Future.delayed(
+          delay,
+          () => const Understanding(
+              CreateItem(ItemDraft(type: ItemType.task, title: 'Pay the bill')),
+              isSure: true));
   @override
   Never noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
@@ -83,6 +91,54 @@ void main() {
       await settle(tester);
       expect(find.text('Listening'), findsOneWidget);
       expect(phone.lastSession, isNotNull, reason: 'was $first');
+      await closeApp(tester);
+    });
+
+    testWidgets('does not mix old words into the next capture', (tester) async {
+      phone.isOnline = false;
+      final db = await openApp(tester, phone, app, prefs: {
+        ...agreed,
+        'LLM_BASE_URL': 'http://127.0.0.1:11434/v1',
+      });
+      await hear('kal doodh lana');
+      await settle(tester);
+      expect(find.text('Kept for later'), findsOneWidget);
+      // The user leaves without "Close" and presses the button again.
+      await phone.call('aura/capture', 'opened');
+      await settle(tester);
+      await hear('Buy bread every day at 18:00');
+      await settle(tester);
+      expect((await db.itemDao.getAllActive()).single.title, 'Buy bread');
+      await closeApp(tester);
+    });
+
+    testWidgets('asks before corrections are lost', (tester) async {
+      final db = await openApp(tester, phone, app, prefs: agreed);
+      await hear('Buy milk at 6 or 7');
+      await settle(tester);
+      expect(find.text('Is this right?'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Buy oat milk');
+      await tester.pump();
+      await tester.tapAt(const Offset(200, 20));
+      await settle(tester);
+      expect(phone.calls, isNot(contains('aura/capture close')));
+      await tap(tester, 'Keep editing');
+      expect(find.text('Buy oat milk'), findsOneWidget);
+      await tap(tester, 'Save');
+      expect((await db.itemDao.getAllActive()).single.title, 'Buy oat milk');
+      await closeApp(tester);
+    });
+
+    testWidgets('what was saved fits with large text', (tester) async {
+      await openApp(tester, phone, app,
+          prefs: agreed, size: const Size(320, 320), textScale: 2);
+      await hear(
+          'Remember to bring the big blue umbrella and the passports every day '
+          'at 17:00');
+      await settle(tester);
+      expect(find.textContaining('Saved:'), findsOneWidget);
+      await tap(tester, 'Close');
+      expect(phone.calls.last, 'aura/capture close');
       await closeApp(tester);
     });
 
@@ -250,6 +306,54 @@ void main() {
       await settle(tester);
       expect(find.text('Mine'), findsOneWidget);
       expect(find.text('Pay the bill'), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('the AI keeps what the user chose', (tester) async {
+      phone.shared = {'text': 'You owe us 42'};
+      final db = await openApp(tester, phone, app, prefs: {
+        'CAPTURE_CONSENT_GIVEN': true,
+        'LLM_BASE_URL': 'http://127.0.0.1:11434/v1',
+      }, fill: (db) async {
+        await WorkspaceService(db, ItemService(db, onChanged: (_) async {}))
+            .create('Money');
+      }, overrides: [
+        captureReaderProvider
+            .overrideWithValue(_Reader(const Duration(seconds: 3))),
+      ]);
+      await tap(tester, 'Workspace');
+      await tap(tester, 'Money');
+      await tap(tester, 'Fill in with AI');
+      // Nothing can be changed that the answer would overwrite.
+      await tester.tap(find.text('Event'), warnIfMissed: false);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(find.text('Pay the bill'), findsOneWidget);
+      expect(find.text('Money'), findsOneWidget);
+      await tap(tester, 'Save');
+      final item = (await db.itemDao.getAllActive()).single;
+      expect(item.type, ItemType.task);
+      expect(item.workspaceId, isNotNull);
+      await closeApp(tester);
+    });
+
+    testWidgets('a note without a title gets its first line', (tester) async {
+      phone.shared = {'text': 'First line\nand more'};
+      final db = await openApp(tester, phone, app, prefs: {});
+      await tester.enterText(find.byType(TextField).first, '');
+      await tap(tester, 'Save');
+      expect((await db.itemDao.getAllActive()).single.title, 'First line');
+      await closeApp(tester);
+    });
+
+    testWidgets('a task without a title is not saved', (tester) async {
+      phone.shared = {'text': 'First line\nand more'};
+      final db = await openApp(tester, phone, app, prefs: {});
+      await tap(tester, 'Task');
+      await tester.enterText(find.byType(TextField).first, '');
+      await tap(tester, 'Save');
+      expect(find.text('Give it a name first'), findsOneWidget);
+      expect(await db.itemDao.getAllActive(), isEmpty);
       await closeApp(tester);
     });
 

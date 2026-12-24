@@ -112,8 +112,9 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
               if (day != null && context.mounted) await moveTo(day);
             }),
           ],
-          row(Icons.folder_outlined, 'Move to a workspace',
-              () => moveItemToWorkspace(context, ref, item)),
+          if (type != ItemType.alarm)
+            row(Icons.folder_outlined, 'Move to a workspace',
+                () => moveItemToWorkspace(context, ref, item)),
           row(Icons.copy_outlined, 'Duplicate', () async {
             final router = GoRouter.of(context);
             final copy =

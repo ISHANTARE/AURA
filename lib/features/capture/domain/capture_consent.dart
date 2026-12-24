@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Whether the user agreed to have their words processed outside AURA.
 ///
-/// Without it the microphone stays off and no text goes to an AI provider.
+/// Without it the microphone stays off and no text goes to an AI service.
 class CaptureConsent {
   static const String _key = 'CAPTURE_CONSENT_GIVEN';
 
@@ -13,7 +13,7 @@ class CaptureConsent {
       'When you speak, AURA records your voice and passes it to the speech '
       'service of your phone, which may send it over the internet to turn it '
       'into text.\n\n'
-      'If you add an AI key, AURA sends your words to the AI provider you '
+      'If you add an AI key, AURA sends your words to the AI service you '
       'chose, to turn them into tasks and reminders: what you say or type to '
       'AURA, and what you share when you tap “Fill in with AI”. Your '
       'workspace names and the current time go with them. Some providers may '

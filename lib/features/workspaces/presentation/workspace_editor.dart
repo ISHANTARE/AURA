@@ -49,6 +49,7 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
       final existing = widget.workspace;
       final namesake = await service.named(_name.text);
       if (namesake != null && namesake.id != existing?.id) {
+        if (!mounted) return null;
         setState(() => _problem = namesake.isArchived
             ? 'A workspace with this name is in the archive.'
             : 'You already have a workspace with this name.');
@@ -92,17 +93,20 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
             ],
           ),
           const SizedBox(height: Gaps.l),
-          TextField(
-            controller: _name,
-            autofocus: widget.workspace == null,
-            maxLength: 40,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-                hintText: 'Name',
-                counterText: '',
-                errorText: _problem,
-                errorMaxLines: 3),
-            onChanged: (_) => setState(() => _problem = null),
+          Named(
+            'Name',
+            child: TextField(
+              controller: _name,
+              autofocus: widget.workspace == null,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                  hintText: 'Name',
+                  counterText: '',
+                  errorText: _problem,
+                  errorMaxLines: 3),
+              onChanged: (_) => setState(() => _problem = null),
+            ),
           ),
           const SizedBox(height: Gaps.l),
           Text('Colour', style: theme.textTheme.labelMedium),
@@ -114,8 +118,15 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
                   label: 'Colour: $name',
                   isSelected: hex == _color,
                   onTap: () => setState(() => _color = hex),
-                  child: CircleAvatar(
-                      radius: 14, backgroundColor: colorFromHex(hex)),
+                  // The line keeps pale colours apart from a white sheet.
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: theme.colorScheme.outline),
+                    ),
+                    child: CircleAvatar(
+                        radius: 14, backgroundColor: colorFromHex(hex)),
+                  ),
                 ),
             ],
           ),

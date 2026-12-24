@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/navigation/leave_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
@@ -25,9 +26,15 @@ Future<void> showCaptureSheet(BuildContext context,
     context,
     builder: (_) => Consumer(
       builder: (sheet, ref, _) => PopScope<Saved>(
-        onPopInvokedWithResult: (didPop, saved) {
-          if (!didPop || saved != null) return;
-          kept = ref.read(captureProvider.notifier).leave();
+        canPop: !ref.watch(isCorrectedProvider),
+        onPopInvokedWithResult: (didPop, saved) async {
+          if (!didPop) {
+            if (await mayLoseCorrections(sheet) && sheet.mounted) {
+              closePage(sheet);
+            }
+          } else if (saved == null) {
+            kept = ref.read(captureProvider.notifier).leave();
+          }
         },
         child: CaptureSheet(
           waiting: waiting,
@@ -47,6 +54,13 @@ Future<void> showCaptureSheet(BuildContext context,
   if (!context.mounted) return;
   showDone(context, savedMessage(context, saved), undo: saved.undo);
 }
+
+/// Asks before the sheet closes over a review that the user has corrected.
+Future<bool> mayLoseCorrections(BuildContext context) => confirm(context,
+    title: 'Discard your changes?',
+    text: 'Only the words you said are kept on Home.',
+    action: 'Discard',
+    cancel: 'Keep editing');
 
 /// "Saved: Buy milk, tomorrow at 17:00".
 String savedMessage(BuildContext context, Saved saved) {
@@ -206,19 +220,20 @@ class _ReadyState extends ConsumerState<_Ready> {
                   ?.copyWith(color: StatusColors.of(context).warning)),
         ],
         const SizedBox(height: Gaps.l),
-        TextField(
-          controller: _text,
-          autofocus: problem == null,
-          textCapitalization: TextCapitalization.sentences,
-          textInputAction: TextInputAction.send,
-          minLines: 1,
-          maxLines: 6,
-          keyboardType: TextInputType.text,
-          decoration: const InputDecoration(
-              hintText: 'Call the dentist tomorrow at 10'),
-          onChanged: (text) => setState(() => controller.draft = text),
-          onSubmitted: (_) => _send(),
-        ),
+        Named('What should AURA remember?',
+            child: TextField(
+              controller: _text,
+              autofocus: problem == null,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.send,
+              minLines: 1,
+              maxLines: 6,
+              keyboardType: TextInputType.text,
+              decoration: const InputDecoration(
+                  hintText: 'Call the dentist tomorrow at 10'),
+              onChanged: (text) => setState(() => controller.draft = text),
+              onSubmitted: (_) => _send(),
+            )),
         const SizedBox(height: Gaps.l),
         Row(
           children: [
