@@ -1,29 +1,82 @@
 # Changelog
 
-All notable changes to the AURA project will be documented in this file.
+Notable changes to AURA. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Entries before 2.1.1 were rebuilt from git history in December 2026. No version was ever tagged. IDs such as K-02 refer to [known issues](docs/known-issues.md).
 
----
-
-## [2.1.1+4] - 2026-11-02
-
-### Added
-- **Security & Network:** Android Network Security Config (`network_security_config.xml`) enforcing HTTPS with local emulator development exceptions.
-- **Typed Platform Channel Errors:** Sealed class / enum `PlatformChannelError` for robust native Android bridge error handling.
-- **Permission Rationale Dialogs:** User-friendly permission rationale modals for microphone, notifications, and floating overlay (`PermissionRationaleService`).
-- **Privacy Policy:** Comprehensive on-device privacy guarantee and disclosure (`PRIVACY_POLICY.md`).
-- **Continuous Integration:** GitHub Actions workflow running tests and static analysis on pushes and PRs (`.github/workflows/ci.yml`).
-- **Haptic Feedback:** Tactile haptic feedback when tapping the floating orb assistant.
+## [Unreleased]
 
 ### Changed
-- **Release Signing:** Updated `android/app/build.gradle.kts` to sign production releases using `key.properties` when configured.
-- **Manifest Permissions:** Removed unnecessary `USE_EXACT_ALARM` permission, preserving `SCHEDULE_EXACT_ALARM` for general productivity compatibility.
-- **Background Action Handling:** Migrated `pending_bg_action` from a fragile single-entry string to a concurrent action list queue in `SharedPreferences` to eliminate race conditions between multiple background actions.
-- **Boot Lifecycle:** Added explicit handling for Android 12+ `ForegroundServiceStartNotAllowedException` in `AuraBootReceiver`.
-- **Capture Activity Resiliency:** Added fallback engine recreation and logging when cached engine is missing in `AuraCaptureActivity`.
+- Licence changed from proprietary to MIT (15 December 2026).
+- All documentation rewritten to match the code. It is now in `docs/`.
+- Privacy policy corrected and marked as a draft.
+- README no longer calls the project proprietary, in line with the `LICENSE` file.
 
 ### Removed
-- Removed dead parallel folders (`rebuild/`, ` -/`) and redundant agent metadata to unblock development velocity.
+- `overhaul-docs/` and `Audit/`, which described older versions.
 
+## [2.1.1] - 2026-11-17
+
+Build number 3. An earlier version of this file said build 4, but the number was never raised.
+
+### Added
+- Android network security configuration.
+- Explanations before permission requests, and an onboarding page for the AI key.
+- Typed errors for platform channels, on the Dart side.
+- Privacy policy, and a GitHub Actions workflow.
+- Vibration when the orb is tapped.
+
+### Changed
+- Release builds use `key.properties` when it exists.
+- Notification actions are kept in a list instead of a single value.
+- The capture screen recovers if its prepared engine is missing.
+- The orb no longer crashes at boot on Android 12 and later.
+
+### Fixed
+- "Database is locked" errors when several parts of the app are open, and extra app cards in the recent apps list (12 September).
+
+### Removed
+- The `USE_EXACT_ALARM` permission.
+- Old parallel folders and agent files.
+
+### Known regressions
+- The release build fails (K-01).
+- MARK DONE and SNOOZE on notifications do nothing (K-11).
+- Onboarding cannot be finished with its buttons (K-38).
+
+## Rebuild "Ver3" - 2026-08-29 to 2026-09-08
+
+### Added
+- New home screen with a day picker, agenda and overdue list.
+- New launcher icon and splash screen.
+- Database indexes.
+
+### Changed
+- The app was rebuilt from an empty folder, and the earlier features were then restored.
+
+### Known regressions
+- Scheduled reminders no longer arrive (K-02).
+- The Quick Settings tile crashes on Android 14 and later (K-40).
+
+## [2.1.0] - 2026-08-23
+
+### Added
+- On 29 August: a light theme, sorting for alarms, a warning when exact alarms are off, the Quick Settings tile and launcher shortcuts.
+
+### Fixed
+- Most of the 25 problems found in the audit of 22 August. Among them: events losing their time and place, reminders not being scheduled, clashing notification IDs, and the API key stored as plain text.
+
+## [2.0.0] - 2026-08-21
+
+### Changed
+- The project moved to the root of the repository.
+
+## [1.0.0 to 1.3.0] - 2026-07-28
+
+### Added
+- Search, morning briefing, sharing, onboarding, settings and the floating orb.
+
+## [0.1.0 to 0.9.0] - 2026-07-23 to 2026-07-27
+
+### Added
+- Idea, requirements and design, followed by voice capture, AI understanding, workspaces and reminders.
