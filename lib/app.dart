@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/router/app_router.dart';
 import 'core/providers/clock_providers.dart';
@@ -12,7 +11,7 @@ import 'features/capture/domain/services/offline_queue_processor.dart';
 import 'features/home/presentation/providers/home_providers.dart';
 import 'features/reminders/data/services/dnd_service.dart';
 import 'features/reminders/data/services/notification_service.dart';
-import 'features/reminders/domain/entities/reminder_models.dart';
+import 'features/reminders/domain/services/notification_actions.dart';
 import 'features/reminders/domain/services/reminder_scheduling_service.dart';
 
 /// Root application widget.
@@ -88,8 +87,15 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
   Future<void> _onAppActive() async {
     // Each startup job runs isolated: one failing step must never starve the
     // remaining ones (a thrown exact-alarm exception used to kill them all).
-    // Process any actions triggered in background notifications first.
-    await _guarded('background-actions', _processPendingBackgroundActions);
+    // Apply notification buttons whose own isolate could not finish the job.
+    await _guarded(
+      'notification-actions',
+      () => NotificationActions(
+        db: ref.read(databaseProvider),
+        scheduling: ref.read(reminderSchedulingServiceProvider),
+      ).applyPending(),
+    );
+    ref.read(databaseProvider).refreshFromDisk();
 
     // Concurrently evaluate independent startup background tasks to prevent
     // sequential blocking jank on app resume.
@@ -125,57 +131,6 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
       ref.read(dayRefreshProvider.notifier).notifyResumed();
     } catch (e) {
       debugPrint('day refresh failed: $e');
-    }
-  }
-
-  Future<void> _processPendingBackgroundActions() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      // Support both new list queue and legacy single item for migration
-      final actions = prefs.getStringList('pending_bg_actions') ?? <String>[];
-      final legacyAction = prefs.getString('pending_bg_action');
-      if (legacyAction != null && legacyAction.isNotEmpty) {
-        actions.add(legacyAction);
-        await prefs.remove('pending_bg_action');
-      }
-
-      if (actions.isEmpty) return;
-      await prefs.remove('pending_bg_actions');
-
-      final itemDao = ref.read(itemDaoProvider);
-      final snoozeUseCase = ref.read(snoozeReminderUseCaseProvider);
-      final idPattern = RegExp(r'^[a-zA-Z0-9_\-]{1,64}$');
-
-      for (final pendingAction in actions) {
-        final parts = pendingAction.split(':');
-        if (parts.length < 2) continue;
-
-        final action = parts[0];
-        final payload = parts.sublist(1).join(':');
-        final rawItemId = payload.startsWith('item:') ? payload.substring(5) : payload;
-        final itemId = rawItemId.trim();
-
-        if (!idPattern.hasMatch(itemId)) {
-          debugPrint('Discarding invalid pending background action item ID: ');
-          continue;
-        }
-
-        if (action == 'MARK_DONE') {
-          await itemDao.updateStatus(itemId, 'completed');
-        } else if (action == 'SNOOZE_30M') {
-          final item = await itemDao.getById(itemId);
-          if (item != null) {
-            await snoozeUseCase.execute(
-              reminderId: itemId,
-              taskTitle: item.title,
-              taskId: itemId,
-              preset: SnoozePreset.minutes30,
-            );
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Error processing pending background actions: ');
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'core/security/secret_store.dart';
 import 'core/services/notification_service.dart';
+import 'features/reminders/domain/services/notification_actions.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +23,7 @@ Future<void> main() async {
     await Future.any([
       Future.wait([
         SecretStore().migrateLegacyKey(),
-        NotificationService().initialize(),
+        NotificationService().initialize(onAction: onNotificationAction),
       ]),
       Future.delayed(const Duration(seconds: 8)),
     ]);

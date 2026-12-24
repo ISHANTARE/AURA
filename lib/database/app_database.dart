@@ -164,6 +164,11 @@ class AppDatabase extends _$AppDatabase {
         },
       );
 
+  /// Re-runs every live query. Notification buttons, the capture sheet and the
+  /// share sheet write through their own connections, which live queries here
+  /// cannot notice.
+  void refreshFromDisk() => markTablesUpdated(allTables);
+
   /// Safely wipes all data from all tables using typed delete queries
   /// so Drift stream observers are immediately notified of empty tables.
   Future<void> wipeAllData() async {

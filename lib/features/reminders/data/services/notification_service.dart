@@ -3,33 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../../../core/constants/colors.dart';
-
-/// Top-level background notification response handler
-@pragma('vm:entry-point')
-void notificationTapBackground(NotificationResponse response) async {
-  final actionId = response.actionId;
-  final payload = response.payload;
-  if (payload == null || payload.isEmpty) return;
-
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    final actions = prefs.getStringList('pending_bg_actions') ?? <String>[];
-    if (actionId == NotificationService.actionMarkDone) {
-      actions.add('MARK_DONE:');
-      await prefs.setStringList('pending_bg_actions', actions);
-    } else if (actionId == NotificationService.actionSnooze30m) {
-      actions.add('SNOOZE_30M:');
-      await prefs.setStringList('pending_bg_actions', actions);
-    }
-  } catch (e) {
-    debugPrint('Background notification action error: $e');
-  }
-}
 
 /// Central Notification Service for AURA.
 /// Configures high-importance Android channels, timezone scheduling, and notification action handlers.
@@ -72,9 +49,11 @@ class NotificationService {
   }
 
   /// Initialize local notifications and timezone data.
+  ///
+  /// [onAction] handles buttons on notifications. It runs in its own isolate,
+  /// so it must be a top-level function marked `vm:entry-point`.
   Future<void> initialize({
-    void Function(NotificationResponse)? onNotificationTap,
-    void Function(NotificationResponse)? onBackgroundNotificationAction,
+    required DidReceiveBackgroundNotificationResponseCallback onAction,
   }) async {
     if (_initialized) return;
 
@@ -109,16 +88,12 @@ class NotificationService {
     await _notificationsPlugin.initialize(
       initSettings,
       onDidReceiveNotificationResponse: (response) {
-        if (onNotificationTap != null) {
-          onNotificationTap(response);
-        }
         final payload = response.payload;
         if (payload != null && payload.isNotEmpty) {
           _selectNotificationSubject.add(payload);
         }
       },
-      onDidReceiveBackgroundNotificationResponse:
-          onBackgroundNotificationAction ?? notificationTapBackground,
+      onDidReceiveBackgroundNotificationResponse: onAction,
     );
 
     // 5. Create Android High Importance Channels

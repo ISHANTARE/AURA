@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aura/database/app_database.dart';
@@ -7,6 +9,8 @@ void main() {
   late AppDatabase db;
   late ItemDao itemDao;
   late WorkspaceDao workspaceDao;
+
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
   setUp(() {
     db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -122,6 +126,43 @@ void main() {
 
       final activeAfter = await itemDao.getAllActive();
       expect(activeAfter.any((i) => i.id == 'item-cascade-1'), isFalse);
+    });
+
+    test('open lists show what another connection wrote after a refresh',
+        () async {
+      // Notification buttons and the capture sheet write through their own
+      // connection, which this one's live queries cannot notice.
+      final dir = await Directory.systemTemp.createTemp('aura_db_test');
+      final file = File('${dir.path}/aura.db');
+      final app = AppDatabase.forTesting(NativeDatabase(file));
+      final other = AppDatabase.forTesting(NativeDatabase(file));
+      addTearDown(() async {
+        await app.close();
+        await other.close();
+        await dir.delete(recursive: true);
+      });
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      await ItemDao(app).insertItem(ItemsCompanion.insert(
+        id: 'item-1',
+        title: 'Call the bank',
+        category: 'task',
+        kind: 'task',
+        createdAt: nowMs,
+        updatedAt: nowMs,
+      ));
+      final statuses = <String>[];
+      final sub = app
+          .select(app.items)
+          .watchSingle()
+          .listen((item) => statuses.add(item.status));
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      await ItemDao(other).updateStatus('item-1', 'completed');
+      app.refreshFromDisk();
+      await pumpEventQueue();
+
+      expect(statuses, ['pending', 'completed']);
     });
   });
 }
