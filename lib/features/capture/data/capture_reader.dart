@@ -1,7 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../../core/config/ai_settings.dart';
-import '../domain/voice_consent.dart';
+import '../domain/capture_consent.dart';
 import '../../items/domain/item_draft.dart';
 import '../../items/domain/item_service.dart';
 import '../../items/domain/item_time.dart';
@@ -19,7 +19,7 @@ class CaptureReader {
 
   /// Whether a request would be sent. If not, a connection is not needed.
   static Future<bool> usesAi() async =>
-      (await AiSettings.load()).canCall && await VoiceConsent.isGiven();
+      (await AiSettings.load()).canCall && await CaptureConsent.isGiven();
 
   /// Reads [text]. Relative dates count from [spokenAt].
   ///
@@ -33,7 +33,7 @@ class CaptureReader {
     final settings = await AiSettings.load();
     final problem = settings.addressProblem;
     if (problem != null) throw AiException(AiProblem.settings, problem);
-    if (!settings.canCall || !await VoiceConsent.isGiven()) {
+    if (!settings.canCall || !await CaptureConsent.isGiven()) {
       return parseLocally(text, now: spokenAt, workspaces: workspaces);
     }
     final answer = await _client.ask(

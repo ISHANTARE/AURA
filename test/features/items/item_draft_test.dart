@@ -4,6 +4,16 @@ import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('without a time, reminders within one day become one', () {
+    final draft = ItemDraft(
+      type: ItemType.task,
+      title: 'a',
+      time: DateTime(2026, 12, 25, 10),
+      reminders: const {0, 30, 1440},
+    ).movedTo(DateTime(2026, 12, 25, 23, 59), allDay: true);
+    expect(draft.reminders, {0, 1440});
+  });
+
   group('a new time of day', () {
     /// Thursday, noon.
     final now = DateTime(2026, 12, 24, 12);

@@ -1,4 +1,20 @@
+import 'dart:ui';
+
 import 'package:intl/intl.dart';
+
+/// AURA speaks English. The region decides how a calendar starts its week and
+/// in which order a date is typed. The first one is for all other languages.
+const appLocales = [
+  Locale('en', 'GB'),
+  Locale('en', 'US'),
+  Locale('en', 'IN'),
+  Locale('en', 'AU'),
+  Locale('en', 'CA'),
+  Locale('en', 'IE'),
+  Locale('en', 'NZ'),
+  Locale('en', 'SG'),
+  Locale('en', 'ZA'),
+];
 
 /// Times in the user's own clock: "17:30" or "5:30 PM".
 class TimeText {

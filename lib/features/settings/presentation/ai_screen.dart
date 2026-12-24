@@ -9,7 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../capture/data/ai_client.dart';
-import '../../capture/domain/voice_consent.dart';
+import '../../capture/domain/capture_consent.dart';
 import '../../capture/presentation/capture_controller.dart';
 import 'choice_sheet.dart';
 
@@ -177,12 +177,12 @@ class _AiScreenState extends ConsumerState<AiScreen> {
       } else {
         try {
           await ref.read(captureReaderProvider).test(settings);
-          result = await VoiceConsent.isGiven()
+          result = await CaptureConsent.isGiven()
               ? (worked: true, text: 'It works. AURA uses it from now on.')
               : (
                   worked: true,
-                  text: 'It works. AURA uses it once you allow “Process what I '
-                      'say” in Settings.'
+                  text: 'It works. AURA uses it once you allow “Process my '
+                      'words” in Settings.'
                 );
         } on AiException catch (e) {
           result = (worked: false, text: 'Saved, but it does not work yet. $e');

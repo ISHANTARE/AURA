@@ -151,7 +151,7 @@ void main() {
         await tap(tester, find.byType(FilledButton));
       }
       await scroll();
-      await tap(tester, 'I only want to type');
+      await tap(tester, 'Not now');
       expect(find.byTooltip('Tell AURA'), findsOneWidget);
 
       // Every kind of item with everything filled in.

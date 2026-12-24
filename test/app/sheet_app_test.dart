@@ -1,5 +1,10 @@
 import 'dart:io';
 
+import 'package:aura/features/capture/data/ai_client.dart';
+import 'package:aura/features/capture/data/capture_reader.dart';
+import 'package:aura/features/capture/domain/capture_action.dart';
+import 'package:aura/features/capture/presentation/capture_controller.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_time.dart';
 import 'package:aura/features/share/data/image_text.dart';
 import 'package:aura/features/share/data/page_title.dart';
@@ -16,9 +21,26 @@ class _NoText implements ImageText {
   Future<String> read(String path) async => 'Bill\nTotal 42';
 }
 
-class _Title implements PageTitle {
+class _Reader implements CaptureReader {
   @override
-  Future<String?> of(Uri link) async => 'Red shoes';
+  Future<Understanding> read(String text,
+          {required DateTime spokenAt,
+          required List<String> workspaces,
+          AiRequest? request}) async =>
+      const Understanding(
+          CreateItem(ItemDraft(type: ItemType.task, title: 'Pay the bill')),
+          isSure: true);
+  @override
+  Never noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _Title implements PageTitle {
+  _Title([this.delay = Duration.zero]);
+
+  final Duration delay;
+
+  @override
+  Future<String?> of(Uri link) => Future.delayed(delay, () => 'Red shoes');
   @override
   Never noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
@@ -30,7 +52,7 @@ void main() {
 
   group('capture sheet', () {
     const app = SheetApp(home: CaptureOverlay());
-    const agreed = {'VOICE_CONSENT_GIVEN': true};
+    const agreed = {'CAPTURE_CONSENT_GIVEN': true};
     Future<void> hear(String text) => phone
         .speak({'type': 'result', 'session': phone.lastSession!, 'text': text});
 
@@ -72,6 +94,53 @@ void main() {
       await phone.call('aura/capture', 'opened');
       await settle(tester);
       expect(find.text('Half a thou'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('keeps typed words when only the microphone is refused',
+        (tester) async {
+      await openApp(tester, phone, app);
+      await tap(tester, 'Type instead');
+      await tester.enterText(find.byType(TextField), 'Half a thought');
+      await tap(tester, 'Speak');
+      expect(find.text('Speak to AURA?'), findsOneWidget);
+      await tap(tester, 'Type instead');
+      expect(find.text('Half a thought'), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('does not flash the keyboard before it listens',
+        (tester) async {
+      await openApp(tester, phone, app, prefs: agreed);
+      expect(tester.testTextInput.log.map((c) => c.method),
+          isNot(contains('TextInput.show')));
+      await closeApp(tester);
+    });
+
+    testWidgets('words are safe if Android ends the app in the background',
+        (tester) async {
+      final db = await openApp(tester, phone, app, prefs: agreed);
+      await tap(tester, 'Type instead');
+      await tester.enterText(find.byType(TextField), 'Half a thought');
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await settle(tester);
+      expect((await db.offlineQueueDao.waiting().get()).single.content,
+          'Half a thought');
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await settle(tester);
+      expect(await db.offlineQueueDao.waiting().get(), isEmpty,
+          reason: 'the user is back and can go on');
+      expect(find.text('Half a thought'), findsOneWidget);
       await closeApp(tester);
     });
 
@@ -150,6 +219,37 @@ void main() {
       expect(item.title, 'Mine');
       expect(item.type, ItemType.task);
       expect(item.notes, 'One line\nand more');
+      await closeApp(tester);
+    });
+
+    testWidgets('shows that it is still looking for the title', (tester) async {
+      phone.shared = {'text': 'https://shop.example/1'};
+      await openApp(tester, phone, app, prefs: {}, overrides: [
+        pageTitleProvider.overrideWithValue(_Title(const Duration(seconds: 3))),
+      ]);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(find.text('Red shoes'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('what the AI filled in can be taken back', (tester) async {
+      phone.shared = {'text': 'You owe us 42'};
+      await openApp(tester, phone, app, prefs: {
+        'CAPTURE_CONSENT_GIVEN': true,
+        'LLM_BASE_URL': 'http://127.0.0.1:11434/v1',
+      }, overrides: [
+        captureReaderProvider.overrideWithValue(_Reader()),
+      ]);
+      await tester.enterText(find.byType(TextField).first, 'Mine');
+      await tap(tester, 'Fill in with AI');
+      expect(find.text('Pay the bill'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      expect(find.text('Mine'), findsOneWidget);
+      expect(find.text('Pay the bill'), findsNothing);
       await closeApp(tester);
     });
 

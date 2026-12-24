@@ -415,13 +415,13 @@ void main() {
 
     test('keeps a time that is still ahead', () async {
       final item = await add(DateTime(2026, 12, 23, 17));
-      await service.moveOverdueToToday([item.id]);
+      await service.moveToToday([item.id]);
       expect((await read(item.id)).storedTime, DateTime(2026, 12, 24, 17));
     });
 
     test('drops a time that has passed, or it would be late again', () async {
       final item = await add(DateTime(2026, 12, 23, 9));
-      final undo = await service.moveOverdueToToday([item.id]);
+      final undo = await service.moveToToday([item.id]);
 
       final moved = await read(item.id);
       expect(moved.isAllDay, isTrue);

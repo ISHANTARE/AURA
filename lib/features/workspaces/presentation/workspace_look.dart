@@ -31,18 +31,19 @@ const Map<String, String> _oldNames = {
   'book': 'school',
 };
 
-const List<String> workspaceColors = [
-  '#7B6FF0',
-  '#3B82F6',
-  '#22B8CF',
-  '#22A06B',
-  '#E0A100',
-  '#F2762E',
-  '#E5484D',
-  '#E0559B',
-  '#A162E8',
-  '#7C8296',
-];
+/// Colours for workspaces, with the names that a screen reader says.
+const Map<String, String> workspaceColors = {
+  '#7B6FF0': 'Violet',
+  '#3B82F6': 'Blue',
+  '#22B8CF': 'Turquoise',
+  '#22A06B': 'Green',
+  '#E0A100': 'Yellow',
+  '#F2762E': 'Orange',
+  '#E5484D': 'Red',
+  '#E0559B': 'Pink',
+  '#A162E8': 'Purple',
+  '#7C8296': 'Grey',
+};
 
 extension WorkspaceLook on Workspace {
   IconData get icon =>

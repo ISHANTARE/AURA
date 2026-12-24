@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/navigation/leave_guard.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
@@ -22,13 +23,21 @@ final _workspaceProvider = StreamProvider.autoDispose
 final _itemsProvider = StreamProvider.autoDispose.family<List<Item>, String>(
     (ref, id) => ref.watch(databaseProvider).itemDao.inWorkspace(id).watch());
 
-class WorkspaceScreen extends ConsumerWidget {
+class WorkspaceScreen extends ConsumerStatefulWidget {
   const WorkspaceScreen(this.id, {super.key});
 
   final String id;
 
-  Future<void> _delete(
-      BuildContext context, WidgetRef ref, Workspace w, int count) async {
+  @override
+  ConsumerState<WorkspaceScreen> createState() => _WorkspaceScreenState();
+}
+
+class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
+  Workspace? _last;
+
+  String get id => widget.id;
+
+  Future<void> _delete(Workspace w, int count) async {
     var withItems = false;
     if (count > 0) {
       final choice = await showDialog<bool>(
@@ -54,20 +63,23 @@ class WorkspaceScreen extends ConsumerWidget {
           ],
         ),
       );
-      if (choice == null || !context.mounted) return;
+      if (choice == null || !mounted) return;
       withItems = choice;
     }
     final service = ref.read(workspaceServiceProvider);
     final change = changeWithUndo(context, 'Deleted: ${w.name}',
         () => service.delete(w.id, withItems: withItems));
-    context.pop();
+    closePage(context);
     await change;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final workspace = ref.watch(_workspaceProvider(id));
-    final w = workspace.valueOrNull;
+    if (workspace.valueOrNull case final value?) _last = value;
+    // Deleting it closes this page. While it slides away, it stays as it was.
+    final isInFront = ModalRoute.of(context)?.isCurrent ?? true;
+    final w = isInFront ? workspace.valueOrNull : _last;
     if (w == null) {
       return Scaffold(
         appBar: AppBar(),
@@ -132,7 +144,7 @@ class WorkspaceScreen extends ConsumerWidget {
               ),
               MenuItemButton(
                 leadingIcon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(context, ref, w, count),
+                onPressed: () => _delete(w, count),
                 child: const Text('Delete'),
               ),
             ],

@@ -32,10 +32,13 @@ final itemsProvider = StreamProvider<List<Item>>(
 final workspacesProvider = StreamProvider<List<Workspace>>(
     (ref) => ref.watch(databaseProvider).workspaceDao.watchAll());
 
-/// Items are found by ID on many screens.
+final _allWorkspacesProvider = StreamProvider<List<Workspace>>(
+    (ref) => ref.watch(databaseProvider).workspaceDao.watchWithArchived());
+
+/// The workspace of an item, archived or not.
 final workspaceByIdProvider = Provider.family<Workspace?, String?>((ref, id) =>
     ref
-        .watch(workspacesProvider)
+        .watch(_allWorkspacesProvider)
         .valueOrNull
         ?.where((w) => w.id == id)
         .firstOrNull);

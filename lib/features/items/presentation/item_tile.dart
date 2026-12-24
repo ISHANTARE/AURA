@@ -40,14 +40,13 @@ class ItemTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final done = isDone ?? item.isDone;
-    // Doing a day in the future would leave out the days before it.
-    final latest = [dayOf(ref.watch(nowProvider)), item.storedTime]
-        .nonNulls
-        .reduce((a, b) => a.isAfter(b) ? a : b);
-    final isTooEarly = !done &&
-        item.isRecurring &&
-        day != null &&
-        dayOf(day!).isAfter(dayOf(latest));
+    // Doing a day in the future would leave out the days before it. Without a
+    // day, the row stands for the next one, which is done when its day comes.
+    final today = dayOf(ref.watch(nowProvider));
+    final next = item.storedTime ?? today;
+    final latest = day == null || next.isBefore(today) ? today : next;
+    final isTooEarly =
+        !done && item.isRecurring && dayOf(day ?? next).isAfter(dayOf(latest));
     final type = item.type;
     final workspace = showWorkspace
         ? ref.watch(workspaceByIdProvider(item.workspaceId))
@@ -101,6 +100,8 @@ class ItemTile extends ConsumerWidget {
                     if (details.isNotEmpty)
                       Text(
                         details,
+                        semanticsLabel:
+                            isLate && !done ? 'Late: $details' : null,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -133,7 +134,15 @@ class ItemTile extends ConsumerWidget {
   String? _time(BuildContext context, WidgetRef ref) {
     final text = context.timeText;
     if (showDay) {
-      return whenLabel(item, now: ref.watch(nowProvider), text: text);
+      final now = ref.watch(nowProvider);
+      final label = whenLabel(item, now: now, text: text);
+      final next = item.timeAt(now);
+      if (label == null || next == null || !item.isRecurring || item.isDone) {
+        return label;
+      }
+      return day == null
+          ? '$label · next: ${text.day(next, now: now)}'
+          : '$label · ${text.day(day!, now: now)}';
     }
     final time = day ?? item.storedTime;
     if (time == null || item.isAllDay) return null;

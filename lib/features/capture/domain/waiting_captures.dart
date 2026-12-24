@@ -57,7 +57,7 @@ class WaitingCaptures {
   Future<Saved> settle(OfflineQueue capture, Saved saved) async {
     final putBack = await remove(capture);
     return saved.withUndo(() async {
-      await saved.undo();
+      await saved.undo?.call();
       await putBack();
     });
   }

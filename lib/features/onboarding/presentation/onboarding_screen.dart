@@ -6,7 +6,7 @@ import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
-import '../../capture/domain/voice_consent.dart';
+import '../../capture/domain/capture_consent.dart';
 import '../../reminders/data/alerts_channel.dart';
 import '../../reminders/presentation/alert_status.dart';
 
@@ -43,7 +43,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _agree() async {
-    await VoiceConsent.set(true);
+    await CaptureConsent.set(true);
     await _finish();
   }
 
@@ -135,11 +135,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         step: 3,
         icon: Icons.privacy_tip_outlined,
         title: 'Your voice and your words',
-        text: VoiceConsent.disclosure,
+        text: CaptureConsent.disclosure,
         actions: [
           FilledButton(onPressed: _agree, child: const Text('Agree and start')),
-          TextButton(
-              onPressed: _finish, child: const Text('I only want to type')),
+          TextButton(onPressed: _finish, child: const Text('Not now')),
         ],
       );
 }

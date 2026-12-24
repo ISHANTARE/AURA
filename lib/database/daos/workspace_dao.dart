@@ -23,6 +23,9 @@ class WorkspaceDao extends DatabaseAccessor<AppDatabase>
 
   Selectable<Workspace> archived() => _select(true);
 
+  Stream<List<Workspace>> watchWithArchived() =>
+      (select(workspaces)..where((w) => w.deletedAt.isNull())).watch();
+
   Future<Workspace?> getById(String id) =>
       (select(workspaces)..where((w) => w.id.equals(id))).getSingleOrNull();
 

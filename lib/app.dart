@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,7 +10,9 @@ import 'core/navigation/router.dart';
 import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
+import 'core/time/time_text.dart';
 import 'features/capture/presentation/capture_controller.dart';
+import 'features/home/presentation/home_screen.dart';
 import 'features/items/data/attachment_store.dart';
 import 'features/reminders/data/alerts_channel.dart';
 import 'features/reminders/domain/alert_sync.dart';
@@ -38,7 +41,8 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
       if (call.method == 'sync') await _catchUp();
     });
     _navigation.setMethodCallHandler((call) async {
-      if (call.method == 'routeWaiting') await _openWaitingRoute();
+      // Android gets its answer at once. The user may have to give one first.
+      if (call.method == 'routeWaiting') unawaited(_quietly(_openWaitingRoute));
     });
     _connection = ref
         .read(connectionProvider)
@@ -85,6 +89,8 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
   Future<void> _openWaitingRoute() async {
     final route = await _navigation.invokeMethod<String>('takeRoute');
     if (route != null && ref.read(settingsProvider).onboardingDone) {
+      // The morning summary is about today.
+      if (route == '/') ref.read(chosenDayProvider.notifier).state = null;
       await openRoute(_router, route);
     }
   }
@@ -108,6 +114,8 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
       theme: AppTheme.of(settings.accent, Brightness.light),
       darkTheme: AppTheme.of(settings.accent, Brightness.dark),
       themeMode: settings.themeMode,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: appLocales,
       routerConfig: _router,
     );
   }

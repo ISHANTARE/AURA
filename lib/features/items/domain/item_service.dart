@@ -172,7 +172,8 @@ class ItemService {
         if (item.storedTime == null) await _setReminders(id, const {0});
       });
 
-  /// Moves an item to another day and keeps its time of day.
+  /// Moves an item to another day and keeps its time of day, unless that has
+  /// passed today.
   Future<Undo> moveToDay(String id, DateTime day) async {
     final item = await _get(id);
     final time = item.storedTime;
@@ -184,13 +185,14 @@ class ItemService {
         await _setReminders(id, draft.effectiveReminders);
       });
     }
+    if (dayOf(day) == dayOf(_now())) return moveToToday([id]);
     return reschedule(
         id, DateTime(day.year, day.month, day.day, time.hour, time.minute));
   }
 
-  /// Moves tasks to today. A time of day that has passed is dropped, or the
-  /// task would be late again at once.
-  Future<Undo> moveOverdueToToday(List<String> ids) => _undoable(ids, () async {
+  /// Moves items to today. A time of day that has passed is dropped, or they
+  /// would be late again at once.
+  Future<Undo> moveToToday(List<String> ids) => _undoable(ids, () async {
         final now = _now();
         for (final id in ids) {
           final item = await _get(id);

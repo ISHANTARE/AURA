@@ -14,17 +14,19 @@ class Live<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (value) {
-        AsyncValue(:final value?) => builder(value),
-        AsyncValue(hasError: true) => const Notice(
+        // Has to come first: reading the value of an error throws it.
+        AsyncValue(hasError: true, hasValue: false) => const Notice(
             icon: Icons.error_outline,
             title: 'This could not be loaded',
             text: 'Close AURA and open it again. Your data is still there.',
           ),
+        AsyncValue(:final value?) => builder(value),
         _ => const SizedBox.shrink(),
       };
 }
 
-/// Opens a sheet from the bottom, above the tabs and the microphone.
+/// Opens a sheet from the bottom, above the tabs and the microphone, and clear
+/// of Android's own buttons.
 Future<T?> showSheet<T>(BuildContext context,
         {required WidgetBuilder builder}) =>
     showModalBottomSheet<T>(
@@ -32,7 +34,8 @@ Future<T?> showSheet<T>(BuildContext context,
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: builder,
+      builder: (context) =>
+          SafeArea(top: false, child: Builder(builder: builder)),
     );
 
 /// The heading of a group in a list.

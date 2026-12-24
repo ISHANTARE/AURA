@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/navigation/leave_guard.dart';
 import '../../../core/platform/files_channel.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -93,6 +94,8 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   late final AppLifecycleListener _lifecycle;
   final _steps = GlobalKey<_StepsState>();
   Timer? _timer;
+  int _saves = 0;
+  bool _isLeaving = false;
 
   ItemDraft get _saved =>
       ItemDraft.of(widget.item, reminders: widget.reminders);
@@ -107,8 +110,9 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   @override
   void didUpdateWidget(_ItemEditor old) {
     super.didUpdateWidget(old);
-    // Follow changes made elsewhere, unless the user is just typing.
-    if (_timer != null) return;
+    // Follow changes made elsewhere, unless the user is just typing. While it
+    // is being saved, what arrives is older than what is on the screen.
+    if (_timer != null || _saves > 0) return;
     // A name that was just removed is about to be typed anew.
     final isNameless = _draft.title.trim().isEmpty;
     _draft = isNameless ? _saved.copyWith(title: _draft.title) : _saved;
@@ -133,6 +137,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   /// there is a way back.
   Future<void> _changeType(ItemDraft before) async {
     final id = widget.item.id;
+    final dao = ref.read(databaseProvider).itemDao;
     final label = _draft.type.label.toLowerCase();
     final hidesSteps = before.type == ItemType.task &&
         (ref.read(_stepsProvider(id)).valueOrNull ?? const []).isNotEmpty;
@@ -142,7 +147,13 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
       context,
       'Now ${label.startsWith(RegExp('[aeiou]')) ? 'an' : 'a'} $label.'
       '${hidesSteps ? ' Its steps are hidden until it is a task again.' : ''}',
-      undo: () => _service.edit(id, before),
+      undo: () async {
+        // What was typed since then stays.
+        await _saveNow();
+        final now = await dao.getById(id);
+        await _service.edit(
+            id, before.copyWith(title: now?.title, notes: now?.notes ?? ''));
+      },
     );
   }
 
@@ -150,21 +161,34 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     if (_timer == null) return;
     _timer!.cancel();
     _timer = null;
+    _saves++;
     try {
       await _service.edit(widget.item.id, _draft);
     } catch (e) {
       if (mounted) showDone(context, 'Your change could not be saved.');
+    } finally {
+      _saves--;
     }
   }
 
-  Future<void> _leaveAfter(Future<void> Function() action) async {
-    await _saveNow();
-    if (_steps.currentState case final steps? when mounted) {
-      await attempt(context, steps.addTyped);
+  /// Saves, closes the page and runs [action] with the item as it is now.
+  /// A second tap does nothing.
+  Future<void> _leaveAfter(Future<void> Function(Item item) action) async {
+    if (_isLeaving) return;
+    _isLeaving = true;
+    try {
+      final dao = ref.read(databaseProvider).itemDao;
+      await _saveNow();
+      if (_steps.currentState case final steps? when mounted) {
+        await attempt(context, steps.addTyped);
+      }
+      final item = await dao.getById(widget.item.id);
+      if (!mounted || item == null) return;
+      unawaited(action(item));
+      closePage(context);
+    } finally {
+      _isLeaving = false;
     }
-    if (!mounted) return;
-    unawaited(action());
-    context.pop();
   }
 
   @override
@@ -212,7 +236,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
               MenuItemButton(
                 leadingIcon: const Icon(Icons.delete_outline),
                 onPressed: () =>
-                    _leaveAfter(() => deleteItem(context, ref, item)),
+                    _leaveAfter((item) => deleteItem(context, ref, item)),
                 child: const Text('Delete'),
               ),
             ],
@@ -263,7 +287,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
                         label: const Text('Open again'),
                       )
                     : FilledButton.icon(
-                        onPressed: () => _leaveAfter(() =>
+                        onPressed: () => _leaveAfter((item) =>
                             toggleDone(context, ref, item, isDone: false)),
                         icon: const Icon(Icons.check),
                         label: const Text('Mark as done'),

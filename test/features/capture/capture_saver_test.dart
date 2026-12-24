@@ -34,7 +34,7 @@ void main() {
     expect(saved!.item!.title, 'Buy milk');
     expect((await db.itemDao.getAllActive()).single.title, 'Buy milk');
 
-    await saved.undo();
+    await saved.undo!();
     expect(await db.itemDao.getAllActive(), isEmpty);
   });
 
@@ -76,17 +76,24 @@ void main() {
     final trip = (await db.workspaceDao.getAll()).single;
     expect((trip.name, saved.item!.workspaceId), ('Trip', trip.id));
 
-    await saved.undo();
+    await saved.undo!();
     expect(await db.workspaceDao.getAll(), isEmpty);
     expect(await db.itemDao.getAllActive(), isEmpty);
   });
 
   test('says when a workspace exists already, and undo leaves it', () async {
-    await workspaces.create('Trip');
-    final saved = await saver.createWorkspace('trip');
+    final trip = await workspaces.create('Trip');
+    var saved = await saver.createWorkspace('trip');
     expect(saved.message, contains('already'));
-    await saved.undo();
+    expect(saved.undo, isNull, reason: 'nothing has changed');
     expect(await db.workspaceDao.getAll(), hasLength(1));
+
+    await workspaces.setArchived(trip.id, archived: true);
+    saved = await saver.createWorkspace('trip');
+    expect(saved.message, contains('archive'));
+    expect(await db.workspaceDao.getAll(), hasLength(1));
+    await saved.undo!();
+    expect(await db.workspaceDao.getAll(), isEmpty);
   });
 
   test('finds what the user may want to delete by its title', () async {

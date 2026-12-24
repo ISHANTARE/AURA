@@ -92,7 +92,7 @@ void main() {
     FakeAlerts().install();
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues(
-        {'VOICE_CONSENT_GIVEN': true, ...prefs});
+        {'CAPTURE_CONSENT_GIVEN': true, ...prefs});
     db = AppDatabase.forTesting(NativeDatabase.memory());
     speech = FakeSpeech();
     reader = FakeReader();
@@ -143,7 +143,7 @@ void main() {
   });
 
   test('without consent the microphone stays off', () async {
-    await start({'VOICE_CONSENT_GIVEN': false});
+    await start({'CAPTURE_CONSENT_GIVEN': false});
     await controller().listen();
     expect((state() as CaptureReady).needsConsent, isTrue);
     expect(speech.starts, 0);
@@ -198,6 +198,20 @@ void main() {
 
     expect((state() as CaptureReady).text, 'first');
     expect(await saved(), isEmpty);
+  });
+
+  test('what is cancelled while it is being saved is not kept', () async {
+    await start();
+    unawaited(controller().submit('milk'));
+    await until<CaptureReading>();
+    reader.answer('milk', task('Milk'));
+    // At every moment, up to when it is there.
+    for (var i = 0; i < 40 && (await saved()).isEmpty; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    if (state() is! CaptureSaved) controller().edit('milk');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(await saved(), state() is CaptureSaved ? ['Milk'] : isEmpty);
   });
 
   test('sending twice reads once', () async {
@@ -271,7 +285,7 @@ void main() {
           reason: 'if AURA is closed in between, it is not saved twice');
       expect(await db.offlineQueueDao.waiting().get(), isEmpty);
 
-      await done.saved.undo();
+      await done.saved.undo!();
       expect(await saved(), isEmpty);
       final back = (await db.offlineQueueDao.waiting().get()).single;
       expect(back.createdAt, waiting.createdAt);
@@ -350,6 +364,25 @@ void main() {
       controller().edit('');
       expect(await controller().leave(), isNull);
       expect(await kept(), hasLength(2));
+    });
+
+    test('keeps the new words of a waiting capture', () async {
+      await start();
+      final spoken = DateTime(2026, 12, 20);
+      await db.offlineQueueDao.add(id: 'q', text: 'milk', spokenAt: spoken);
+      final waiting = (await db.offlineQueueDao.waiting().get()).single;
+      unawaited(controller().sort(waiting));
+      reader.answer('milk', task('Milk'));
+      await until<CaptureReview>();
+      controller().edit('milk');
+      controller().draft = 'milk and bread';
+      await controller().leave();
+
+      final after = (await db.offlineQueueDao.waiting().get()).single;
+      expect(after.id, 'q');
+      expect(after.content, 'milk and bread');
+      expect(after.createdAt, greaterThan(waiting.createdAt),
+          reason: '"tomorrow" counts from when it was written');
     });
 
     test('leaves a waiting capture as it was', () async {

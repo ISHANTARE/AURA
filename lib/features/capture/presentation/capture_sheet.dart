@@ -13,7 +13,7 @@ import '../../items/domain/item_time.dart';
 import '../../items/presentation/item_look.dart';
 import '../../reminders/presentation/notification_question.dart';
 import '../domain/capture_saver.dart';
-import '../domain/voice_consent.dart';
+import '../domain/capture_consent.dart';
 import 'capture_controller.dart';
 import 'capture_review.dart';
 
@@ -81,10 +81,11 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onHide: _hidden);
+    final controller = ref.read(captureProvider.notifier);
+    _lifecycle = AppLifecycleListener(
+        onHide: controller.hide, onShow: () => controller.show().ignore());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final controller = ref.read(captureProvider.notifier);
       final waiting = widget.waiting;
       waiting == null ? controller.listen() : controller.sort(waiting);
     });
@@ -94,13 +95,6 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
-  }
-
-  /// The microphone must not stay on behind another app.
-  void _hidden() {
-    if (ref.read(captureProvider) case CaptureListening(:final text)) {
-      ref.read(captureProvider.notifier).edit(text);
-    }
   }
 
   Future<void> _finish(Saved saved) async {
@@ -126,6 +120,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
             duration: const Duration(milliseconds: 180),
             alignment: Alignment.topCenter,
             child: switch (state) {
+              CapturePreparing() => const SizedBox(height: 240),
               CaptureReady() => _Ready(state, key: ValueKey(state)),
               CaptureListening(:final text) => _Listening(text),
               CaptureReading(:final text) => _Reading(text),
@@ -189,7 +184,7 @@ class _ReadyState extends ConsumerState<_Ready> {
         children: [
           const _Heading('Speak to AURA?'),
           const SizedBox(height: Gaps.m),
-          Text(VoiceConsent.disclosure, style: theme.textTheme.bodyMedium),
+          Text(CaptureConsent.disclosure, style: theme.textTheme.bodyMedium),
           const SizedBox(height: Gaps.xl),
           FilledButton(
             onPressed: controller.agreeAndListen,
@@ -197,7 +192,7 @@ class _ReadyState extends ConsumerState<_Ready> {
           ),
           const SizedBox(height: Gaps.s),
           TextButton(
-            onPressed: () => controller.edit(''),
+            onPressed: () => controller.edit(controller.draft),
             child: const Text('Type instead'),
           ),
         ],

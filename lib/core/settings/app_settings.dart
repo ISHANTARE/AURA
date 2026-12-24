@@ -13,7 +13,7 @@ final settingsProvider =
     NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
 
 /// What the user chose in Settings. The AI service has its own class,
-/// `AiSettings`, and the consent is in `VoiceConsent`.
+/// `AiSettings`, and the consent is in `CaptureConsent`.
 class AppSettings {
   const AppSettings({
     required this.onboardingDone,

@@ -297,6 +297,186 @@ void main() {
     });
   });
 
+  testWidgets('an empty note can be left', (tester) async {
+    final db = await openApp(tester, phone, const AuraApp());
+    await tap(tester, find.byTooltip('A week later'));
+    await tap(tester, find.byTooltip('New task'));
+    await tap(tester, 'Note');
+    await back(tester);
+    expect(find.text('New note'), findsNothing);
+    expect(await db.itemDao.getAllActive(), isEmpty);
+    await closeApp(tester);
+  });
+
+  testWidgets('undoing a new type keeps what was typed since', (tester) async {
+    final db = await openItem(
+        tester,
+        ItemDraft(
+            type: ItemType.task, title: 'Trip', time: inDays(1), notes: 'Old'));
+    await tap(tester, 'Note');
+    await tester.enterText(find.byType(TextField).last, 'Old, and new words');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    final item = await parent(db);
+    expect(item.type, ItemType.task);
+    expect(item.storedTime, inDays(1));
+    expect(item.notes, 'Old, and new words');
+    await closeApp(tester);
+  });
+
+  testWidgets('"Mark as done" pressed twice is done once', (tester) async {
+    final db = await openItem(
+        tester,
+        ItemDraft(
+          type: ItemType.task,
+          title: 'Water plants',
+          time: DateTime(today.year, today.month, today.day, 23, 58),
+          recurrence: Recurrence.daily,
+        ));
+    await tester.enterText(find.byType(TextField).first, 'Water all plants');
+    await tester.tap(find.text('Mark as done'));
+    await tester.tap(find.text('Mark as done'), warnIfMissed: false);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    final item = await parent(db);
+    expect(dayOf(item.storedTime!), dayOf(inDays(1)));
+    expect(find.text('Done: Water all plants'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('"Create" pressed twice makes one workspace', (tester) async {
+    final db = await openApp(tester, phone, const AuraApp());
+    await tap(tester, 'Workspaces');
+    await tap(tester, find.byIcon(Icons.add).last);
+    await tester.enterText(find.byType(TextField).last, 'Trip');
+    await settle(tester);
+    await tester.tap(find.text('Create'));
+    await tester.tap(find.text('Create'), warnIfMissed: false);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(await db.workspaceDao.getAll(), hasLength(1));
+    await closeApp(tester);
+  });
+
+  testWidgets('a repeating task ticked in its workspace shows the next day',
+      (tester) async {
+    final db = await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final items = ItemService(db, onChanged: (_) async {});
+      final trip = await WorkspaceService(db, items).create('Garden');
+      await items.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Water plants',
+        time: DateTime(today.year, today.month, today.day, 23, 58),
+        recurrence: Recurrence.daily,
+        workspaceId: trip.id,
+      ));
+    });
+    await tap(tester, 'Workspaces');
+    await tap(tester, 'Garden');
+    await tap(tester, find.byType(Checkbox));
+    expect(find.textContaining('next: Tomorrow'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox), warnIfMissed: false);
+    await settle(tester);
+    expect(dayOf((await parent(db)).storedTime!), dayOf(inDays(1)));
+    await closeApp(tester);
+  });
+
+  testWidgets('an archived workspace is still named', (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final items = ItemService(db, onChanged: (_) async {});
+      final workspaces = WorkspaceService(db, items);
+      final trip = await workspaces.create('Trip');
+      final item = await items.create(ItemDraft(
+          type: ItemType.task, title: 'Tickets', workspaceId: trip.id));
+      await workspaces.setArchived(trip.id, archived: true);
+      phone.route = '/item/${item.id}';
+    });
+    expect(find.text('Trip (archived)'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('deleting a workspace does not say that it is missing',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      await WorkspaceService(db, ItemService(db, onChanged: (_) async {}))
+          .create('Trip');
+    });
+    await tap(tester, 'Workspaces');
+    await tap(tester, 'Trip');
+    await tap(tester, find.byTooltip('More'));
+    await tester.tap(find.text('Delete'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('This workspace no longer exists'), findsNothing);
+    }
+    await closeApp(tester);
+  });
+
+  testWidgets('"Move to today" never makes a task late at once',
+      (tester) async {
+    final db = await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      await ItemService(db, onChanged: (_) async {}).create(ItemDraft(
+          type: ItemType.task,
+          title: 'Call',
+          time: DateTime(today.year, today.month, today.day - 1, 0, 0)));
+    });
+    await tester.longPress(find.text('Call'));
+    await settle(tester);
+    await tap(tester, find.widgetWithText(ListTile, 'Move to today'));
+    final item = await parent(db);
+    expect(dayOf(item.storedTime!), dayOf(today));
+    expect(item.isAllDay, isTrue);
+    await closeApp(tester);
+  });
+
+  testWidgets('a sound list that does not open changes nothing',
+      (tester) async {
+    phone.soundsFail = true;
+    final db = await openItem(
+        tester,
+        ItemDraft(
+            type: ItemType.alarm,
+            title: 'Up',
+            time: inDays(1),
+            soundUri: 'content://mine'));
+    await tap(tester, 'Sound');
+    expect(tester.takeException(), isNotNull);
+    expect(find.textContaining('did not work'), findsOneWidget);
+    expect((await parent(db)).soundUri, 'content://mine');
+    await closeApp(tester);
+  });
+
+  testWidgets('without a time, reminders of one day become one',
+      (tester) async {
+    final db = await openItem(
+        tester,
+        ItemDraft(
+            type: ItemType.task,
+            title: 'Call',
+            time: inDays(3),
+            reminders: const {0, 30, 1440}));
+    await tap(tester, find.byTooltip('Remove time'));
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(find.text('On the day, 1 day before'), findsOneWidget);
+    final id = (await parent(db)).id;
+    expect(await db.itemDao.reminderMinutes(id).get(), [0, 1440]);
+    await closeApp(tester);
+  });
+
+  testWidgets('sheets stay clear of the navigation bar', (tester) async {
+    tester.view.viewPadding = const FakeViewPadding(bottom: 144);
+    tester.view.padding = const FakeViewPadding(bottom: 144);
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, 'Workspaces');
+    await tap(tester, find.byIcon(Icons.add).last);
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(tester.getBottomLeft(find.widgetWithText(FilledButton, 'Create')).dy,
+        lessThanOrEqualTo(screen.height - 48));
+    await closeApp(tester);
+  });
+
   testWidgets('a repeating task cannot be done days ahead', (tester) async {
     await openApp(tester, phone, const AuraApp(), fill: (db) async {
       await ItemService(db, onChanged: (_) async {}).create(ItemDraft(

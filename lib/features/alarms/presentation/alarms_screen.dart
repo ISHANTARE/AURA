@@ -133,7 +133,7 @@ class _AlarmCard extends ConsumerWidget {
   }
 }
 
-/// "7 h 20 min", "2 days".
+/// "7 h 20 min", "36 h", "3 days".
 String duration(DateTime until, DateTime now) {
   final minutes = (until.difference(now).inSeconds / 60).ceil();
   if (minutes < 60) return '$minutes min';
@@ -141,6 +141,9 @@ String duration(DateTime until, DateTime now) {
     final rest = minutes % 60;
     return rest == 0 ? '${minutes ~/ 60} h' : '${minutes ~/ 60} h $rest min';
   }
-  final days = (minutes / (24 * 60)).round();
-  return days == 1 ? '1 day' : '$days days';
+  if (minutes < 48 * 60) return '${minutes ~/ 60} h';
+  final days = DateTime.utc(until.year, until.month, until.day)
+      .difference(DateTime.utc(now.year, now.month, now.day))
+      .inDays;
+  return '$days days';
 }

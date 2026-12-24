@@ -41,6 +41,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   bool _usesAi = false;
   bool _isBusy = false;
 
+  /// The text of a picture or the title of a page is still on its way.
+  bool _isReading = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,12 +64,18 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     setState(() {
       _content = content;
       _usesAi = usesAi;
+      _isReading = true;
       _draft = ItemDraft(
         type: ItemType.note,
         title: _firstTitle(content, link),
         notes: text,
       );
     });
+    await _readMore(content, text, link);
+    if (mounted) setState(() => _isReading = false);
+  }
+
+  Future<void> _readMore(SharedContent content, String text, Uri? link) async {
     if (link != null && content.subject.isEmpty && _isOnlyLink(text, link)) {
       _suggestTitle(await ref.read(pageTitleProvider).of(link));
     }
@@ -113,6 +122,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       });
 
   Future<void> _fillIn() async {
+    final before = _draft;
     final text = '${_draft.title}\n${_draft.notes ?? ''}'.trim();
     setState(() => _isBusy = true);
     String? problem;
@@ -130,6 +140,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
         _draft =
             draft.copyWith(notes: _draft.notes, workspaceId: workspace?.id);
         _titleTouched = _isTouched = true;
+        showDone(context, 'Filled in. Please check it.', undo: () async {
+          if (mounted) setState(() => _draft = before);
+        });
       } else {
         problem = 'The AI found nothing to plan in it.';
       }
@@ -206,7 +219,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                   onPressed: _isBusy ? null : _save, child: const Text('Save')),
             ),
         ],
-        bottom: _isBusy || content == null
+        bottom: _isBusy || _isReading || content == null
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),
                 child: LinearProgressIndicator())

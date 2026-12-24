@@ -21,45 +21,41 @@ final _completedOnProvider = StreamProvider.autoDispose
     .family<Set<String>, int>((ref, day) =>
         ref.watch(databaseProvider).itemDao.watchCompletedOn(day));
 
+/// The day that Home shows. Null means today, also after midnight.
+final chosenDayProvider = StateProvider<DateTime?>((ref) => null);
+
 /// The day: what is overdue, planned, waiting and done.
-class HomeScreen extends ConsumerStatefulWidget {
+class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   @override
-  ConsumerState<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends ConsumerState<HomeScreen> {
-  /// Null means today, also after midnight.
-  DateTime? _day;
-
-  void _select(DateTime day) {
-    final isToday = dayOf(day) == dayOf(ref.read(nowProvider));
-    setState(() => _day = isToday ? null : dayOf(day));
-  }
-
-  /// At midnight a chosen "tomorrow" becomes today.
-  void _followClock(DateTime now) {
-    if (_day == dayOf(now)) setState(() => _day = null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.listen(nowProvider, (_, now) => _followClock(now));
+  Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(nowProvider);
-    final day = _day ?? dayOf(now);
+    void choose(DateTime? day) => ref.read(chosenDayProvider.notifier).state =
+        day == null || dayOf(day) == dayOf(now) ? null : dayOf(day);
+    // At midnight a chosen "tomorrow" becomes today.
+    ref.listen(nowProvider, (_, now) {
+      if (ref.read(chosenDayProvider) == dayOf(now)) choose(null);
+    });
+    final chosen = ref.watch(chosenDayProvider);
+    final isToday = chosen == null;
+    final day = chosen ?? dayOf(now);
     final name = ref.watch(settingsProvider).userName;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: Gaps.l,
-        title: Text(greeting(now.hour, name)),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(greeting(now.hour, name)),
+        ),
         actions: [
           IconButton(
             tooltip: 'New task',
             icon: const Icon(Icons.add),
             onPressed: () => context.push(Uri(path: '/new', queryParameters: {
               'type': 'task',
-              if (_day != null) 'day': DateFormat('yyyy-MM-dd').format(day),
+              if (!isToday) 'day': DateFormat('yyyy-MM-dd').format(day),
             }).toString()),
           ),
           IconButton(
@@ -96,13 +92,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     !i.isSubtask &&
                     (i.type == ItemType.task || i.type == ItemType.event) &&
                     i.timeOn(d) != null),
-                onSelected: _select,
+                onSelected: choose,
               ),
-              if (_day == null) ...[
+              if (isToday) ...[
                 const AlertProblemCard(),
                 const WaitingCard(),
               ],
-              ..._sections(agenda, isToday: _day == null),
+              ..._sections(context, ref, agenda, isToday: isToday),
             ],
           );
         },
@@ -110,7 +106,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  List<Widget> _sections(Agenda agenda, {required bool isToday}) {
+  List<Widget> _sections(BuildContext context, WidgetRef ref, Agenda agenda,
+      {required bool isToday}) {
     if (agenda.isEmpty) {
       return [
         const SizedBox(height: Gaps.xxl),
@@ -133,12 +130,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           trailing: movable.isEmpty
               ? null
               : TextButton(
-                  onPressed: () => changeWithUndo(
-                      context,
-                      'Moved to today',
-                      () => ref
-                          .read(itemServiceProvider)
-                          .moveOverdueToToday(movable)),
+                  onPressed: () => changeWithUndo(context, 'Moved to today',
+                      () => ref.read(itemServiceProvider).moveToToday(movable)),
                   child: const Text('Move to today'),
                 ),
         ),
@@ -196,7 +189,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-/// "Good morning, Asha", or without the name if none is known.
+/// "Good morning, Asha", or without the name if none is known. A long name
+/// gets a short greeting.
 String greeting(int hour, String name) {
   final first = name.trim().split(RegExp(r'\s+')).first;
   final part = hour < 5 || hour >= 17
@@ -204,5 +198,6 @@ String greeting(int hour, String name) {
       : hour < 12
           ? 'Good morning'
           : 'Good afternoon';
-  return first.isEmpty ? part : '$part, $first';
+  if (first.isEmpty) return part;
+  return first.length > 12 ? 'Hi, $first' : '$part, $first';
 }

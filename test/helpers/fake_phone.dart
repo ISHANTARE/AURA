@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ class FakePhone {
   bool orbIsAllowed = true;
   bool orbIsOn = false;
   bool microphoneIsAllowed = true;
+  bool soundsFail = false;
 
   /// What the file dialogs return.
   String? fileToOpen;
@@ -64,7 +67,13 @@ class FakePhone {
               'turnOff' => orbIsOn = false,
               _ => null,
             });
-    _answer('aura/sounds', (call) => call.method == 'title' ? 'Morning' : null);
+    _answer(
+        'aura/sounds',
+        (call) => call.method == 'title'
+            ? 'Morning'
+            : soundsFail
+                ? throw PlatformException(code: 'none')
+                : null);
     _answer(
         'aura/files',
         (call) => switch (call.method) {
@@ -84,7 +93,9 @@ class FakePhone {
     _answer('aura/speech/events', (_) => null);
     _answer('aura/share', (call) => call.method == 'content' ? shared : null);
     _answer('aura/capture', (_) => null);
-    _answer('plugins.flutter.io/path_provider', (_) => '/nowhere');
+    final folder = Directory.systemTemp.createTempSync('aura_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    _answer('plugins.flutter.io/path_provider', (_) => folder.path);
   }
 
   void _answer(String channel, Object? Function(MethodCall) answer) =>

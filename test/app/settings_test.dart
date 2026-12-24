@@ -80,6 +80,13 @@ void main() {
     await tap(tester, 'Delete everything');
     await tester.runAsync(() async {
       await tester.tap(find.text('Delete everything').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Deleting everything'), findsOneWidget);
+      // There is no way back now, and nothing else to do meanwhile.
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Deleting everything'), findsOneWidget);
       for (var i = 0; i < 20; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
         await tester.pump();

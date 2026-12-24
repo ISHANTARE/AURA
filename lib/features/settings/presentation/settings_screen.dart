@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +17,7 @@ import '../../../core/time/clock.dart';
 import '../../../core/version.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
-import '../../capture/domain/voice_consent.dart';
+import '../../capture/domain/capture_consent.dart';
 import '../../items/data/attachment_store.dart';
 import '../../items/presentation/item_look.dart';
 import '../../reminders/data/alerts_channel.dart';
@@ -302,7 +304,7 @@ class _VoiceState extends ConsumerState<_Voice> {
   }
 
   Future<void> _load() async {
-    final consent = await VoiceConsent.isGiven();
+    final consent = await CaptureConsent.isGiven();
     final ai = await AiSettings.load();
     if (!mounted) return;
     setState(() {
@@ -317,12 +319,12 @@ class _VoiceState extends ConsumerState<_Voice> {
   Future<void> _setConsent(bool on) async {
     if (on) {
       final agreed = await confirm(context,
-          title: 'Process what you say?',
-          text: VoiceConsent.disclosure,
+          title: 'Process your words?',
+          text: CaptureConsent.disclosure,
           action: 'Agree');
       if (!agreed) return;
     }
-    await VoiceConsent.set(on);
+    await CaptureConsent.set(on);
     await _load();
   }
 
@@ -331,7 +333,7 @@ class _VoiceState extends ConsumerState<_Voice> {
     final locale = ref.watch(settingsProvider).voiceLocale ?? '';
     return _Section('Voice and AI', [
       SwitchListTile(
-        title: const Text('Process what I say'),
+        title: const Text('Process my words'),
         subtitle: const Text(
             'Lets the speech service, and your AI service if you have one, '
             'handle your words'),
@@ -491,6 +493,11 @@ class _DataState extends ConsumerState<_Data> {
         isDangerous: true);
     if (!sure || !mounted) return;
     final db = ref.read(databaseProvider);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    unawaited(showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const _Deleting()));
     final done = await attempt(context, () async {
       await AppReset(
         db: db,
@@ -500,6 +507,7 @@ class _DataState extends ConsumerState<_Data> {
       ).run();
       return true;
     });
+    navigator.pop();
     if (done == true && mounted) context.go('/onboarding');
   }
 
@@ -507,7 +515,8 @@ class _DataState extends ConsumerState<_Data> {
   Widget build(BuildContext context) => _Section('Your data', [
         ListTile(
           title: const Text('Export a backup'),
-          subtitle: const Text('Everything except shared files, as one file'),
+          subtitle: const Text('Items and workspaces as one file, without '
+              'shared files, settings and keys'),
           trailing: _isBusy
               ? const SizedBox.square(
                   dimension: 20,
@@ -526,6 +535,20 @@ class _DataState extends ConsumerState<_Data> {
           onTap: _reset,
         ),
       ]);
+}
+
+/// Covers the app until everything is gone. It cannot be closed.
+class _Deleting extends StatelessWidget {
+  const _Deleting();
+
+  @override
+  Widget build(BuildContext context) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text('Deleting everything'),
+          content: LinearProgressIndicator(),
+        ),
+      );
 }
 
 class _About extends StatelessWidget {

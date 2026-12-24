@@ -40,10 +40,15 @@ class Clock extends Notifier<DateTime> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _tick();
-    } else {
-      _timer?.cancel();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _tick();
+      case AppLifecycleState.inactive:
+        break; // Still to be seen, for example beside another app.
+      case AppLifecycleState.hidden ||
+            AppLifecycleState.paused ||
+            AppLifecycleState.detached:
+        _timer?.cancel();
     }
   }
 }

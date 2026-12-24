@@ -37,9 +37,8 @@ class WeekStrip extends StatelessWidget {
     final monday = _plus(selected, 1 - selected.weekday);
     final title = selected == today
         ? 'Today, ${DateFormat('d MMMM').format(selected)}'
-        : DateFormat(selected.year == today.year
-                ? 'EEEE, d MMMM'
-                : 'EEE, d MMMM yyyy')
+        : DateFormat(
+                selected.year == today.year ? 'EEE, d MMM' : 'EEE, d MMM yyyy')
             .format(selected);
     return Column(
       children: [

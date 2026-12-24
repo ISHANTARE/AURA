@@ -106,8 +106,15 @@ class ItemDraft {
           ? null
           : time.add(end.difference(start)),
       clearEnd: allDay,
+      reminders: allDay ? _wholeDays(reminders) : null,
     );
   }
+
+  /// Without a time, "30 minutes before" and "at the time" are the same.
+  static Set<int>? _wholeDays(Set<int>? minutes) =>
+      minutes?.map((m) => m ~/ _day * _day).toSet();
+
+  static const _day = 24 * 60;
 
   ItemDraft copyWith({
     ItemType? type,

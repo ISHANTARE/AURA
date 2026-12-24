@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/navigation/leave_guard.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
@@ -27,9 +28,10 @@ class _WorkspaceEditor extends ConsumerStatefulWidget {
 
 class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   late final _name = TextEditingController(text: widget.workspace?.name);
-  late String _color = widget.workspace?.colorHex ?? workspaceColors.first;
+  late String _color = widget.workspace?.colorHex ?? workspaceColors.keys.first;
   late IconData _icon = widget.workspace?.icon ?? Icons.folder_outlined;
   String? _problem;
+  bool _isSaving = false;
 
   @override
   void dispose() {
@@ -38,6 +40,8 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
+    _isSaving = true;
     final service = ref.read(workspaceServiceProvider);
     final iconKey =
         workspaceIcons.entries.firstWhere((e) => e.value == _icon).key;
@@ -59,7 +63,8 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
           name: _name.text, colorHex: _color, iconKey: iconKey);
       return existing.id;
     });
-    if (id != null && mounted) Navigator.pop(context, id);
+    _isSaving = false;
+    if (id != null && mounted) closePage(context, id);
   }
 
   @override
@@ -103,9 +108,10 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
           Text('Colour', style: theme.textTheme.labelMedium),
           Wrap(
             children: [
-              for (final (i, hex) in workspaceColors.indexed)
+              for (final MapEntry(key: hex, value: name)
+                  in workspaceColors.entries)
                 _Choice(
-                  label: 'Colour ${i + 1}',
+                  label: 'Colour: $name',
                   isSelected: hex == _color,
                   onTap: () => setState(() => _color = hex),
                   child: CircleAvatar(

@@ -50,7 +50,7 @@ void main() {
   testWidgets('speaking saves a task, and undo removes it', (tester) async {
     final db = await openApp(tester, phone, const AuraApp(), prefs: {
       'onboarding_complete': true,
-      'VOICE_CONSENT_GIVEN': true,
+      'CAPTURE_CONSENT_GIVEN': true,
     });
     await tap(tester, find.byTooltip('Tell AURA'));
     expect(find.text('Listening'), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Asha Rao');
     await tap(tester, 'Continue');
     await tap(tester, 'Continue');
-    await tap(tester, 'I only want to type');
+    await tap(tester, 'Not now');
     expect(find.textContaining('Asha'), findsOneWidget);
     expect(find.textContaining('Rao'), findsNothing);
     await closeApp(tester);

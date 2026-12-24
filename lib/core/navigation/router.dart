@@ -18,6 +18,7 @@ import '../../features/workspaces/presentation/workspace_screen.dart';
 import '../../features/workspaces/presentation/workspaces_screen.dart';
 import '../widgets/feedback.dart';
 import 'app_shell.dart';
+import 'leave_guard.dart';
 
 GoRouter createRouter({required bool onboardingDone}) => GoRouter(
       initialLocation: onboardingDone ? '/' : '/onboarding',
@@ -81,21 +82,14 @@ GoRouter createRouter({required bool onboardingDone}) => GoRouter(
     );
 
 /// Opens a screen that a notification, the tile or the floating button asked
-/// for. A page on which something is not saved yet stays open.
+/// for. What is not saved yet is not thrown away without a question.
 Future<void> openRoute(GoRouter router, String route) async {
   const tabs = {'/', '/alarms', '/workspaces', '/notes'};
   if (tabs.contains(route)) {
-    final navigator = router.routerDelegate.navigatorKey.currentState;
-    Route<void>? top;
-    navigator?.popUntil((r) {
-      top = r;
-      return true;
-    });
-    if (top?.popDisposition == RoutePopDisposition.doNotPop) {
-      await navigator?.maybePop(); // It asks the user.
-    } else {
-      router.go(route);
-    }
+    // A calendar, a menu or a sheet belongs to the page below it.
+    router.routerDelegate.navigatorKey.currentState
+        ?.popUntil((r) => r is PageRoute);
+    if (await LeaveGuard.mayLeaveAll()) router.go(route);
   } else if (route == '/settings' ||
       RegExp(r'^/item/[\w-]+$').hasMatch(route)) {
     if (router.state.uri.path != route) unawaited(router.push(route));

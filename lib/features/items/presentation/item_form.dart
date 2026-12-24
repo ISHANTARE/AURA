@@ -185,10 +185,11 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Future<void> _pickSound() async {
-    final sound =
+    final choice =
         await attempt(context, () => SoundChannel.pick(_draft.soundUri));
-    if (!mounted) return;
-    _set(_draft.copyWith(soundUri: sound, clearSound: sound == null));
+    if (choice == null || !mounted) return;
+    _set(_draft.copyWith(
+        soundUri: choice.sound, clearSound: choice.sound == null));
   }
 
   // ── Layout ────────────────────────────────────────────────────────────────
@@ -378,6 +379,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
           : minutes
               .map((m) =>
                   _draft.allDay ? allDayReminderLabel(m) : reminderLabel(m))
+              .toSet()
               .join(', '),
       empty: 'Never',
       onTap: _pickReminders,
@@ -389,7 +391,11 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     return FormRow(
       icon: Icons.folder_outlined,
       label: 'Workspace',
-      value: workspace?.name,
+      value: workspace == null
+          ? null
+          : workspace.isArchived
+              ? '${workspace.name} (archived)'
+              : workspace.name,
       onTap: _pickWorkspace,
     );
   }

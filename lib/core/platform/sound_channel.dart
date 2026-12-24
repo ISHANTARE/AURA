@@ -6,11 +6,11 @@ import 'package:flutter/services.dart';
 abstract final class SoundChannel {
   static const _channel = MethodChannel('aura/sounds');
 
-  /// Returns the choice, or [current] if the user went back.
-  static Future<String?> pick(String? current) async {
+  /// Returns the choice, or null if the user went back.
+  static Future<({String? sound})?> pick(String? current) async {
     final choice = await _channel
         .invokeMapMethod<String, String?>('pick', {'current': current});
-    return choice == null ? current : choice['sound'];
+    return choice == null ? null : (sound: choice['sound']);
   }
 
   /// The name of a sound, or null if the phone no longer has it.

@@ -22,11 +22,17 @@ class AlertStatusNotifier extends AsyncNotifier<AlertStatus> {
     return ref.watch(alertsChannelProvider).status();
   }
 
-  /// Asks for permission to notify. If the user said no for good, opens the
-  /// settings instead, where it can still be changed.
+  /// Asks for permission to notify. Opens the settings instead if Android does
+  /// not ask, because the user said no for good or switched it off there.
   Future<void> allowNotifications() async {
-    final answer = await Permission.notification.request();
-    if (!answer.isGranted) {
+    const permission = Permission.notification;
+    // Android only gives a reason to explain after a first no, so one of the
+    // two is true if its question was really shown and answered with no.
+    final before = await permission.shouldShowRequestRationale;
+    await permission.request();
+    final wasRefused = before || await permission.shouldShowRequestRationale;
+    final status = await ref.read(alertsChannelProvider).status();
+    if (!status.notifications && !wasRefused) {
       await openSettings(AlertSettingsPage.notifications);
     }
     ref.invalidateSelf();

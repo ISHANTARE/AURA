@@ -16,7 +16,7 @@ import '../data/speech_channel.dart';
 import '../domain/capture_action.dart';
 import '../domain/capture_saver.dart';
 import '../domain/local_parser.dart';
-import '../domain/voice_consent.dart';
+import '../domain/capture_consent.dart';
 import '../domain/waiting_captures.dart';
 
 final speechProvider = Provider((ref) => const SpeechChannel());
@@ -56,6 +56,11 @@ final microphoneLevelProvider = StateProvider.autoDispose<double>((ref) => 0);
 /// Where a capture stands.
 sealed class CaptureState {
   const CaptureState();
+}
+
+/// The sheet has just opened, and it is not clear yet whether AURA can listen.
+class CapturePreparing extends CaptureState {
+  const CapturePreparing();
 }
 
 /// Nothing is going on: the user can speak or type. [problem] says why the
@@ -119,6 +124,9 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   AiRequest? _request;
   bool _isDisposed = false;
 
+  /// The sheet is closed. What is being saved now is what the user wanted.
+  bool _hasLeft = false;
+
   /// What the user is typing and has not sent.
   String draft = '';
 
@@ -127,7 +135,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
 
   @override
   CaptureState build() {
-    _isDisposed = false;
+    _isDisposed = _hasLeft = false;
     _isSaving = false;
     _waiting = null;
     draft = '';
@@ -136,7 +144,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       _isDisposed = true;
       _stopEverything(speech);
     });
-    return const CaptureReady();
+    return const CapturePreparing();
   }
 
   void _stopEverything(SpeechChannel speech) {
@@ -158,7 +166,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     final speech = ref.read(speechProvider);
     _stopEverything(speech);
     final turn = _turn;
-    if (!await VoiceConsent.isGiven()) {
+    if (!await CaptureConsent.isGiven()) {
       if (_isCurrent(turn)) state = const CaptureReady(needsConsent: true);
       return;
     }
@@ -182,7 +190,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   }
 
   Future<void> agreeAndListen() async {
-    await VoiceConsent.set(true);
+    await CaptureConsent.set(true);
     await listen();
   }
 
@@ -270,7 +278,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     final turn = _turn;
     final request = _request = AiRequest();
     final waiting = _waiting;
-    final now = waiting == null
+    // "Tomorrow" counts from when it was said, unless it is said anew.
+    final now = waiting == null || words != waiting.content
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(waiting.createdAt);
     draft = words;
@@ -298,6 +307,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
         if (!_isPlain(understood) && waiting == null) {
           await ref.read(waitingCapturesProvider).add(words, now);
           if (_isCurrent(turn)) state = CaptureWaits(words);
+          show().ignore();
           return;
         }
       }
@@ -317,10 +327,15 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       _isSaving = true;
       final saved =
           waiting == null ? await saver.saveIfClear(understood) : null;
-      if (!_isCurrent(turn)) return;
+      if (!_isCurrent(turn)) {
+        // "Cancel" was pressed at the last moment.
+        if (!_hasLeft) await saved?.undo?.call();
+        return;
+      }
       state = saved == null
           ? CaptureReview(words, understood)
           : CaptureSaved(saved);
+      if (saved != null) show().ignore();
     } catch (_) {
       if (_isCurrent(turn)) _fail('It could not be saved. Please try again.');
     } finally {
@@ -412,34 +427,66 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     state = CaptureReady(text: text);
   }
 
+  /// What would be lost if this ended now.
+  String get _unsavedWords => switch (state) {
+        _ when _isSaving => '',
+        CaptureReady() => draft,
+        CaptureListening(:final text) || CaptureReading(:final text) => text,
+        CaptureReview(
+          :final text,
+          understood: Understanding(action: CreateItem()),
+        ) =>
+          text,
+        _ => '',
+      }
+          .trim();
+
   /// The sheet is being closed. Words that would be lost are kept on Home.
   /// Returns how to throw them away, or null if there was nothing to keep.
   Future<Undo?> leave() async {
+    _hasLeft = true;
     final waitingCaptures = ref.read(waitingCapturesProvider);
     final waiting = _waiting;
-    final words = switch (state) {
-      _ when _isSaving => '',
-      CaptureReady() => draft,
-      CaptureListening(:final text) || CaptureReading(:final text) => text,
-      CaptureReview(
-        :final text,
-        understood: Understanding(action: CreateItem()),
-      ) =>
-        text,
-      _ => '',
-    }
-        .trim();
+    final words = _unsavedWords;
     final isOpen = !_isSaving && state is! CaptureSaved;
     _stopEverything(ref.read(speechProvider));
+    final now = DateTime.now();
     if (waiting != null) {
-      if (isOpen) await waitingCaptures.letGo(waiting);
+      if (isOpen) {
+        await waitingCaptures.letGo(words.isEmpty || words == waiting.content
+            ? waiting
+            : waiting.copyWith(
+                content: words, createdAt: now.millisecondsSinceEpoch));
+      }
       return null;
     }
-    return words.isEmpty ? null : waitingCaptures.keep(words, DateTime.now());
+    return words.isEmpty ? null : waitingCaptures.keep(words, now);
+  }
+
+  /// The app is out of sight. The microphone must not stay on behind another
+  /// app, and Android may end this one, so the words are kept until [show].
+  void hide() {
+    if (state is CapturePreparing || state is CaptureListening) {
+      edit(_wordsSoFar);
+    }
+    // A capture from Home is there anyway.
+    final words = _waiting == null ? _unsavedWords : '';
+    if (words.isEmpty) return;
+    _throwAway = ref.read(waitingCapturesProvider).keep(words, DateTime.now())
+      ..ignore();
+  }
+
+  Future<Undo>? _throwAway;
+
+  /// The user is back and has the words on the screen, or they are saved.
+  Future<void> show() async {
+    final throwAway = _throwAway;
+    _throwAway = null;
+    await (await throwAway)?.call();
   }
 
   Future<void> undo(Saved saved) async {
-    await saved.undo();
+    await saved.undo?.call();
     if (!_isDisposed) edit('');
   }
 }

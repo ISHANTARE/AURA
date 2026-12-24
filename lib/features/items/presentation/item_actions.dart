@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
@@ -37,7 +38,12 @@ Future<void> moveItemToWorkspace(
   if (choice == null || choice.id == item.workspaceId || !context.mounted) {
     return;
   }
-  final name = ref.read(workspaceByIdProvider(choice.id))?.name;
+  final id = choice.id;
+  // It may have been created a moment ago.
+  final name = id == null
+      ? null
+      : (await ref.read(databaseProvider).workspaceDao.getById(id))?.name;
+  if (!context.mounted) return;
   await changeWithUndo(
     context,
     name == null ? 'Removed from its workspace' : 'Moved to $name',
@@ -54,8 +60,13 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
       item.isOpen && (type == ItemType.task || type == ItemType.event);
 
   DateTime inDays(int days) => DateTime(now.year, now.month, now.day + days);
-  Future<void> moveTo(DateTime day, String label) => changeWithUndo(
-      context, 'Moved to $label', () => service.moveToDay(item.id, day));
+  Future<void> moveTo(DateTime day) {
+    final label = context.timeText.day(day, now: now);
+    return changeWithUndo(
+        context,
+        'Moved to ${label.startsWith('To') ? label.toLowerCase() : label}',
+        () => service.moveToDay(item.id, day));
+  }
 
   return showSheet<void>(
     context,
@@ -89,17 +100,16 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
                 () => changeWithUndo(
                     context, 'Skipped', () => service.skip(item.id))),
           if (canMove && item.recurrence == null) ...[
-            row(Icons.today_outlined, 'Move to today',
-                () => moveTo(inDays(0), 'today')),
+            row(Icons.today_outlined, 'Move to today', () => moveTo(inDays(0))),
             row(Icons.wb_sunny_outlined, 'Move to tomorrow',
-                () => moveTo(inDays(1), 'tomorrow')),
+                () => moveTo(inDays(1))),
             row(Icons.calendar_month_outlined, 'Move to another day', () async {
               final day = await showDatePicker(
                 context: context,
                 firstDate: inDays(0),
                 lastDate: DateTime(now.year + 20, 12, 31),
               );
-              if (day != null && context.mounted) await moveTo(day, 'that day');
+              if (day != null && context.mounted) await moveTo(day);
             }),
           ],
           row(Icons.folder_outlined, 'Move to a workspace',

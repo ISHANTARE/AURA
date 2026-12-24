@@ -183,7 +183,7 @@ void main() {
     Future<void> setUpPhone(
         {bool consent = true, String key = 'test-key'}) async {
       SharedPreferences.setMockInitialValues(
-          {if (consent) 'VOICE_CONSENT_GIVEN': true});
+          {if (consent) 'CAPTURE_CONSENT_GIVEN': true});
       FlutterSecureStorage.setMockInitialValues({});
       if (key.isNotEmpty) {
         await const SecretStore()

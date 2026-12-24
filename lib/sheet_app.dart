@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
+import 'core/time/time_text.dart';
 import 'features/capture/presentation/capture_controller.dart';
 import 'features/capture/presentation/capture_sheet.dart';
 import 'core/widgets/layout.dart';
@@ -26,6 +28,8 @@ class SheetApp extends ConsumerWidget {
       theme: AppTheme.of(settings.accent, Brightness.light),
       darkTheme: AppTheme.of(settings.accent, Brightness.dark),
       themeMode: settings.themeMode,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: appLocales,
       home: home,
     );
   }
@@ -192,19 +196,21 @@ class _SavedViewState extends State<_SavedView> {
               const SizedBox(height: Gaps.xl),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _isUndoing
-                          ? null
-                          : () async {
-                              setState(() => _isUndoing = true);
-                              await widget.saved.undo();
-                              widget.onClose();
-                            },
-                      child: const Text('Undo'),
+                  if (widget.saved.undo case final undo?) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _isUndoing
+                            ? null
+                            : () async {
+                                setState(() => _isUndoing = true);
+                                await undo();
+                                widget.onClose();
+                              },
+                        child: const Text('Undo'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: Gaps.m),
+                    const SizedBox(width: Gaps.m),
+                  ],
                   Expanded(
                     child: FilledButton(
                         onPressed: widget.onClose, child: const Text('Close')),

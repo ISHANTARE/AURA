@@ -9,7 +9,8 @@ import 'capture_action.dart';
 class Saved {
   const Saved({required this.undo, this.item, this.workspaceId, this.message});
 
-  final Undo undo;
+  /// Null if nothing has changed.
+  final Undo? undo;
 
   /// The item that was created, if one was.
   final Item? item;
@@ -65,25 +66,33 @@ class CaptureSaver {
         draft.copyWith(workspaceId: workspace.workspaceId),
         id: id);
     return saved.withUndo(() async {
-      await saved.undo();
-      await workspace.undo();
+      await saved.undo?.call();
+      await workspace.undo?.call();
     });
   }
 
   Future<Saved> createWorkspace(String name) async {
     final existing = await _workspaces.named(name);
     final workspace = await _workspaces.create(name);
-    return Saved(
-      workspaceId: workspace.id,
-      message: existing == null
-          ? 'Workspace “${workspace.name}” created'
-          : 'You already have a workspace “${workspace.name}”',
-      undo: () async {
-        if (existing == null) {
-          await _workspaces.delete(workspace.id, withItems: false);
-        }
-      },
-    );
+    final (id, title) = (workspace.id, workspace.name);
+    if (existing == null) {
+      return Saved(
+        workspaceId: id,
+        message: 'Workspace “$title” created',
+        undo: () => _workspaces.delete(id, withItems: false),
+      );
+    }
+    return existing.isArchived
+        ? Saved(
+            workspaceId: id,
+            message: 'Workspace “$title” is back from the archive',
+            undo: () => _workspaces.setArchived(id, archived: true),
+          )
+        : Saved(
+            workspaceId: id,
+            message: 'You already have a workspace “$title”',
+            undo: null,
+          );
   }
 
   Future<Saved> deleteItem(Item item) async => Saved(
