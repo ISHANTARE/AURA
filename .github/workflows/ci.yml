@@ -54,5 +54,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      # Only proves that the release compiles. Signed with the debug key, so
+      # never publish what this job builds.
       - name: Build app bundle
         run: flutter build appbundle --release
+        env:
+          AURA_ALLOW_DEBUG_SIGNING: 'true'

@@ -8,19 +8,35 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Load release signing credentials from android/key.properties (never committed to git).
-// If the file is absent (CI without secrets, debug builds) we fall back to the debug keystore
-// so the build never fails outright — just don't distribute that APK externally.
+// Release signing credentials live in android/key.properties, which is never committed.
+// Without that file a release build fails, because Google Play rejects a debug-signed
+// bundle and a phone cannot update from one to the real app. To check that a release
+// compiles without the key, as CI does, set AURA_ALLOW_DEBUG_SIGNING=true.
 val keyPropsFile = rootProject.file("key.properties")
 val keyProps = Properties()
 val hasReleaseKey = keyPropsFile.exists()
 if (hasReleaseKey) {
     keyProps.load(FileInputStream(keyPropsFile))
 }
+val allowDebugSigning = providers.environmentVariable("AURA_ALLOW_DEBUG_SIGNING").orNull == "true"
+
+if (!hasReleaseKey && !allowDebugSigning) {
+    gradle.taskGraph.whenReady {
+        val packagesRelease = allTasks.any {
+            it.project == project && it.name in setOf("packageRelease", "packageReleaseBundle")
+        }
+        if (packagesRelease) {
+            throw GradleException(
+                "No release signing key. Copy android/key.properties.example to " +
+                    "android/key.properties and fill it in. See docs/play-store-release.md."
+            )
+        }
+    }
+}
 
 android {
     namespace = "com.aura.aura"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     compileOptions {
@@ -36,7 +52,7 @@ android {
     defaultConfig {
         applicationId = "com.aura.aura"
         minSdk = 26
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
@@ -55,8 +71,7 @@ android {
 
     buildTypes {
         release {
-            // Use the production keystore when key.properties exists; fall back to debug
-            // only for local test builds — never distribute a debug-signed APK externally.
+            // Without a key this is only reached with AURA_ALLOW_DEBUG_SIGNING (see above).
             signingConfig = if (hasReleaseKey)
                 signingConfigs.getByName("release")
             else
