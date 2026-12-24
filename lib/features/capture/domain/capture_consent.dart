@@ -17,7 +17,7 @@ class CaptureConsent {
       'If you add an AI key, AURA sends your words to the AI service you '
       'chose, to turn them into tasks and reminders: what you say or type to '
       'AURA, and what you share when you tap “Fill in with AI”. Your '
-      'workspace names and the current time go with them. Some providers may '
+      'workspace names and the current time go with them. Some services may '
       'use this to improve their products.\n\n'
       'Without your yes, the microphone stays off and AURA reads what you '
       'type on this phone only. You can change this in Settings.';

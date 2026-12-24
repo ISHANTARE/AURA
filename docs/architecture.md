@@ -1,194 +1,152 @@
 # Architecture
 
-AURA is a Flutter app for Android with a thin Kotlin layer. There is no backend. All data lives in a SQLite database on the phone, and the only outside service is the AI provider the user configures.
-
-This page explains how the parts fit together. Known defects are marked with their ID from [known-issues.md](known-issues.md), for example (K-10).
-
-## Overview
+AURA is a Flutter app for Android with a thin Kotlin layer. There is no backend. Everything the user saves is in one SQLite database on the phone. The only outside services are the phone's speech service, the AI service the user sets up, and the website of a shared link.
 
 ```mermaid
 flowchart TB
-  subgraph Android["One Android process"]
-    subgraph Native["Kotlin"]
-      MA[MainActivity]
-      CA[AuraCaptureActivity]
-      SA[AuraShareActivity]
-      OS[AuraOverlayService<br/>floating orb]
-      TS[AuraTileService]
-      BR[AuraBootReceiver]
-    end
-    subgraph Engines["Flutter engines, each runs the same main()"]
-      ME["Main engine<br/>route /"]
-      CE["Capture engine<br/>route /capture-overlay"]
-      SE["Share engine<br/>route /share"]
-    end
-    DB[(aura.db<br/>SQLite via Drift)]
+  subgraph Native["Kotlin"]
+    MA[MainActivity]
+    CA[CaptureActivity]
+    SA[ShareActivity]
+    AL["Alerts<br/>AlertScheduler, AlarmRingService"]
+    BW[BackgroundWork]
+    ORB[OrbService, tile, shortcut]
   end
-  LLM[AI provider chosen by the user]
-
-  MA --> ME
-  MA -. pre-warms .-> CE
-  OS -- tap --> CA
-  TS --> CA
-  CA --> CE
-  SA --> SE
-  BR --> OS
-  ME --> DB
-  CE --> DB
-  SE --> DB
-  CE --> LLM
-  ME --> LLM
+  subgraph Dart["Dart, one engine for each entry point"]
+    M["main()<br/>the app"]
+    C["captureMain()<br/>capture sheet"]
+    S["shareMain()<br/>share page"]
+    B["backgroundMain()<br/>no screen"]
+  end
+  DB[(aura.db)]
+  MA --> M
+  CA --> C
+  SA --> S
+  BW --> B
+  ORB --> CA
+  AL --> BW
+  M & C & S & B --> DB
+  M & C & S & B -- complete plan --> AL
 ```
 
-## The three engines
+## Four entry points
 
-A Flutter engine is a separate Dart isolate with its own memory. AURA can run three at once so that voice capture and sharing can open over another app.
+A Flutter engine is a separate Dart world with its own memory. Android starts one of four functions in [main.dart](../lib/main.dart), each in an engine of its own.
 
-| Engine | Started by | First route | Lifetime | Runs the startup jobs? |
-|---|---|---|---|---|
-| Main | `MainActivity` | `/` | With the activity | Yes |
-| Capture | Pre-warmed by `MainActivity` on each launch, or created by `AuraCaptureActivity` if missing. Cached as `capture_engine_id` | `/capture-overlay` | Until the process dies | No |
-| Share | A new one for each `AuraShareActivity` | `/share` | With the activity | Yes, by accident (K-51) |
-
-Every engine calls the same `main()` in [lib/main.dart](../lib/main.dart). They differ only by first route.
+| Function | Started by | Shows | Lifetime |
+|---|---|---|---|
+| `main` | `MainActivity` | `AuraApp` | With the activity |
+| `captureMain` | `CaptureActivity`: floating button, tile, app shortcut | `SheetApp` with the capture sheet | With the activity. While the floating button is on, the engine stays alive so that the sheet opens at once |
+| `shareMain` | `ShareActivity` | `SheetApp` with the share page | With the activity |
+| `backgroundMain` | `BackgroundWork` | Nothing | Until the work is done, 30 seconds at most |
 
 What this means in practice:
 
-- **Nothing in Dart memory is shared.** Each engine has its own Riverpod container, singletons, database connection and `SharedPreferences` cache.
-- **Drift streams only see writes made through their own connection.** An item saved from the orb would not show up in the open main app, so `AuraApp` calls `AppDatabase.refreshFromDisk()` each time it returns to the front, which makes every query run again.
-- **Call `prefs.reload()`** before reading a preference that another engine or isolate may have written.
-- **A static flag is not a lock across engines.** Two engines can process the offline queue at the same time (K-52).
+- **Nothing in Dart memory is shared.** Each engine has its own providers, its own database connection and its own copy of the preferences. Call `prefs.reload()` before reading a setting that another engine may have changed.
+- **Live queries see only changes made through their own connection.** The app calls `AppDatabase.refreshFromDisk()` when it comes to the front.
+- **A flag in memory is no lock between engines.** Use the database. `OfflineQueueDao.claimNext` shows how.
+- **A release build removes functions that nothing in Dart calls.** Entry points need `@pragma('vm:entry-point')`. A test checks it.
 
-## Code layout
+## Folders
 
 ```
 lib/
-  main.dart          Entry point for every engine
-  app.dart           Root widget, startup jobs, notification taps
-  core/              Config, constants, providers, router, security, theme, shared widgets
-  database/          Drift database, 11 tables, 6 DAOs
-  features/
-    alarms/          Alarm list and editor
-    capture/         Voice capture, AI, offline queue, share target
-    home/            Daily cockpit, morning briefing, nudges
-    notes/           Notes list
-    onboarding/      First-run slides
-    reminders/       Scheduling, notifications, recurrence, snooze
-    settings/        Settings, export, reset
-    tasks/           Item detail, manual entry, subtasks, search
-    workspaces/      Workspace list and detail
-  platform/          Dart side of the platform channels
+  main.dart        The four entry points
+  app.dart         The app: start-up, catching up, notification taps
+  sheet_app.dart   The small app over other apps
+  core/            Settings, navigation, theme, time, key storage, shared widgets
+  database/        Tables, DAOs, migrations
+  features/        One folder for each part of the app
+    items/         Tasks, events, alarms and notes: rules, service, screens
+    capture/       Speaking and typing, reading sentences, AI, waiting captures
+    reminders/     Planning alerts and handing them to Android
+    share/         Share to AURA
+    home/ alarms/ notes/ workspaces/ search/ settings/ onboarding/
 android/app/src/main/kotlin/com/aura/aura/
-                     Eight Kotlin files, see android-native.md
+  alerts/ capture/ share/   See android-native.md
 ```
 
-Each feature follows `presentation / domain / data` folders where it has enough code to need them. `features/briefing` and `features/share` are empty; that code lives in `home` and `capture`.
+Inside a feature, `presentation` holds screens, `domain` holds rules and services, and `data` talks to the outside.
 
-Size at commit `5cae9f7`: about 22,100 lines of hand-written Dart, 1,370 of Kotlin and 1,980 of tests.
+## One owner for each rule
 
-### Do the layers hold?
+This is the most important idea in the code. Each question is answered in one place, and everything else asks there.
 
-Only partly. The folders suggest clean architecture, but the imports do not follow it:
+| Question | Owner |
+|---|---|
+| When is an item due, is it late, when does it ring next? | [item_time.dart](../lib/features/items/domain/item_time.dart) |
+| On which days does it repeat? | [recurrence.dart](../lib/features/items/domain/recurrence.dart) |
+| How is an item created, changed, completed, snoozed or deleted? | [item_service.dart](../lib/features/items/domain/item_service.dart). Nothing else writes items |
+| What notification comes when? | [alert_planner.dart](../lib/features/reminders/domain/alert_planner.dart) |
+| What belongs to a day on Home? | [agenda.dart](../lib/features/home/domain/agenda.dart) |
+| What did the user mean? | [capture_reader.dart](../lib/features/capture/data/capture_reader.dart), [local_parser.dart](../lib/features/capture/domain/local_parser.dart) |
+| How are dates and times written? | [time_text.dart](../lib/core/time/time_text.dart) |
+| Which colours and text styles exist? | [app_theme.dart](../lib/core/theme/app_theme.dart) |
 
-- Six widget files use the database directly, although `app_database.dart` says widgets must never do that.
-- Seven files in `domain/` import the data layer, and twelve import Flutter, Riverpod, Drift, preferences or a plugin.
-- `core/providers/providers.dart` imports features, and the DAOs import it back. This forms a 13-file import cycle.
-- `app_router.dart` imports every screen, and the screens import it for the `Routes` constants. This forms a 19-file cycle.
+The first, second, fourth and fifth are pure functions of their input, so they are tested without a phone.
 
-[code-standards.md](code-standards.md) describes the target and how to get there.
+`ItemService` runs each change in a transaction, plans the alerts again afterwards, and returns an `Undo`. A screen cannot forget half of it.
 
-## Startup
+## Start-up
 
-`main()` in every engine:
+1. Preferences are loaded before the first frame, so that no screen waits for them.
+2. The app opens Home, or onboarding on the first start.
+3. If a notification started it, the app asks Android for the waiting screen (`takeRoute`) and opens it.
+4. It catches up, which it repeats each time it comes to the front: buttons pressed on notifications, changes by other engines, a new time zone, a new alert plan, captures that waited for a connection.
+5. It removes items deleted more than 30 days ago, and files that belong to nothing.
 
-1. Initialises Flutter bindings.
-2. Tries to load `.env`. This always fails silently, because the file is not a bundled asset (K-86).
-3. Waits for the API key migration and the notification setup, for up to 8 seconds. Nothing is drawn until this ends.
-4. Registers a callback for after the first frame that requests notification and exact-alarm permission. On Android 14 and later this opens a system settings page on every cold start until exact alarms are allowed (K-13).
-5. Runs `ProviderScope(AuraApp)`.
-
-`AuraApp` then, after its first frame and only if the first route is not `/capture-overlay`:
-
-1. Starts the Do Not Disturb listener and the offline queue processor.
-2. Starts the orb if the overlay permission is granted.
-3. Runs the app-active jobs below.
-
-### App-active jobs
-
-`_onAppActive()` in [lib/app.dart](../lib/app.dart) runs after the first frame and on every resume. Each step is wrapped so that one failure does not stop the rest.
-
-1. Apply actions tapped on notifications while the app was closed.
-2. At the same time: schedule the morning briefing, reset recurring items, send a nudge, send the overdue summary.
-3. Resynchronise all reminders with Android.
-
-These jobs run only when the app is opened. There is no WorkManager job or other background scheduler.
-
-## State management
-
-Riverpod 2.x with hand-written providers (`StateNotifierProvider`, `StreamProvider`, `Provider`). There is no Riverpod code generation.
-
-| Group | Providers | Where |
-|---|---|---|
-| Database | `databaseProvider`, one provider per DAO | `core/providers/providers.dart` |
-| Item streams | `allActiveItemsProvider`, `urgentItemsProvider`, `alarmsListProvider`, `notesListProvider`, `todayFocusItemsProvider`, `quickStatsProvider` | same |
-| Clock | `dayRefreshProvider`: ticks at midnight and catches up on resume | `core/providers/clock_providers.dart` |
-| Home | `selectedDateProvider`, `selectedDayFilterProvider`, `todayStatsProvider`, `overdueItemsProvider`, `dayAgendaProvider` | `features/home` |
-| Capture | `captureProvider` (the state machine), `offlineQueueProcessorProvider` | `features/capture` |
-| Reminders | `reminderSchedulingServiceProvider` | `features/reminders` |
-| Theme | `themeAccentProvider`, `themeModeProvider` | `core/theme` |
-| Navigation | `appRouterProvider`, `onboardingGateProvider` | `core/router` |
+Each step is guarded, so that one failure does not stop the others.
 
 ## Navigation
 
-GoRouter, defined in [lib/core/router/app_router.dart](../lib/core/router/app_router.dart).
+GoRouter, in [router.dart](../lib/core/navigation/router.dart).
 
-| Path | Screen | Bottom bar | Opened from |
-|---|---|---|---|
-| `/` | Home | Yes | Launch, tab |
-| `/alarms` | Alarms | Yes | Tab |
-| `/workspaces` | Workspace list | Yes | Tab |
-| `/notes` | Notes | Yes | Tab |
-| `/settings` | Settings | Yes | Tab, Home header |
-| `/workspace/:id` | Workspace detail | No | Workspace list |
-| `/task/:id` | Item detail (tasks, events, alarms, notes) | No | Lists, search, notification tap |
-| `/search` | Search | No | Home |
-| `/briefing` | Morning briefing | No | Briefing and overdue notifications only |
-| `/onboarding` | Onboarding | No | First run, after a reset |
-| `/capture-overlay` | Voice capture | No | First route of the capture engine |
-| `/share` | Share target | No | First route of the share engine |
-| `/reminders` | Reminder list | No | Nothing links here (K-74) |
+| Path | Screen |
+|---|---|
+| `/`, `/alarms`, `/workspaces`, `/notes` | The four tabs, inside `AppShell` with the microphone button |
+| `/item/:id` | One task, event, alarm or note |
+| `/new?type=&day=&workspace=` | A new item |
+| `/workspace/:id` | One workspace |
+| `/search`, `/settings`, `/settings/ai`, `/settings/privacy`, `/onboarding` | |
 
-**Onboarding gate.** Until the preference `onboarding_complete` is true, every route except `/onboarding`, `/share` and `/capture-overlay` redirects to onboarding.
+**From outside.** Notifications open screens through `openRoute`. It accepts only tabs, items and settings.
 
-**Notification payloads** use this grammar: `item:<id>`, `alarm:<id>`, `route:<path>`. A bare ID is still accepted for old schedules.
+**Unsaved input.** A page that may hold some is wrapped in [`LeaveGuard`](../lib/core/navigation/leave_guard.dart). Back asks it, and so does a notification that leads elsewhere. Close such pages with `closePage`, which ignores a second tap.
 
-## Persistence
+## State
+
+Riverpod with hand-written providers. App-wide ones are in [providers.dart](../lib/core/providers.dart) and [app_settings.dart](../lib/core/settings/app_settings.dart). The rest are next to the screen that uses them.
+
+- Lists come from database streams. After a change nothing has to be refreshed by hand.
+- `nowProvider` in [clock.dart](../lib/core/time/clock.dart) changes every minute, so that screens follow the time.
+- A capture is one `sealed` state, see [capture-and-ai.md](capture-and-ai.md#the-steps).
+
+## Where things are stored
 
 | Store | Contents |
 |---|---|
-| `aura.db` in the app documents folder | All user data. See [database.md](database.md) |
-| `flutter_secure_storage` | The AI API key, under `aura.llm.api_key` |
-| `SharedPreferences` | Settings, theme, onboarding state, once-a-day guards |
-| Native preferences `aura_orb_prefs` | Orb position and `orb_enabled` |
-| `<documents>/shared_media/` | Files saved from the share sheet |
-| `<documents>/aura_export_*.json` | JSON exports, never cleaned up |
-| App cache | Files being shared, and the last share payload |
+| `aura.db` | Everything the user saved. See [database.md](database.md) |
+| Encrypted preferences | One API key for each AI server |
+| Preferences | Settings and the consent |
+| `shared_media/` | Files shared to AURA |
+| Native preferences `aura_alerts` | The alert plan, readable before the first unlock |
+| Native preferences `aura_orb_prefs` | The floating button: on or off, colour, place |
 
-## Main dependencies
+## Errors
 
-Versions are those in `pubspec.lock`.
+- What the user can act on is said in plain words: `AiException`, `BackupException` and `SecretStoreException` carry a text for the user.
+- Buttons run through `attempt` or `changeWithUndo` in [feedback.dart](../lib/core/widgets/feedback.dart), which say so when something fails.
+- Everything else goes to the phone's log with `logFailure`. In a released app that is only the kind of the error, because its text can hold the user's words. Nothing is sent anywhere.
+
+## Packages
 
 | Purpose | Package |
 |---|---|
-| State | `flutter_riverpod` 2.6.1 |
-| Navigation | `go_router` 14.8.1 |
-| Database | `drift` 2.31.0, `sqlite3_flutter_libs` 0.5.42 |
-| Notifications | `flutter_local_notifications` 17.2.4, `timezone` 0.9.4, `flutter_timezone` 3.0.1 |
-| Network | `http` 1.6.0, `connectivity_plus` 6.1.5 |
-| OCR | `google_mlkit_text_recognition` 0.13.1 |
-| Secrets | `flutter_secure_storage` 9.2.4 |
-| Permissions | `permission_handler` 11.4.0 |
-| Sharing | `share_plus` 10.1.4 |
-| Look | `google_fonts` 6.3.2, `lucide_icons` 0.257.0 |
+| State, navigation | `flutter_riverpod`, `go_router` |
+| Database | `drift`, `sqlite3`, `sqlite3_flutter_libs` |
+| Network | `http`, `connectivity_plus`, `url_launcher` |
+| Text in pictures | `google_mlkit_text_recognition` |
+| Key storage, permissions | `flutter_secure_storage`, `permission_handler` |
+| Dates | `intl`, `flutter_localizations` |
 
-`lucide_icons` is abandoned and will not compile on Flutter 3.44 or later. `sqlite3_flutter_libs` has reached end of life. The upgrade path is in [play-store-release.md](play-store-release.md#toolchain-and-packages).
+Notifications, alarms, speech, the floating button, sharing and files are AURA's own Kotlin code, not packages. The reasons are in [decisions.md](decisions.md).

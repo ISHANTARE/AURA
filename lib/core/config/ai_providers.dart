@@ -61,7 +61,7 @@ class AiProvider {
       keyUrl: 'https://build.nvidia.com',
       notice: 'This is a trial service. Its terms ask you not to send personal '
           'or confidential text, which is what AURA sends. Choose another '
-          'provider unless you have your own agreement with NVIDIA.',
+          'service unless you have your own agreement with NVIDIA.',
     ),
     AiProvider(
       id: 'Groq Cloud',

@@ -1,126 +1,106 @@
 # Reminders and notifications
 
-How an item with a time becomes an Android notification. Code: [lib/features/reminders/](../lib/features/reminders/) and [lib/features/alarms/](../lib/features/alarms/).
+How an item with a time becomes a notification or a ringing alarm.
 
-> **Repaired in December 2026, not yet tried on a phone.** Three receivers were missing from the Android manifest, so nothing that was scheduled ever arrived. They are back, and the notification buttons work in tests. Check both on a device before relying on them.
+Dart decides **what** comes **when**: [features/reminders](../lib/features/reminders/). Kotlin keeps it with Android and shows it: [alerts](../android/app/src/main/kotlin/com/aura/aura/alerts/).
 
-## The rule
+## The idea
 
-**`ReminderSchedulingService` is the only code allowed to schedule or cancel an item's notifications.** Earlier versions had several competing paths, which dropped and doubled reminders.
+`planAlerts` in [alert_planner.dart](../lib/features/reminders/domain/alert_planner.dart) is a pure function. It gets all items, the time and the settings, and returns the complete list of alerts that the phone should hold. `AlertSync` sends that list to Android, which replaces the old one.
 
-Any change to an item's time, status or existence must be followed by a call to it:
+So there is no "add" and no "cancel" to forget. If one call is missed, the next one repairs it. `ItemService` plans again after every change.
 
-| Change | Call |
+```mermaid
+sequenceDiagram
+  participant S as ItemService
+  participant D as AlertSync, planAlerts
+  participant K as AlertScheduler
+  participant A as Android
+  S->>D: something changed
+  D->>K: complete list of alerts
+  K->>A: set new alarms, cancel old ones
+  A->>K: it is time
+  K->>K: notification, or AlarmRingService
+  K->>D: once a day, and after a button: plan again
+```
+
+## What is planned
+
+| Alert | When |
 |---|---|
-| Created, time changed, reopened | `syncForItem(item)` |
-| Completed or deleted | `cancelForItem(id)` |
-| Snoozed | `snooze(item, target)` |
+| Reminder | The chosen minutes before the time. A day without a time counts as 9 in the morning |
+| Alarm | At its time, always |
+| Snoozed | One extra, 10 minutes or 1 hour after the button, or at a chosen time |
+| Morning summary | Each of the next 7 mornings that has something in it |
+| Forgotten task | An important task without a date, every second afternoon at most, after two quiet days |
 
-Several screens break this rule today (K-21, K-22). The fix is one item service that updates the database and the schedule together, so that a screen cannot forget half of it.
+- **Late choice.** "30 minutes before" something that is due in 20 minutes reminds when it is due.
+- **Repeating.** Weekly rules are repeated by Kotlin without the app. For monthly ones, three occurrences are planned ahead.
+- **Limit.** Android allows 500 alarms for each app. AURA plans the next 400.
 
-## From item to notification
+## When it is time
 
-1. **Find the time.** `fire_at`, else `start_time`, else `deadline`. With none, nothing is scheduled.
-2. **Write rows** in `reminders_schedule`: one per lead time ("30 minutes before") plus one for the time itself. A weekly alarm gets one row per weekday.
-3. **Check** whether exact alarms are allowed.
-4. **Schedule** each row with Android through `flutter_local_notifications`.
-
-| Case | Behaviour |
+| Situation | What happens |
 |---|---|
-| In the future | Scheduled. Exact if allowed, otherwise Android may delay it |
-| Reminder up to 15 minutes late | Shown at once as "Missed" |
-| Reminder more than 15 minutes late | Skipped |
-| Alarm in the past | Shown at once, however old (K-63) |
+| Reminder | A notification with Done, In 10 min and In 1 hour |
+| Alarm | Rings and vibrates until Stop or Snooze, for 10 minutes at most. Opens over the locked screen |
+| Nobody reacts to an alarm | "Missed alarm" |
+| More than 10 minutes late, for example because the phone was off | A reminder says when it was due. An alarm shows "Missed alarm" |
+| Exact alarms are not allowed | Android may take up to an hour. An alarm then still rings up to 75 minutes late |
+| Android refuses the ringing service | The notification itself rings and repeats, with the same buttons. Android removes it after 10 minutes, and AURA shows "Missed alarm" |
+| Android ends AURA while it rings | It rings on. Not if the alarm was deleted, and if it is long over it is shown as missed |
+| Notifications are not allowed | An alarm rings for one minute. Opening AURA shows Stop |
+| Two alarms at once | The second takes over, the first is shown as missed |
+| A phone call | The alarm is quiet |
+| Do Not Disturb | Android keeps reminders silent. When it ends, one notification lists what is still waiting |
 
-Only weekly alarms use a repeating Android schedule. Everything else is a single alarm, and the next one is set only when the app is opened.
+The sound of an alarm is the chosen one, else the phone's alarm sound, else its ringtone, else one that comes with AURA. Before the first unlock after a restart, only some of these can be read. Reminders use the sound of their notification channel, which the user changes in the phone's settings.
+
+## Buttons on notifications
+
+Kotlin acts at once and writes the press down in `AlertStore`. Dart applies it to the database when it runs next: in the open app, or in an engine without a screen that `BackgroundWork` starts. A press is only crossed off when it has been saved, so nothing is lost if Android ends the app.
+
+"Done" names the occurrence it is about. Pressed on Tuesday for Monday's reminder, it completes Monday.
+
+## After a restart, an update, a force stop
+
+| Event | What happens |
+|---|---|
+| Restart | Everything is set again, even before the first unlock. The plan is kept in storage that Android opens early |
+| Update of AURA, or a change of the clock | Everything is set again |
+| "Alarms & reminders" switched off | Android removes all exact alarms and tells nobody. One alarm that needs no permission follows each alert and sets everything again |
+| Force stop | Nothing comes until AURA is opened. Android offers no way around it |
+| Battery use "Restricted" | Android holds back reminders. Alarms still ring. Home and Settings say so |
+
+## Time zones
+
+7 o'clock stays 7 o'clock. When the phone changes its zone, `followTimeZone` moves every saved time so that the clock shows the same, and plans again. The new zone is confirmed only after the database has been changed.
+
+A time that does not exist on the day the clocks go forward comes one hour later (K-148).
 
 ## Channels
 
-| Channel ID | Used for | Sound |
+| ID | For | Sound |
 |---|---|---|
-| `aura_reminders_v2` | Reminders, snoozes, briefing, nudges, overdue, offline results | Default notification sound |
-| `aura_alarms_v2` | Alarms | Default notification sound, on the alarm volume |
+| `reminders` | Reminders and missed alarms | The phone's notification sound |
+| `alarms` | Ringing alarms | None. The service plays it |
+| `alarms_backup` | Alarms when the service is refused | The phone's alarm sound |
+| `alarms_backup_silent` | The same for an alarm without a sound. Created when it is needed | None, it vibrates |
+| `briefing`, `nudges` | Morning summary, forgotten tasks | The phone's notification sound |
+| `aura_overlay_channel` | The floating button | None |
 
-Android fixes a channel's sound and importance when it is created. That is why the names end in `_v2`, and why the sound pickers in Settings and the alarm editor have no effect (K-23).
+Android fixes sound and importance when a channel is created. To change one, use a new ID and delete the old channel in `AlertNotifier`.
 
-An alarm is a single notification sound. It does not keep ringing, wake the screen, or offer Stop and Snooze (K-10).
+## Permissions
 
-## Notification IDs
-
-IDs come from a 32-bit FNV-1a hash of a text key, in [notification_ids.dart](../lib/features/reminders/domain/services/notification_ids.dart). Dart's own `hashCode` was dropped because it collided and is not stable between runs.
-
-| Key | Used for |
-|---|---|
-| `rem:<row id>` | One reminder row |
-| `item:<item id>:wd<1-7>` | One weekday of a weekly alarm |
-| `snooze:<item id>` | An active snooze |
-| `item:<item id>` | Cancelled only, for old schedules |
-
-Fixed IDs: 10001 briefing, 10002 overdue, 10003 nudge, 10004 Do Not Disturb catch-up, 10005 offline review. The orb's service notification uses 1001.
-
-**Do not change the hash without also changing the migration guard `notif_scheme_migrated_v2`.** The guard cancels everything once. Without it, old and new IDs would both fire. Tests pin the expected values.
-
-There is an unused copy of this file in `lib/core/services/`. Delete it.
-
-## Recurrence
-
-| Rule | Written by | Treated as |
+| Permission | Asked | Without it |
 |---|---|---|
-| `DAYS:1,3,5` (1 is Monday) | Alarm editor | Those weekdays |
-| `SPECIFIC_DATE:yyyy-MM-dd` | Alarm editor | Once |
-| `daily` | Manual task form, AI | Every day |
-| `weekly`, `custom` | AI | **Every day**, which is wrong (K-16) |
+| Notifications (Android 13) | In onboarding, or with the first item that reminds | Nothing is shown. Alarms ring for one minute |
+| Alarms & reminders (Android 12) | In onboarding, or with the first alarm | Up to an hour late |
+| Full-screen alerts (Android 14) | In Settings | An alarm shows a notification instead of a full screen |
 
-Monthly, yearly, intervals and end dates are not supported. The item's own date never moves; only its reminder rows do. As a result, repeating items look overdue from the second day (K-18).
-
-Once a day, when the app opens, `RecurringTaskResetUseCase` sets completed recurring items back to pending and writes a `daily_logs` row.
-
-## Actions and taps
-
-| User does | What should happen | Today |
-|---|---|---|
-| Taps a notification, app running | Opens the item | Works |
-| Taps a notification, app closed | Opens the item | Opens Home (K-12) |
-| MARK DONE | Completes the item and cancels its reminders | Works in tests |
-| SNOOZE 30M | Reminds again 30 minutes after the press | Works in tests, but see K-20 |
-
-Buttons run in a separate background isolate, with or without the app open. [notification_actions.dart](../lib/features/reminders/domain/services/notification_actions.dart) stores the press first and then applies it there. If that fails, the app applies it the next time it is opened.
-
-## Snooze
-
-30 minutes, 1 hour, tonight at 9 PM, tomorrow at 8 AM, or a custom time. Snoozing currently rewrites every reminder row of the item, which damages lead times and weekly alarms (K-20).
-
-## Jobs that run when the app opens
-
-| Job | Rule |
-|---|---|
-| Resync | Marks past rows as fired, moves recurring rows forward, schedules all future rows again |
-| Morning briefing | Once a day. Default 7 AM, setting 5 to 10. Its text is written when it is scheduled, not when it is shown (K-14) |
-| Nudge | One high-priority item. Not between 11 PM and 7 AM, at least 3 hours apart, at most 3 a day |
-| Overdue summary | Once a day |
-
-None of these run while the app is closed.
-
-## Do Not Disturb
-
-The plan was to collect reminders that fire during Do Not Disturb and replay them as one summary ([ADR-009](decisions.md#architecture-decisions)). It does not work as designed: the flag that marks such reminders is always false. A fallback lists everything due in the last 12 hours, but only if the app is still alive when Do Not Disturb ends (K-65). Android already keeps silenced notifications in the shade, so removing this feature is a fair option.
-
-## Exact alarms
-
-The app declares `SCHEDULE_EXACT_ALARM`. Android 14 and later deny it to new installs until the user allows it in system settings. Without it, reminders are scheduled inexactly and can arrive late. The Alarms screen shows a banner when this is the case.
-
-`USE_EXACT_ALARM` was removed on purpose, because Google Play allows it only for apps whose core purpose is an alarm, timer or calendar.
-
-## What happens when
-
-| Event | Effect today |
-|---|---|
-| Phone restarts, or the app is updated | The plugin's receiver schedules everything again. Not tried on a phone |
-| Force stop | All scheduled notifications are lost until the app is opened. This is how Android works |
-| Time zone changes | Alarms keep the old zone's time (K-64) |
-| Exact alarms switched off | Android cancels them. They return as inexact when the app is next opened |
-| More than about 500 scheduled | Android refuses new ones, and the resync stops (K-66) |
+After a no, Home and Settings explain what is missing. AURA does not ask again by itself.
 
 ## Tests
 
-Covered: ID values, recurrence rules, basic scheduling, the notification buttons, and that the manifest declares the receivers. **No test checks that Android really delivers a notification.** Only a phone can show that.
+[alert_planner_test.dart](../test/features/reminders/alert_planner_test.dart) checks the plan and [alert_sync_test.dart](../test/features/reminders/alert_sync_test.dart) the hand-over. [AlertTest.kt](../android/app/src/test/kotlin/com/aura/aura/alerts/AlertTest.kt) checks when a repeating alert comes again. **Whether an alarm really rings can only be seen on a phone.** The list is in [development.md](development.md#testing-on-a-phone).

@@ -8,19 +8,18 @@ Items marked **unconfirmed** have no official source. Nothing here is legal advi
 
 | Requirement | Status |
 |---|---|
-| Release bundle builds | **Yes** |
-| Targets Android 16 (API 36) | **Yes**. Layout and back gesture not yet tried on a phone |
-| Signed with your own upload key | **No key yet**. The build refuses to continue without one |
-| Accurate privacy policy, linked in the app | **Yes** |
-| Policy hosted on a public page, with a contact email | **No** (K-08) |
-| Consent before speech is sent to an AI provider | **Yes** |
-| Main features work | Repaired, **not yet tried on a phone**. More faults are open ([known-issues.md](known-issues.md)) |
-| Foreground service declaration and video | Not started (K-129) |
+| Release bundle builds, targets Android 16 (API 36) | **Yes** |
+| 64-bit, 16 KB memory pages, code shrinking | **Yes**, checked in a built bundle |
+| Main features work | **Yes**, on a phone with Android 11. Android 14 and later are not tried yet, see [development.md](development.md#testing-on-a-phone) |
+| Agreement before speech or text leaves the phone | **Yes** |
+| Privacy policy that says what the app does, inside the app | **Yes** |
+| Policy on a public page, with a contact email and a date | **No**, for the owner (K-08) |
+| Upload key | **No**, for the owner. The build refuses to continue without one |
+| Package name, app name, licence | **Not decided**, see [decisions.md](decisions.md#open-for-the-owner) |
+| Declarations for the floating button and full-screen alarms | Texts are [below](#declarations), the video is missing |
+| Reviewers can use the app without an AI key | **Yes**. Without a key, sentences are read on the phone |
 | 12 testers for 14 days | Not started |
-| Reviewers can use the app without their own AI key | **No** |
 | Icon, feature graphic, screenshots, texts | Not started |
-| 16 KB memory pages | **Yes**, checked on a built bundle |
-| 64-bit, app bundle, code shrinking | **Yes** |
 
 ## Timeline
 
@@ -44,15 +43,14 @@ You can open the account and find testers while the fixes are being made. Aim fo
 
 ## Order of work
 
-1. Try the December 2026 fixes on a phone, then fix the main features in the order in [known-issues.md](known-issues.md#order-of-work).
-2. Settle the four decisions above.
-3. Open the developer account, verify identity and phone, and recruit testers.
-4. Create the upload key and build the signed bundle.
-5. Finish the policy and host it.
-6. Prepare the foreground service: description, Stop button, optional start at boot, video.
-7. Test on real phones with Android 14 to 17, using the list in [development.md](development.md#testing-on-a-device).
-8. Fill in the Play Console forms, upload to closed testing, and wait out the 14 days.
-9. Apply for production access.
+1. Settle the decisions above, and revoke any key that was ever committed to this repository.
+2. Open the developer account, verify identity and phone, and recruit testers.
+3. Create the upload key and build the signed bundle.
+4. Add an email and a date to the policy, and put it on a public page.
+5. Test on real phones with Android 14 to 17, using the list in [development.md](development.md#testing-on-a-phone). Try every AI service with a real key.
+6. Record the video of the floating button and take screenshots.
+7. Fill in the Play Console forms, upload to closed testing, and wait out the 14 days.
+8. Apply for production access.
 
 ## Requirements in detail
 
@@ -60,7 +58,7 @@ You can open the account and find testers while the fixes are being made. Aim fo
 
 New apps have had to target API 36 since 31 August 2026. The last extension ended on 1 November. It needs Android Gradle Plugin 8.9.1 or later. The project has had both since December 2026.
 
-Targeting 36 changes behaviour. The app must draw behind the system bars, the predictive back gesture is on, and orientation locks are ignored on screens 600 dp and wider. Test insets, back, and a tablet.
+Targeting 36 changes behaviour. The app draws behind the system bars, and orientation locks are ignored on screens 600 dp and wider. AURA handles both. The new back gesture is switched off on purpose, see [android-native.md](android-native.md#choices-that-look-odd-but-are-deliberate).
 
 ### Signing
 
@@ -77,11 +75,11 @@ If any key or token was ever committed to this repository, revoke it before rele
 ### Privacy
 
 - The policy must be a public web page, linked in Play Console **and** inside the app. It must name a contact, the data types, who receives them, and how long they are kept.
-- Before publishing [PRIVACY_POLICY.md](../PRIVACY_POLICY.md), add a contact email and a date, and decide how long deleted items are kept (K-88) and what Google backup may contain (K-42). It is bundled with the app, so keep the web page and the file the same.
+- Before publishing [PRIVACY_POLICY.md](../PRIVACY_POLICY.md), add a contact email and a date. It is part of the app, so keep the web page and the file the same.
 - Because speech goes to a third party, the app must explain this on a screen of its own, right before the microphone request, and get a clear yes. The policy alone is not enough, and closing the screen is not consent.
 - Since 15 July 2026 the policy expressly covers data sent to AI services.
 
-The app does this before the first voice capture. See [consent](capture-and-ai.md#consent).
+The app does this before the first capture. See [consent](capture-and-ai.md#consent).
 
 ### Data safety form
 
@@ -89,28 +87,30 @@ These are suggestions. The declaration is yours.
 
 | Data | Suggested answer |
 |---|---|
-| Transcripts and typed text | Collected, for app functionality, encrypted in transit |
+| Spoken and typed text sent to the AI service | Collected, for app functionality, optional, encrypted in transit |
 | Voice recordings | Collected, to be cautious, because the phone's speech service may send audio away. Google gives no explicit answer for this case (**unconfirmed**) |
 | Device IDs and diagnostics | Collected, for analytics, because of ML Kit's own usage metrics |
-| Tasks, notes, text read from images | Not declared while they stay on the phone |
+| Tasks, notes, text read from pictures | Not declared while they stay on the phone |
 
-"Encrypted in transit" is true only if plain `http://` provider addresses are blocked (K-131).
+"Encrypted in transit" is right: AURA refuses plain `http://` for anything outside the user's own network.
 
-### Floating orb service
+### Declarations
 
-Play Console asks what the `specialUse` service does, what users lose if it stops, and for a video.
+**Floating button** (foreground service, type `specialUse`). Play Console asks what it does, what the user loses without it, and for a video.
 
-- Replace the one-word description `assistantOverlay` with a full sentence: what the orb does and how to stop it.
-- Add a Stop button to its notification, and make starting at boot a choice. An always-on service that starts at boot is the weakest point of the application.
-- Expect to be asked why it is not of the microphone type. The answer: the service only keeps the orb visible, and recording starts only after a tap.
-- The video should show switching it on, granting the permission, the orb over another app, and stopping it.
+> The user can switch on a floating button in the settings. It stays over other apps, so that a task or reminder can be spoken the moment it comes to mind. The service only keeps the button visible. It does not record: the microphone is used only after a tap, while the capture sheet is on the screen. It is off by default and can be turned off in the settings or in its notification. If Android stops it, the button disappears and the user has to open the app first.
 
-### Alarms
+The video should show: switching it on, allowing "Display over other apps", the button over another app, a capture, and turning it off. Mention the button in the store description as well.
 
-- Keep `SCHEDULE_EXACT_ALARM`. Users allow it in settings, and the app must cope without it.
-- `USE_EXACT_ALARM` is only for apps whose main purpose is an alarm, timer or calendar.
-- A full-screen alarm needs `USE_FULL_SCREEN_INTENT` and a declaration. It is granted automatically only to alarm and calling apps.
-- On Android 17, sound from the background can be silenced. Test alarm sound with the app closed.
+**Ringing alarms** (foreground service, type `systemExempted`). Android allows this type to apps with the exact alarm permission. If the form offers it:
+
+> Rings and vibrates for an alarm that the user has set, for at most 10 minutes, until they press Stop or Snooze.
+
+**Full-screen alerts** (`USE_FULL_SCREEN_INTENT`). Google grants it by itself only to alarm and calling apps. Setting alarms is one of AURA's four main tabs, so declare it as an alarm function. If Google does not agree, alarms still ring and show a notification, and the user can allow the full screen in the phone's settings.
+
+**Exact alarms.** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it, and AURA works without it, only later. `USE_EXACT_ALARM` is for apps whose main purpose is an alarm, a timer or a calendar.
+
+On Android 17, sound from the background can be silenced. Test alarms with the app closed.
 
 ### Other forms
 
@@ -120,7 +120,7 @@ Play Console asks what the `specialUse` service does, what users lose if it stop
 | Ads | None |
 | Content rating | Fill in the questionnaire |
 | Account deletion | Not applicable, there are no accounts |
-| Access for reviewers | Best: a demo mode that needs no AI key. Otherwise a low-limit key made for review, with steps, revoked afterwards |
+| Access for reviewers | No login. Say that an AI key is optional, and give a sentence to try, such as "Call the dentist tomorrow at 5 pm" |
 | AI-generated content | Probably exempt, because the AI only structures the user's own words. It would apply if you add chat |
 
 ### Store listing
@@ -134,7 +134,7 @@ Play Console asks what the `specialUse` service does, what users lose if it stop
 
 No emoji, no ranking or price claims, and no other company's brand in the title, so no "Gemini". Take new screenshots, because the ones in the repository show an old interface. Claim only what works.
 
-## AI providers
+## AI services
 
 Checked on 24 December 2026.
 
@@ -152,7 +152,7 @@ Models are retired about once a year. Until the app loads the list from the prov
 
 Try every preset with a real key before release. The rules for creating Gemini keys changed in May 2026, so check that the help text in the app still matches.
 
-**NVIDIA's hosted service is a trial.** It records what is sent and asks users not to send personal or confidential data, which is exactly what AURA sends. Remove the preset, or warn people clearly (K-147).
+**NVIDIA's hosted service is a trial.** It records what is sent and asks users not to send personal or confidential data, which is what AURA sends. The app warns about this next to the preset. Consider removing it (K-147).
 
 Under Gemini's terms:
 
@@ -167,26 +167,21 @@ The project uses Flutter 3.32.4 from June 2025. The latest stable version is 3.5
 | Route | What it takes | Verdict |
 |---|---|---|
 | A. Stay on 3.32 | Nothing more. API 36 is set by hand | Where the project is now |
-| **B. Flutter 3.35 to 3.41** | API 36 is the default from 3.35.7. The icon package still compiles | **Suggested next step** |
-| C. Flutter 3.50 | Android Gradle Plugin 9.1.1, Gradle 9.3.1, Kotlin 2.4.10, a new icon package | Best later, as its own project |
+| **B. Flutter 3.35 to 3.41** | API 36 is the default from 3.35.7 | **Suggested after the first release** |
+| C. Flutter 3.50 | Android Gradle Plugin 9.1.1, Gradle 9.3.1, Kotlin 2.4.10 | Best later, as its own project |
 
 | Package | Now | Latest | Note |
 |---|---|---|---|
-| `lucide_icons` | 0.257.0 | 0.257.0 | Abandoned. Does not compile from Flutter 3.44. Use `lucide_icons_flutter` |
 | `sqlite3_flutter_libs` | 0.5.42 | End of life | Use `sqlite3` 3.x |
-| `flutter_local_notifications` | 17.2.4 | 23.2.0 | Test reminders carefully |
-| `timezone`, `flutter_timezone` | 0.9.4, 3.0.1 | 0.11.2, 5.1.1 | Same |
 | `flutter_secure_storage` | 9.2.4 | 11.2.0 | Check that saved keys survive |
 | `flutter_riverpod` | 2.6.1 | 3.5.0 | |
 | `go_router` | 14.8.1 | 18.2.1 | |
 | `drift` | 2.31.0 | 2.36.0 | |
 | `permission_handler` | 11.4.0 | 13.1.1 | |
-| `share_plus`, `connectivity_plus` | 10.1.4, 6.1.5 | 13.3.1, 7.3.2 | |
+| `connectivity_plus` | 6.1.5 | 7.3.2 | |
 | `google_mlkit_text_recognition` | 0.13.1 | 1.0.3 | |
-| `google_fonts` | 6.3.2 | 9.0.0 | Better to bundle the font and remove it |
-| `flutter_dotenv` | 5.2.1 | 6.0.2 | Remove. It does nothing here |
 
-Upgrade Flutter first, because many latest versions need 3.44. Change one package at a time, and only after the reminders have been tested on a phone, so that you know which change broke what.
+Upgrade Flutter first, because many latest versions need 3.44. Change one package at a time, so that you know which change broke what. None of this is needed for the first release.
 
 ## After release
 

@@ -1,168 +1,111 @@
 # Database
 
-SQLite through Drift, schema version 5, in `<app documents>/aura.db`. The database is plain SQLite. It is protected by Android's app sandbox and is **not encrypted**.
+SQLite through Drift, schema version 7, in the file `aura.db`. Android keeps other apps out of it. It is **not encrypted** separately.
 
-Definitions: [app_database.dart](../lib/database/app_database.dart), [tables/](../lib/database/tables/), [daos/](../lib/database/daos/).
+Code: [app_database.dart](../lib/database/app_database.dart), [tables/](../lib/database/tables/), [daos/](../lib/database/daos/), [migrations/](../lib/database/migrations/).
 
 ## Rules
 
-- Primary keys are text IDs created by the app. Most are UUIDs. Manual tasks use `task_<ms>`, notes `note_<ms>`, and subtasks `subtask_<ms>_<uuid>`.
-- Timestamps are integers, epoch milliseconds, and mean an instant rather than a local clock time.
-- Deleting sets `deleted_at`. Rows are never purged (K-88).
-- Foreign keys are enforced on every connection.
-- Only `items` has secondary indexes.
-
-## One table for almost everything
-
-Tasks, reminders, events, alarms, notes and subtasks are all rows in `items`. The code tells them apart by `category`, `kind` and `parent_id`.
-
-| What | `category` | `kind` | Time column normally used |
-|---|---|---|---|
-| Task or reminder | `reminder` | `task` | `deadline` |
-| Event | `reminder` | `event` | `start_time`, `end_time` |
-| Alarm | `alarm` | `alarm` | `fire_at` |
-| Note | `reminder` | `note` | none |
-| Subtask | `reminder` | `task`, with `parent_id` set | none |
-
-These values are plain strings with no enum or database check. The code also compares against `shared`, `cancelled` and `generic`, which nothing ever writes.
-
-### Which time counts?
-
-There is no single answer in the code today, and this causes several bugs (K-18, K-19, K-22, K-60).
-
-| Used for | Order of preference |
-|---|---|
-| Scheduling notifications | `fire_at`, `start_time`, `deadline` |
-| Home counts, overdue list, agenda day | `deadline`, `fire_at`, `start_time` |
-| Agenda sorting and time label | `start_time`, `fire_at`, `deadline` |
-| Detail screen label | `deadline`, `fire_at` |
+- IDs are text, made by the app. New ones are UUIDs.
+- Times are milliseconds since 1970. They mean a moment, not a time on the clock. After a journey the app moves them, see [time zones](reminders-and-notifications.md#time-zones).
+- Items and workspaces are hidden with `deleted_at` first and removed 30 days later.
+- **Write items only through `ItemService`,** or their reminders go wrong. The DAOs read.
 
 ## Tables
-
-| Table | Purpose | Status |
-|---|---|---|
-| `items` | All user items | In use |
-| `workspaces` | Named groups of items | In use |
-| `reminders_schedule` | One row per scheduled notification of an item | In use |
-| `notification_logs` | What was scheduled and when it fired | Written; its only reader can never find a match |
-| `offline_queues` | Transcripts captured while offline | In use |
-| `shared_contents` | Record of each share | Written, never read |
-| `ai_actions_logs` | Record of each AI-created item | Written, never read |
-| `daily_logs` | Completed or missed, per recurring item per day | Written, never read |
-| `workspace_sections` | Sections inside a workspace | Never written |
-| `notes` | Separate notes table | Never used; notes are `items` |
-| `sync_queues` | Reserved for cloud sync | Never used |
-
-### `items`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | text | Primary key |
-| `workspace_id` | text, null | References `workspaces`. Subtasks and voice alarms have none |
-| `section_id` | text, null | Never written |
-| `title` | text | |
-| `notes` | text, null | Shared files also append `[Attachment: <path>]` here |
-| `parent_id` | text, null | Set on subtasks. No foreign key |
-| `category`, `kind` | text | See above |
-| `fire_at`, `deadline`, `start_time`, `end_time` | integer, null | Epoch milliseconds |
-| `location` | text, null | Overloaded: an event's place, a shared URL, or an attachment path |
-| `priority` | text | `high`, `medium` (default), `low` |
-| `status` | text | `pending` (default), `completed` |
-| `is_recurring` | bool | |
-| `recurrence_rule` | text, null | See [reminders-and-notifications.md](reminders-and-notifications.md#recurrence) |
-| `sound_uri` | text, null | Saved, but has no effect on the sound played (K-23) |
-| `orb_source_app` | text, null | Never written |
-| `ai_transcript` | text, null | The spoken text |
-| `confidence` | real, null | The model's own confidence figure |
-| `created_at`, `updated_at`, `deleted_at` | integer | |
-
-Indexes: `(workspace_id, deleted_at)`, `(category, deleted_at)`, `(kind, deleted_at)`, `(status, priority, deleted_at)`, `fire_at`, `deadline`, `parent_id`.
-
-### `workspaces`
-
-`id`, `name`, `color_hex` (default `#C8FF00`), `icon_key` (default `custom`), `sort_order` (always 0), `created_by`, `is_archived`, `created_at`, `updated_at`, `deleted_at`. Nothing stops two workspaces from having the same name.
-
-### `reminders_schedule`
-
-`id`, `item_id` (cascade on delete), `offset_value`, `offset_unit`, `fire_at`, `has_fired`, `missed_dnd` (never written).
-
-| `offset_value` | Meaning |
-|---|---|
-| Above 0 | A reminder that long before the item's time |
-| 0 | The item's own time |
-| -1, with unit `weekly` | One weekday of a weekly alarm |
-
-### `offline_queues`
-
-`id`, `type`, `content` (the transcript), `context_json` (unused), `status` (`pending`, `processed`, `failed`), `attempts`, `created_at`, `processed_at`. After five attempts a row becomes `failed`.
-
-### Other tables
-
-| Table | Columns |
-|---|---|
-| `notification_logs` | `id`, `reminder_id`, `scheduled_at`, `fired_at`, `was_dnd`, `replayed_at`, `user_dismissed`, `created_at` |
-| `shared_contents` | `id`, `type`, `raw_path`, `raw_url`, `ocr_text`, `ai_summary`, `page_title`, `status`, `workspace_id`, `item_id`, `created_at`, `updated_at` |
-| `ai_actions_logs` | `id`, `input_text`, `raw_response`, `parsed_json`, `confidence`, `action_taken`, `item_id`, `user_edited`, `created_at` |
-| `daily_logs` | `id` (`<itemId>_<yyyymmdd>`), `item_id`, `log_date`, `status`, `done_at`, `created_at` |
-| `workspace_sections` | `id`, `workspace_id`, `name`, `sort_order`, `created_by`, `is_archived`, timestamps |
-| `notes` | `id`, `item_id`, `workspace_id`, `content`, `type`, `file_path`, `url`, timestamps |
-| `sync_queues` | `id`, `entity_type`, `entity_id`, `operation`, `payload`, `status`, `attempts`, `created_at`, `synced_at` |
-
-## Relationships
 
 ```mermaid
 erDiagram
   workspaces ||--o{ items : contains
-  items ||--o{ items : "parent_id (no FK)"
-  items ||--o{ reminders_schedule : "cascade delete"
-  reminders_schedule ||--o{ notification_logs : logs
-  items ||--o{ daily_logs : history
-  items ||--o{ ai_actions_logs : audit
-  items ||--o{ shared_contents : source
+  items ||--o{ items : "steps (parent_id)"
+  items ||--o{ item_reminders : reminds
+  items ||--o{ attachments : has
+  items ||--o{ daily_logs : "done on"
+  offline_queues
 ```
 
-Only `reminders_schedule` cascades. To delete rows by hand, delete `notification_logs` before `reminders_schedule`, or SQLite rejects the delete.
+Reminders, attachments and daily logs go with their item.
 
-## Connections
+| Table | Contents |
+|---|---|
+| `items` | Tasks, events, alarms, notes, and the steps of a task |
+| `workspaces` | Named groups with a colour and an icon |
+| `item_reminders` | Minutes before the time at which an item reminds. No row means silent |
+| `attachments` | Files shared to AURA. The files are in `shared_media/` |
+| `daily_logs` | The days on which a repeating item was completed |
+| `offline_queues` | Words that wait: for a connection, or for the user |
 
-Each Flutter engine opens its own connection on a background isolate. The settings below make that safe and must not be reordered:
+### What kind of item
 
-1. `busy_timeout = 10000`, first, so that a locked database waits instead of failing.
-2. Write-ahead logging, switched on only if it is not already active.
-3. `synchronous = NORMAL`.
-4. `foreign_keys = ON`.
+| Type | `category` | `kind` | Its time |
+|---|---|---|---|
+| Task | `reminder` | `task` | `deadline` |
+| Event | `reminder` | `event` | `start_time`, `end_time` |
+| Alarm | `alarm` | `generic` | `fire_at` |
+| Note | `reminder` | `note` | none |
 
-This order fixed the "database is locked" errors of September 2026 (commit `21d47d2`). It protects the file. It does not make one engine's streams notice another engine's writes. `AppDatabase.refreshFromDisk()` does that, and the main app calls it whenever it comes to the front.
+Do not read these columns in new code. `ItemType` and the extension in [item_time.dart](../lib/features/items/domain/item_time.dart) do it, and also understand what older versions wrote.
+
+### Columns worth knowing
+
+| Column of `items` | Meaning |
+|---|---|
+| `is_all_day` | A day without a time. The time is then the end of that day |
+| `status` | `pending` or `completed`. A completed alarm is one that is switched off |
+| `recurrence_rule` | `daily`, `DAYS:1,3,5` (1 is Monday) or `MONTHLY:31` |
+| `snoozed_until`, `snoozed_due` | One extra reminder, and the occurrence it is about |
+| `sound_uri` | Sound of an alarm. Null is the phone's alarm sound, empty is silence |
+| `ai_transcript` | What the user said. Search finds it |
+
+**A repeating item moves.** Its time is always the first occurrence that has not been completed. Completing it writes a row to `daily_logs` and moves the time on.
+
+`offline_queues.status` is `pending`, `processing`, `review` (the user has to look), `settings` (the AI refused, so its settings need a look) or `failed` (after five attempts).
+
+## Several connections
+
+The app, the sheets and background work each open their own connection. Three things keep that safe:
+
+1. `busy_timeout` is set first, so that everything after it waits for a locked file instead of failing.
+2. Write-ahead logging lets one connection read while another writes.
+3. **Every transaction takes the write lock before it reads.** SQLite fails at once, without waiting, if a transaction has read something and another connection writes before it does. `AppDatabase.transaction` therefore begins with a harmless write.
+
+[two_connections_test.dart](../test/database/two_connections_test.dart) opens real files from two sides at once.
 
 ## Migrations
 
-| Version | Date | Change |
+| Version | App | Change |
 |---|---|---|
-| 1 | July 2026 | Separate `tasks`, `reminders`, `events` |
-| 2 | August 2026 | Everything merged into `items` |
-| 3 | 11 August 2026 | `items.parent_id` |
-| 4 | 29 August 2026 | `items.sound_uri` |
-| 5 | 8 September 2026 | Seven indexes on `items` |
+| 1 to 5 | before 2.2 | Development versions |
+| 6 | 2.2 | Reminders and attachments in tables of their own, days without a time, seven unused tables dropped |
+| 7 | 2.2 | `snoozed_due` |
 
-Upgrades from version 3 onwards are safe to run and to repeat. Upgrades from version 1 create the new tables but copy no old data, and leave some old tables in a shape the current code cannot write to (K-85).
+Upgrades run in a transaction and can be repeated, because two connections can get there together and Android can end the app half-way.
 
-There are no migration tests and no saved schema snapshots (K-84). Add both before the first public release, because a failed migration is the likeliest way to lose a user's data.
+`drift_schemas/` holds a snapshot of each version since 5. [migration_test.dart](../test/database/migration_test.dart) upgrades real old data and compares the result with a fresh database. Data of version 1 cannot be read. No build of it is known to be in use.
 
 ### Changing the schema
 
-1. Edit the table file, raise `schemaVersion`, and add an `if (from < N)` step that can run twice without harm.
-2. Run `dart run build_runner build --delete-conflicting-outputs`.
-3. Test the upgrade on a copy of a real database.
+1. Edit the table, raise `schemaVersion`, and add `migrations/to_vN.dart`. It must be safe to run twice.
+2. Generate the code:
 
-Before the first public release, unused tables and columns can be dropped freely. After it, each removal needs a migration.
+```bash
+dart run build_runner build --delete-conflicting-outputs
+```
 
-## Reading and writing
+3. Save the new snapshot, and the helpers for the test:
 
-Six DAOs: `ItemDao`, `WorkspaceDao`, `OfflineQueueDao`, `NotificationDao`, `SharedContentDao`, `DailyLogDao`. About 21 of their methods have no caller.
+```bash
+dart run drift_dev schema dump lib/database/app_database.dart drift_schemas/
+```
 
-Two traps:
+```bash
+dart run drift_dev schema generate drift_schemas/ test/database/generated/
+```
 
-- `ItemDao.getById` and `watchById` also return deleted items.
-- `ItemDao.hardDelete` looks like the right way to purge an item, but it breaks foreign keys and treats `location` as a file path to delete. Nothing calls it. Fix it or delete it before use.
+4. Add a case with real old data to the migration test.
+5. Raise `_format` in [backup.dart](../lib/features/settings/domain/backup.dart) only if an older app could not read the new file.
 
-Writing an item is not enough on its own. If its time, status or existence changes, its notifications must change too. See [reminders-and-notifications.md](reminders-and-notifications.md#the-rule).
+## Backup files
+
+`Backup` writes items, workspaces, reminders, completed days and waiting captures as JSON. Times are written twice, as a moment and as the time on the clock, so that 9 o'clock is still 9 o'clock on a phone in another time zone.
+
+Importing adds to what is there. If an item exists already, the newer one wins. What was deleted here comes back, because that is why people import a backup.

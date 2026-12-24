@@ -1,143 +1,96 @@
 # Android native layer
 
-Eight Kotlin files in `android/app/src/main/kotlin/com/aura/aura/`, and their Dart counterparts in [lib/platform/](../lib/platform/).
+Kotlin code in [android/app/src/main/kotlin/com/aura/aura](../android/app/src/main/kotlin/com/aura/aura/).
 
 | File | Role |
 |---|---|
-| `MainActivity.kt` | Launcher activity. Hosts the main engine, pre-warms the capture engine, receives ringtone picker results |
-| `AuraCaptureActivity.kt` | Transparent voice capture sheet, using the cached capture engine |
-| `AuraShareActivity.kt` | Share target. Copies files to the cache and starts its own engine |
-| `AuraOverlayService.kt` | Foreground service that draws and moves the floating orb |
-| `AuraTileService.kt` | Quick Settings tile |
-| `AuraBootReceiver.kt` | Restarts the orb after a reboot. Does nothing for reminders |
-| `AuraChannelRegistrar.kt` | Registers the overlay, share, Do Not Disturb and speech channels |
-| `AuraSpeechChannel.kt` | Wraps Android's `SpeechRecognizer` |
+| `AuraActivity` | What the three screens written in Dart share: channels, results from other apps |
+| `MainActivity` | The app. Notifications open it with a route |
+| `SoundChannel`, `FilesChannel` | Choosing a sound, and saving, opening and showing files |
+| **`alerts/`** | |
+| `AlertsChannel` | The Dart side's door to everything below |
+| `AlertScheduler` | Holds the plan with Android's alarm clock, delivers it, repeats weekly alerts |
+| `AlertStore`, `Alert` | The plan and the pressed buttons, in storage that opens before the first unlock |
+| `AlertReceiver`, `SystemEventReceiver` | Android's calls: something is due, a button, a restart, a new clock |
+| `AlertNotifier` | Channels and every notification |
+| `AlarmRingService`, `AlarmActivity` | Sound and vibration, and the screen with Stop and Snooze |
+| `BackgroundWork` | Runs `backgroundMain` in Dart without a screen |
+| **`capture/`** | |
+| `CaptureActivity` | The capture sheet over other apps |
+| `OrbService`, `OrbView`, `OrbChannel` | The floating button |
+| `CaptureTileService` | The Quick Settings tile |
+| `SpeechChannel` | The phone's speech service |
+| **`share/`** | |
+| `ShareActivity`, `SharedContent` | What another app shared. Files are copied first |
+
+How alerts work is in [reminders-and-notifications.md](reminders-and-notifications.md).
 
 ## Build settings
 
 | Setting | Value |
 |---|---|
-| Application ID | `com.aura.aura`. Cannot change after the first Play upload |
-| Minimum SDK | 26 (Android 8.0) |
-| Compile and target SDK | 36 (Android 16), set in `app/build.gradle.kts` because Flutter 3.32.4 defaults to 35 |
-| Version | 2.1.1, code 3, from `pubspec.yaml` |
-| Android Gradle Plugin, Gradle, Kotlin | 8.9.1, 8.12, 2.1.0 |
-| NDK | 27.0.12077973 |
-| Code shrinking | On for release. Flutter's Gradle plugin enables it, so it is not visible in the app's Gradle file |
-| Signing | `android/key.properties`. Without it a release build stops, unless `AURA_ALLOW_DEBUG_SIGNING=true` is set, as in CI |
+| Application ID | `com.aura.aura`. It can never change after the first upload |
+| Android versions | From 8.0 (API 26). Built for and targets 16 (API 36) |
+| Gradle, Android plugin, Kotlin | 8.12, 8.9.1, 2.1.0 |
+| Code shrinking | On for release, by Flutter's Gradle plugin |
+| Processors | `arm64-v8a`, `armeabi-v7a`, `x86_64`. The 32-bit `x86` library of ML Kit is left out, because Flutter cannot run there |
+| Signing | `android/key.properties`. Without it a release build stops, see [development.md](development.md#release-build) |
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
-| `RECORD_AUDIO` | Voice capture |
-| `SYSTEM_ALERT_WINDOW` | Floating orb. The user grants it in system settings |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps the orb alive |
-| `POST_NOTIFICATIONS` | Reminders |
-| `SCHEDULE_EXACT_ALARM` | Reminders at the exact minute |
-| `RECEIVE_BOOT_COMPLETED` | Restarts the orb and schedules reminders again after a reboot |
-| `INTERNET` | AI provider, link previews |
-| `ACCESS_NOTIFICATION_POLICY` | **Not used.** Remove it (K-133) |
+| `RECORD_AUDIO` | Speaking |
+| `INTERNET` | AI provider, title of a shared link |
+| `POST_NOTIFICATIONS` | Reminders and alarms |
+| `SCHEDULE_EXACT_ALARM` | The right minute |
+| `USE_FULL_SCREEN_INTENT` | An alarm over the locked screen |
+| `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` | Ringing. Android allows this type to apps with exact alarms |
+| `WAKE_LOCK`, `VIBRATE` | Ringing |
+| `RECEIVE_BOOT_COMPLETED` | Alerts and the floating button after a restart |
+| `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE_SPECIAL_USE` | The floating button |
 
-Plugins add `ACCESS_NETWORK_STATE` and `VIBRATE`.
+`USE_EXACT_ALARM` is left out on purpose. Google Play allows it only to apps whose main purpose is an alarm, a timer or a calendar.
 
-Missing: `USE_FULL_SCREEN_INTENT`, if alarms are to open over the lock screen (K-10).
+## What other apps can reach
 
-## Components
+Only three components are exported: `MainActivity`, `ShareActivity`, and the tile, which only the system may call. A test checks this list.
 
-| Component | Open to other apps | Notes |
+Other apps can start the first two with any content. So `AuraActivity` ignores what an intent says about routes, engines and Dart arguments, `openRoute` accepts only known screens, and shared text and files are limited in size and number.
+
+## Channels
+
+| Channel | Dart side | Methods |
 |---|---|---|
-| `MainActivity` | Yes, launcher | `singleTask` |
-| `AuraCaptureActivity` | No | `singleTask`, `noHistory`, empty task affinity, hidden from recents |
-| `AuraShareActivity` | Yes, share target | Same flags. Accepts text, image, audio, video, PDF |
-| `AuraOverlayService` | No | Type `specialUse`, subtype `assistantOverlay` |
-| `AuraTileService` | Only to the system | |
-| `AuraBootReceiver` | No | |
-| `ScheduledNotificationReceiver`, `ScheduledNotificationBootReceiver`, `ActionBroadcastReceiver` | No | From `flutter_local_notifications`, which does not declare them itself. Without them no scheduled notification or button works. A test checks that they are there |
+| `aura/alerts` | `alerts_channel.dart` | To Kotlin: `replaceAll`, `pendingActions`, `confirmActions`, `followTimeZone`, `confirmTimeZone`, `clear`, `status`, `openSettings`, `backgroundDone`. To Dart: `sync` |
+| `aura/navigation` | `app.dart` | To Kotlin: `takeRoute`. To Dart: `routeWaiting` |
+| `aura/capture` | `sheet_app.dart` | To Kotlin: `close`. To Dart: `opened` |
+| `aura/speech`, `aura/speech/events` | `speech_channel.dart` | `isAvailable`, `start`, `stop`, `cancel`. Events: `partial`, `result`, `level`, `error` |
+| `aura/orb` | `orb_channel.dart` | `isOn`, `isAllowed`, `openPermission`, `turnOn`, `turnOff`, `setColor` |
+| `aura/sounds` | `sound_channel.dart` | `pick`, `title` |
+| `aura/files` | `files_channel.dart` | `saveText`, `openText`, `view` |
+| `aura/share` | `share_channel.dart` | `content`, `close` |
 
-The empty task affinity and `excludeFromRecents` stop capture and share from appearing as extra app cards.
+If something goes wrong, Kotlin answers with an error. It never pretends that it worked.
 
-## The floating orb
+## The floating button
 
-A foreground service that owns an 80 dp overlay window with a 56 dp circle drawn on a canvas.
+A foreground service that shows one small window over other apps. Off until the user switches it on in Settings.
 
-| Gesture | Result |
-|---|---|
-| Tap | Opens voice capture |
-| Hold for 600 ms | Opens the main app |
-| Drag | Moves the orb. It snaps to the nearest side and the position is saved |
-
-It starts from Settings, on every app launch if the permission is granted, whenever the accent colour loads or changes, and after a reboot if it was on. Hiding it in Settings therefore lasts only until the next launch (K-41).
-
-## Channel contract
-
-Channel names are in [channels.dart](../lib/platform/channels.dart), except `aura/capture_activity`, which is written out in two Dart files. No Kotlin handler ever returns an error. Failures come back as `false`, `null` or, in some cases, success.
-
-### `aura/overlay` (methods)
-
-| Method | Arguments | Returns | Notes |
-|---|---|---|---|
-| `startOverlay` | `colorHex?` | bool | False without permission |
-| `stopOverlay` | | true | |
-| `updateOrbColor` | `colorHex` | true | Starts the orb if it is not running |
-| `isOverlayRunning` | | bool | |
-| `isOverlayPermissionGranted` | | bool | |
-| `requestOverlayPermission` | | null | Opens system settings. The outcome is not reported |
-| `openAppRoute` | `route` | true | No effect if the main app is already running (K-120) |
-| `pickSound` | `type`, `currentUri`, `title` | map or null | `title` is ignored |
-| `clearNativePrefs` | | true | Used by Reset App Data |
-
-Unused: `updateOverlayColor`, `checkOverlayPermission`, `ping`, `pickAlarmSound`, `pickNotificationSound`, and the Dart listener for `onOrbTapped`, which Kotlin never sends.
-
-### `aura/speech`
-
-| Direction | Name | Status |
-|---|---|---|
-| Dart to Kotlin | `startListening(localeId?)` | Always returns true, even without microphone permission |
-| Dart to Kotlin | `stopListening`, `cancelListening` | Work |
-| Dart to Kotlin | `isAvailable` | Works, never called |
-| Dart to Kotlin | `getAvailableLocales` | Not implemented in Kotlin |
-| Events to Dart | `aura/speech/partial` | Works. Final text is also sent here |
-| Events to Dart | `aura/speech/audioLevel` | Works, 0 to 1 |
-| Events to Dart | `aura/speech/speechState`, `aura/speech/speechError` | Sent, but Dart never listens |
-| Kotlin to Dart | `onSpeechStateChanged`, `onSpeechError`, `onTranscriptReady` | Dart waits for these, Kotlin never sends them |
-
-The last two rows are K-24: the two sides were rewritten at different times and no longer match.
-
-### `aura/share`
-
-| Name | Direction | Notes |
-|---|---|---|
-| `getInitialSharePayload` | Dart to Kotlin | JSON text or null. The saved copy is never cleared |
-| `close` | Dart to Kotlin | Closes the share activity |
-| `onShareReceived` | Kotlin to Dart | A new share while the screen is open |
-
-### `aura/capture_activity`
-
-| Name | Direction |
-|---|---|
-| `close` | Dart to Kotlin |
-| `restartCapture` | Kotlin to Dart, each time the capture activity becomes visible |
-
-### Do Not Disturb
-
-| Name | Kind | Notes |
-|---|---|---|
-| `com.aura.aura/dnd` `isDndActive` | Method | Works |
-| `com.aura.aura/dnd` `getDndFilter` | Method | Not implemented in Kotlin, never called |
-| `com.aura.aura/dnd_events` | Events | A bool on each change |
+- A tap opens the capture sheet, a long press opens AURA, and it can be dragged to either side.
+- It hides while a screen of AURA is open.
+- Its notification has a "Turn off" button.
+- After a restart, an update, or if Android ended it, it comes back only if it was on.
 
 ## Choices that look odd but are deliberate
 
-- **Register new channels in `AuraChannelRegistrar`**, so that every engine gets them.
-- **`startActivityForResult` for the ringtone picker**: `FlutterActivity` does not support the newer API directly.
-- **Permissions are requested after the first frame**: asking earlier crashed on Android 16.
-- **R8 `-dontwarn` rules for ML Kit** cover language packs that are not bundled.
-
-## Network security
-
-[network_security_config.xml](../android/app/src/main/res/xml/network_security_config.xml) allows plain HTTP only for `localhost`, `127.0.0.1` and `10.0.2.2`. It applies to Android's own networking. **Dart's HTTP client ignores it**, so it does not protect AI requests (K-131).
+- **The alert plan is written to device-protected storage.** An alarm must ring after the phone restarted at night, before anyone unlocks it.
+- **One thread does all alert work,** `AlertScheduler.worker`, so that changes happen in order.
+- **Pending intents carry their identity in the data address.** Android ignores extras when it compares them, and would mix up two alarms.
+- **`AlarmRingService` answers with `START_REDELIVER_INTENT` while it rings.** If Android ends AURA, the alarm goes on afterwards. `AlertStore.ringing` says which one, so that a deleted alarm does not come back.
+- **`enableOnBackInvokedCallback` is false.** With Flutter 3.32, the back gesture of Android 16 would skip the questions about unsaved text.
+- **`startActivityForResult`** is used because Flutter's activity does not offer the newer way.
 
 ## Tests
 
-[android_project_test.dart](../test/android/android_project_test.dart) checks the receivers in the manifest and that the XML files are valid. Nothing covers the Kotlin code or `lib/platform`.
+[android_project_test.dart](../test/android/android_project_test.dart) checks the manifest, the resources and the names shared by both languages. [AlertTest.kt](../android/app/src/test/kotlin/com/aura/aura/alerts/AlertTest.kt) checks the arithmetic of repeating alerts. Everything that depends on Android is checked on a phone.

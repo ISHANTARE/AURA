@@ -9,7 +9,7 @@ AURA is a personal planner for Android by Ishan Tare. This policy explains what 
 - Your tasks, events, alarms, notes and ideas are stored on your phone.
 - AURA has no accounts, no ads and no server of its own. The developer does not receive your data.
 - If you agree, what you say is turned into text by your phone's speech service.
-- If you agree and add a key, your words are sent to the AI provider **you** choose.
+- If you agree and add a key, your words are sent to the AI service **you** choose.
 - The part of AURA that reads text in pictures comes from Google, and tells Google how well it works.
 
 ## What is stored on your phone
@@ -19,7 +19,7 @@ AURA is a personal planner for Android by Ishan Tare. This policy explains what 
 - Words that could not be processed or saved yet. They wait on the Home screen until you finish or remove them.
 - Text, links and files you share to AURA, and text recognised in shared pictures.
 - Your name, if you enter it, and your settings.
-- The API key of your AI provider, encrypted. If your phone cannot encrypt it, AURA does not save it.
+- The API key of your AI service, encrypted. If your phone cannot encrypt it, AURA does not save it.
 
 Android keeps other apps out of this data. The database is not encrypted separately.
 
@@ -27,7 +27,7 @@ Android keeps other apps out of this data. The database is not encrypted separat
 
 ## Voice and AI
 
-AURA asks for your agreement the first time you use the microphone button or "Fill in with AI". Until you agree, the microphone stays off and nothing is sent to an AI provider. What you type is then read on your phone only. You can change your mind at any time in Settings, with "Process my words".
+AURA asks for your agreement the first time you use the microphone button or "Fill in with AI". Until you agree, the microphone stays off and nothing is sent to an AI service. What you type is then read on your phone only. You can change your mind at any time in Settings, with "Process my words".
 
 ### Your voice
 
@@ -35,15 +35,15 @@ AURA uses the microphone only while the capture sheet shows that it is listening
 
 AURA does not save sound recordings.
 
-### Your AI provider
+### Your AI service
 
-If you have agreed and set up an AI provider, AURA sends the following from your phone directly to the provider you chose, such as Google Gemini, Groq, OpenRouter or NVIDIA:
+If you have agreed and set up an AI service, AURA sends the following from your phone directly to the service you chose, such as Google Gemini, Groq, OpenRouter or NVIDIA:
 
 - what you said or typed after tapping the microphone button, or the text you shared when you tap "Fill in with AI",
 - the names of your workspaces,
 - the current date and time.
 
-It is used to work out what you want to save. Your saved items are not sent. The provider handles the text under its own terms. **Some providers, including Google on its free tier, may use it to improve their products, and people may read it.** Do not send anything you would not want them to see.
+It is used to work out what you want to save. Your saved items are not sent. The service handles the text under its own terms. **Some services, including Google on its free tier, may use it to improve their products, and people may read it.** Do not send anything you would not want them to see.
 
 If you are offline, your words wait on your phone and are processed when you are connected again.
 
@@ -71,7 +71,7 @@ Text recognition (ML Kit) sends Google information about the device, the app and
 | Display over other apps | The floating button. Optional, and off until you switch it on |
 | Run at startup | Setting reminders and alarms again after a restart, and the floating button |
 | Running in the background | A ringing alarm, and the floating button |
-| Internet | Your AI provider, and the title of a shared link |
+| Internet | Your AI service, and the title of a shared link |
 
 You can refuse or withdraw the microphone, notifications, exact alarms and the display over other apps in Android's settings. You can type instead of speaking.
 
@@ -80,7 +80,7 @@ You can refuse or withdraw the microphone, notifications, exact alarms and the d
 - **Deleted items** disappear at once. AURA keeps them hidden for 30 days and then removes them for good. They are not part of an export.
 - **Delete everything** in Settings removes your items, shared files, settings and API key from AURA. Export files that you saved or sent somewhere else stay there.
 - **Uninstalling** removes everything AURA stored on the phone. A copy in a Google backup is managed in your Google account.
-- **Text already sent** to an AI provider or a speech service is outside AURA's control. Ask that provider to delete it.
+- **Text already sent** to an AI service or a speech service is outside AURA's control. Ask that service to delete it.
 
 You can export your items as a file in Settings. The file contains your items, workspaces and waiting words in readable form. It does not contain shared files, settings or your API key.
 

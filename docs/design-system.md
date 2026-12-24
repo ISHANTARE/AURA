@@ -1,93 +1,65 @@
 # Design system
 
-Soft dark interface, indigo accent, Inter typeface, rounded cards. A light theme exists but is unfinished. Tokens are in [lib/core/constants/](../lib/core/constants/), themes in [lib/core/theme/](../lib/core/theme/).
+Quiet surfaces, one accent colour, standard Material 3 parts. Dark by default, with a light theme and "like the phone".
+
+**All colours and text styles are defined in [app_theme.dart](../lib/core/theme/app_theme.dart).** Widgets take them from `Theme.of(context)`. There are no colour values in widgets.
 
 ## Colour
 
-Use the `…Of(context)` helpers in `AuraColors`. The plain constants are dark-only, and using them directly is what breaks light mode (K-101).
+| Role | Name in the theme | Dark | Light |
+|---|---|---|---|
+| Page | `surface` | `#0D0F14` | `#F6F6FA` |
+| Card | `surfaceContainerLow` | `#14161D` | `#FFFFFF` |
+| Sheet | `surfaceContainer` | `#181B23` | `#F0F0F6` |
+| Dialog | `surfaceContainerHigh` | `#1D202A` | `#E9EAF1` |
+| Text | `onSurface` | `#F0F0F5` | `#15161C` |
+| Quiet text | `onSurfaceVariant` | `#A6AABF` | `#555A70` |
+| Outline of a control | `outline` | `#787D96` | `#787D93` |
+| Error, late | `error` | `#FF8A8A` | `#B3261E` |
+| Done | `StatusColors.success` | `#63D49A` | `#19754A` |
+| Warning | `StatusColors.warning` | `#F5C26B` | `#8A5A00` |
 
-| Role | Dark | Light |
-|---|---|---|
-| Background | `#0D0F14` | `#F6F8FA` |
-| Card | `#13151C` | `#FFFFFF` |
-| Elevated | `#1C1F2B` | `#EFF2F6` |
-| Hover | `#222536` | `#E2E8F0` |
-| Border | `#2A2D3E` | `#CBD5E1` |
-| Text, primary | `#F0F0F5` | `#0F172A` |
-| Text, secondary | `#8A8EA8` | `#475569` |
-| Text, muted | `#4A4E6A` | `#94A3B8` |
+**Accent.** The user picks Indigo, Cyan, Purple, Orange or Rose. Each has a bright version for dark surfaces and a deep one for light surfaces, in [accent.dart](../lib/core/theme/accent.dart).
 
-Status colours, the same in both themes: blue `#4FC3F7`, orange `#FF9966`, red `#FF5C72`, green `#4ADE80`, purple `#C084FC`.
+**Contrast.** Text reaches at least 4.5:1, and icons and the outline of buttons 3:1, for every accent in both themes. The hairlines around fields and between rows are fainter on purpose. The hint in a field shows where it is. [theme_test.dart](../test/core/theme_test.dart) computes it, so a new colour that is too weak fails the tests.
 
-**Accents the user can pick:** Indigo `#7B6FF0` (default), Cyber Cyan `#22D3EE`, Electric Purple `#C084FC`, Sunset Orange `#FF9966`, Rose Gold `#F472B6`.
+## Text
 
-`accentLime` is an old name for the default indigo. It is still used on about 35 lines, which do not follow the user's accent. The real lime, `#C8FF00`, survives as the default workspace colour.
+The phone's own font. Nothing is downloaded. Use the names of the theme, such as `titleMedium` or `bodyMedium`, and do not set sizes in widgets.
 
-### Contrast
+Text can be enlarged in the phone's settings. Every screen is tested at double size on a small phone.
 
-WCAG AA needs 4.5:1 for normal text and 3:1 for large text and controls. Measured on card backgrounds:
+## Space and shape
 
-| Pair | Dark | Light |
-|---|---|---|
-| Primary text | 16.1 | 17.9 |
-| Secondary text | 5.7 | 7.6 |
-| **Muted text** | **2.3** | **2.6** |
-| **Border of an empty checkbox** | **1.3** | **1.5** |
-| Indigo as text | 4.7 | **3.9** |
-| Red as text | 6.1 | **3.0** |
-| Orange, blue, green as text | 8.7 to 10.5 | **1.7 to 2.1** |
+`Gaps` in the theme file: 4, 8, 12, 16, 24 and 32. Corners: cards 18, buttons and fields 14, chips 12, sheets 28.
 
-White text on accent buttons fails on all five: indigo 3.9, rose 2.7, purple 2.6, orange 2.1, cyan 1.8. Black text on the same colours scores 5.4 to 11.6. (K-98)
+## Parts to use
 
-## Type
+| Part | For |
+|---|---|
+| `PageList`, `PageWidth` | A scrolling page. Lines stay readable on tablets |
+| `CardGroup`, `SectionTitle` | Rows that belong together, and their heading |
+| `SpreadLine` | Two things at the ends of a line, below each other with large text |
+| `Live` | A value from the database: loading, error, content |
+| `showSheet` | A sheet above tabs and microphone |
+| `Notice` | An empty list or a failure, with what to do |
+| `confirm` | A question before something that matters. Closing means no |
+| `showDone`, `changeWithUndo`, `attempt` | Saying what happened, offering Undo, reporting a failure |
 
-Inter, through `google_fonts`. The font files are not bundled, so the app downloads them from Google on first use (K-102).
+They are in [core/widgets](../lib/core/widgets/).
 
-| Style | Size | Weight |
-|---|---|---|
-| `display` | 40 | 800 |
-| `headline` | 28 | 700 |
-| `screenHeader`, `sectionHeader` | 20 | 600 |
-| `cardTitle` | 16 | 600 |
-| `bodyPrimary` | 15 | 400 |
-| `body` | 14 | 400 |
-| `bodySmall` | 13 | 400 |
-| `caption` | 12 | 400 |
-| `label` | 11 | 500 |
-| `buttonPrimary` | 15 | 700 |
+## Rules for a new screen
 
-Styles carry no colour. Set one, or the text falls back to plain white in dark mode and slate in light mode (K-100).
+1. Colours and text styles from the theme.
+2. A standard Material control where there is one. It brings names, states and sizes for screen readers.
+3. A tooltip on every button that has only an icon. It is also its spoken name.
+4. Touch targets of 48 or more.
+5. State never by colour alone. "Late" is also written.
+6. Nothing works only by swiping or holding.
+7. Add the screen to [layout_test.dart](../test/app/layout_test.dart). It opens every page on a small phone, with double text size, in landscape and on a tablet, and fails if something does not fit.
 
-## Spacing and shape
+## Words
 
-4, 8, 16, 24, 32, 48 and 64 (`xs` to `xl3`). Bottom bar and app bar are 56 high. There is no token for corner radius, so 220 values are written by hand, mostly 12, 8 and 16.
-
-Primary buttons use a minimum size of `Size(0, 52)`. Do not make the minimum width infinite: it crashes buttons inside a `Row`.
-
-## Icons
-
-Lucide only, no emoji ([ADR-012](decisions.md#architecture-decisions)). `sync_status_badge.dart` still uses four Material icons.
-
-`lucide_icons` is abandoned. `lucide_icons_flutter` is the maintained replacement.
-
-## Motion
-
-Home cards fade in over 600 ms each time the tab opens, the orb pulses continuously, and nothing follows the system's "remove animations" setting. Tokens in `durations.dart` are unused.
-
-## Accessibility
-
-Today there are no `Semantics` widgets or semantic labels, and three tooltips in the whole app. Four of the five bottom tabs have no name for a screen reader. Several touch targets are under 48 dp. (K-99)
-
-## Rules for new UI
-
-1. Colours from context helpers or `Theme.of(context)`, never a hex value in a widget.
-2. Text styles from the type scale, always with a colour.
-3. Standard Material controls where they exist. They bring labels, states and sizes for free.
-4. A tooltip on every icon-only button, and 48 dp for every touch target.
-5. Check each screen at 360 dp wide, at 200% text size, and in both themes.
-
-## History
-
-The first design, July 2026, was hard-edged: black, 2 px white borders, square corners, lime. The current soft style replaced it in August and September. Lime defaults, "neubrutalism" comments and the unused `floating_orb.dart` are leftovers.
-
-The images in [screenshots-by-ishan/](../screenshots-by-ishan/) were taken on 27 and 29 August 2026, before the current interface. Do not use them for the store listing.
+- Say what happened and what to do. "The AI provider did not accept your key.", not "Error 401".
+- Plain words and the same word for the same thing: workspace, reminder, step, floating button.
+- Sentence case. No emoji.

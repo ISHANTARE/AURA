@@ -1,22 +1,21 @@
 # AURA
 
-A voice-first personal assistant for Android. Tap the floating orb, say what you need to remember, and AURA turns it into a task, reminder, event, alarm or note.
+A planner for Android that listens. Tap a button, say what you need to remember, and AURA turns it into a task, an event, an alarm or a note.
 
-Built with Flutter and Kotlin. There are no accounts, no server and no tracking. Your items are stored on your phone.
+Built with Flutter and Kotlin. No accounts, no server, no tracking. What you save stays on your phone.
 
-> **Status: in development, not ready for release.** The faults that stopped the release build, reminders and AI capture were fixed in December 2026, but have not been tried on a phone yet. Other faults are open. See [known issues](docs/known-issues.md).
+> **Status:** version 2.2.0, not released yet. What is still missing for Google Play is in [the release guide](docs/play-store-release.md), and what does not work perfectly is in [known issues](docs/known-issues.md).
 
 ## What it does
 
-- **Voice capture** from a floating orb, over any app. You can also type.
-- **AI understanding** through a provider you choose, using your own API key: Google Gemini, Groq, OpenRouter, NVIDIA or any compatible service. Without a key, a simple built-in parser is used.
-- **Daily home screen** with an agenda, a day picker and overdue items.
-- **Reminders and alarms**, a morning briefing and snooze.
-- **Workspaces** that keep college, work and personal life apart.
-- **Share to AURA** from other apps, with text recognition for images on the phone.
-- **Offline queue** for things you say without a connection.
-
-Some of these are incomplete. [Features](docs/features.md) says exactly what works today.
+- **Speak or type** from the app, a floating button over other apps, a Quick Settings tile or the app icon.
+- **Reads dates, times and repetition** on the phone. With your own AI key it understands free speech in many languages: Google Gemini, Groq, OpenRouter, a model on your own computer, and others.
+- **Saves at once when it is sure,** with Undo. It asks when it is not.
+- **Reminders and alarms** that come when the app is closed and after a restart. Alarms ring until you stop them.
+- **One day at a time,** with what is late, what waits and what is done.
+- **Workspaces** for college, work and home.
+- **Share to AURA** from any app. Text in pictures is recognised on the phone.
+- **Backup** to a file, and import.
 
 ## Run it
 
@@ -30,19 +29,19 @@ flutter pub get
 flutter run
 ```
 
-Then add your AI key in the app under Settings. Details and traps are in [development](docs/development.md).
+An AI key is optional. Add it in the app under Settings, AI service. More is in [development](docs/development.md).
 
 ## Documentation
 
-Start with the [documentation index](docs/README.md). The most useful pages:
+Start with the [index](docs/README.md), or go straight to:
 
-- [Known issues](docs/known-issues.md) and the order to fix them
 - [Architecture](docs/architecture.md)
+- [Development, tests and release build](docs/development.md)
 - [Play Store release](docs/play-store-release.md)
 
 ## Privacy
 
-What you say is turned into text by your phone's speech service, which may use the internet. The text then goes to the AI provider you chose. AURA asks for your agreement first. The [privacy policy](PRIVACY_POLICY.md) has the details. It still needs a contact address before release.
+If you agree, your voice goes to your phone's speech service, which may use the internet, and your words go to the AI service you chose. Nothing else leaves the phone, except a request for the title of a link you share and Google's own usage data for text recognition. See the [privacy policy](PRIVACY_POLICY.md).
 
 ## Licence
 

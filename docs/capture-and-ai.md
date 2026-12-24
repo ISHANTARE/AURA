@@ -1,181 +1,134 @@
 # Capture and AI
 
-How a spoken sentence, typed text or shared file becomes an item. Code: [lib/features/capture/](../lib/features/capture/).
-
-> **Repaired in December 2026, not yet tried for real.** The microphone, the AI address and the models were fixed and are covered by tests. Nobody has tried them on a phone or with a real API key yet.
+How a spoken or typed sentence, or something shared from another app, becomes an item. Code: [features/capture](../lib/features/capture/), [features/share](../lib/features/share/).
 
 ## Ways in
 
-| Entry | What opens |
+| Entry | Opens |
 |---|---|
-| Tap the floating orb | `AuraCaptureActivity`, over the current app |
-| Quick Settings tile | The same activity. Crashes on Android 14 and later (K-40) |
-| Launcher icon long press, "Voice capture" | The same activity |
-| Orb card on Home, or the button in an empty agenda | A bottom sheet inside the main app |
-| Android share sheet | The separate [share flow](#share-to-aura) |
+| Microphone button on the four tabs | The capture sheet inside the app |
+| Floating button, Quick Settings tile, long press on the app icon | The same sheet over the current app |
+| Share in another app | [The share page](#share-to-aura) |
 
-## The pipeline
+## The steps
 
 ```mermaid
 flowchart TD
-  S[Speech or typed text] --> N{Network?}
-  N -- no --> Q[(Offline queue)]
-  Q -- back online --> P
-  N -- yes --> K{"Consent given and<br/>API key set?"}
-  K -- no --> L[Local parser]
-  K -- yes --> A[AI provider]
-  A -- "bad key or bad model" --> E[Error shown]
-  A -- "timeout, 429, 5xx, bad reply" --> L
-  A --> C{"Confidence at least 0.90 and<br/>alarm, task, reminder or note?"}
-  C -- yes --> W[Saved without asking]
-  C -- no --> R[Confirmation card]
-  L --> R
-  R -- confirm --> W2[Saved]
-  P[Queue processor] --> W3["Saved, then a notification"]
+  W[Words, spoken or typed] --> Q{AI set up and<br/>agreed to?}
+  Q -- no --> L[Read on the phone]
+  Q -- yes --> N{Connection?}
+  N -- "no, and a time was said" --> L
+  N -- no --> Z["Waits on Home"]
+  Z -- connected again --> A
+  N -- yes --> A[AI service]
+  A -- "no answer" --> L
+  A --> S{Nothing guessed?}
+  L --> S
+  S -- yes --> V["Saved, with Undo"]
+  S -- no --> R[The user checks it]
+  R --> V
 ```
 
-### Consent
-
-Speech can leave the phone, so the first voice capture shows an explanation with **Agree** and **Not now**. Only Agree counts. Until then:
-
-- the microphone stays off,
-- no text goes to an AI provider, including text from the offline queue,
-- typing works, and the local parser reads it.
-
-The answer and the wording live in [voice_consent.dart](../lib/core/services/voice_consent.dart). Every engine reads the answer again from storage, because it may have been given in another one. The onboarding microphone button and the "Voice and AI" switch in Settings use the same text. If the wording ever covers more than it does now, change the storage key so that everyone is asked again.
-
-### 1. Listening
-
-`CaptureNotifier` in [capture_provider.dart](../lib/features/capture/presentation/providers/capture_provider.dart) is the state machine.
+`CaptureController` in [capture_controller.dart](../lib/features/capture/presentation/capture_controller.dart) holds one sealed state:
 
 | State | Meaning |
 |---|---|
-| `idle` | Nothing happening |
-| `consentNeeded` | The explanation is shown. The microphone is off |
-| `starting` | Recogniser starting |
-| `listening` | Partial text arriving. A 2.5 second silence timer restarts with each new word |
-| `textInput` | The user chose to type |
-| `processing` | Waiting for the AI or the local parser |
-| `confirming` | A confirmation card is shown |
-| `savedSuccess` | Saved. Closes itself after 1.4 seconds |
-| `error` | A message, with retry or type options |
-| `autoStopped` | Defined but never used |
+| `CapturePreparing` | The sheet has just opened |
+| `CaptureReady` | The user can speak or type. Says why the last attempt ended here |
+| `CaptureListening` | The microphone is on |
+| `CaptureReading` | The words are being read |
+| `CaptureReview` | The user has to look first |
+| `CaptureSaved` | Saved. The app shows a message with Undo |
+| `CaptureWaits` | No connection, and no time was said. The words are kept |
 
-**When the microphone may start.** The sheet inside the app starts listening when it opens and stops when it closes. The orb's screen exists before it is visible, so it must never start on its own: it waits for `restartCapture` from `AuraCaptureActivity`, and stops on `captureHidden`, which the activity sends when it leaves the screen.
+Every step raises a number. An answer that belongs to an older number is ignored, so that a late reply never overwrites something newer.
 
-Speech recognition uses Android's default `SpeechRecognizer`. That service belongs to the phone, usually Google's, and **may send audio over the network**. The code does not ask for on-device recognition.
+**Words are never lost.** If the sheet closes with something unsaved, it waits on Home. The same happens while the sheet is out of sight, in case Android ends the app.
 
-The language is the `VOICE_LOCALE` setting, or the phone's language if none is set.
+## Consent
 
-Only partial text and audio level reach the app. Final results, state changes and errors are sent on channels the Dart side never listens to (K-24).
+The first use of the microphone button explains that the voice goes to the phone's speech service and the words to the chosen AI service. Only "Agree and speak" counts as a yes. Without it, the microphone stays off, nothing is sent, and typed text is read on the phone.
 
-### 2. Understanding
+The text and the answer are in [capture_consent.dart](../lib/features/capture/domain/capture_consent.dart). It has to say the same as the [privacy policy](../PRIVACY_POLICY.md). **If it ever covers more, use a new storage key,** so that everyone is asked again.
 
-`LlmApiDataSource` in [llm_api_datasource.dart](../lib/features/capture/data/datasources/llm_api_datasource.dart) calls any service that offers an OpenAI-style chat endpoint.
+## Speech
 
-| Property | Value |
+AURA uses the speech service of the phone, through [SpeechChannel.kt](../android/app/src/main/kotlin/com/aura/aura/capture/SpeechChannel.kt). On most phones that is Google's, and it may use the internet. AURA stores no sound.
+
+Each recording has a number, so that a late event of an earlier one can be told apart. The microphone stops when the user taps, falls silent, closes the sheet or leaves the app.
+
+## Reading with AI
+
+`AiClient` sends one request to any service with an OpenAI-style address: `POST <address>/chat/completions`, 25 seconds at most, without a retry.
+
+| Sent | Not sent |
 |---|---|
-| Request | `POST <base URL>/chat/completions`, key in the `Authorization` header |
-| Parameters | `max_tokens` 4096, JSON reply. No `temperature`, because Google asks for it to be left out |
-| Timeout | 30 seconds, no retry |
-| Rate limit | 12 requests in any 60 seconds, per instance. Gemini's free tier allowed 15 when this was chosen |
+| The sentence, the names of the workspaces, date and time | Saved items, the user's name, other settings |
 
-**What is sent:** the transcript, the names of all workspaces, the current local time and weekday, and the time-zone offset.
+The sentence is marked as data. The answer is one JSON object, and `understandAnswer` checks **every field**, because a model can write anything. A field that cannot be read, a time in the past, an alarm without a time or `"sure": false` all mean that the user looks first.
 
-**Which settings win:** the user's setting, then `--dart-define`, then the default in `app_config.dart`. A `.env` layer exists in the code but never applies (K-86).
-
-The presets are in [ai_providers.dart](../lib/core/config/ai_providers.dart). Each default was in its provider's public model list on 24 December 2026. None was called with a real key.
-
-| Preset | Base URL | Default model | Note |
-|---|---|---|---|
-| Google Gemini | `…googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` | On the free tier, Google may use the text |
-| Groq | `api.groq.com/openai/v1` | `openai/gpt-oss-120b` | |
-| OpenRouter | `openrouter.ai/api/v1` | `google/gemini-3.5-flash-lite` | |
-| NVIDIA NIM | `integrate.api.nvidia.com/v1` | `nvidia/nemotron-3.5-lightning-30b-a3b` | A trial service that asks users not to send personal data (K-147) |
-| Local LLM | `http://10.0.2.2:11434/v1` | `llama3.2` | The address exists only in the Android emulator (K-112) |
-| Custom | Typed by the user | Typed by the user | |
-
-**When a provider retires a model,** move its name to `retiredModels` in that file. Phones that saved the old name then use the provider's default instead. Trailing slashes in a base URL are removed, because they cause a 404.
-
-**What the reply leads to:**
-
-| Reply | Result |
+| Problem | What happens |
 |---|---|
-| No key set, or no consent | Local parser, with a notice |
-| 401 or 403, or 400 about the API key, which is how Gemini answers | Error: invalid key |
-| Other 400, or 404 | Error: model not found |
-| 429, other errors, timeout, unreadable JSON | Local parser, with a notice |
+| Wrong key, unknown model, no credit | Said plainly, with the way to the settings. Never hidden |
+| Too slow, limit reached, service down | Read on the phone, with a notice |
+| Unreadable answer | Read on the phone, with a notice |
 
-Configuration errors are shown on purpose. An earlier version fell back silently and hid broken setups.
+### Providers
 
-### Intents
+The list is in [ai_providers.dart](../lib/core/config/ai_providers.dart): Google Gemini, NVIDIA NIM, Groq, OpenRouter, the user's own computer, or any other address.
 
-| Intent | Creates |
-|---|---|
-| `create_task`, `create_reminder` | An item of kind `task` |
-| `create_event` | An item of kind `event` with start, end and place |
-| `create_alarm` | An item of kind `alarm`. With no time given, 30 minutes from now |
-| `add_note` | An item of kind `note` |
-| `create_workspace` | A workspace |
-| `delete_task` | Deletes the one item that matches |
-| `delete_workspace` | Deletes the workspace **and every item in it** |
-| Anything else | A task |
+- **Each key belongs to one server.** Changing the service can never send a key to somebody else. See [secret_store.dart](../lib/core/security/secret_store.dart).
+- **`http://` works only inside the user's own network.** Anywhere else, others could read the key.
+- **When a service retires a model,** move its name to `retiredModels`. Phones that saved it then use the default instead. Check the list before each release.
+- A new key is tested with a harmless question before it is saved.
 
-### The local parser
+## Reading on the phone
 
-[local_intent_parser.dart](../lib/features/capture/domain/services/local_intent_parser.dart) uses regular expressions. It handles every capture for users without an API key, and every failed AI call.
+[local_parser.dart](../lib/features/capture/domain/local_parser.dart) understands simple English sentences. [spoken_time.dart](../lib/features/capture/domain/spoken_time.dart) finds dates, times, repetition and reminders in them.
 
-It knows "tomorrow" and "at H[:MM] [am|pm]", and nothing else about dates. When it finds no time it picks 9 AM instead of leaving the date empty. As a result it often sets wrong times (K-33).
+The rules that keep it honest:
 
-### 3. Choosing a workspace
+1. Only words that were really understood leave the sentence. The rest is the title.
+2. If a word about time is left over, or something had to be guessed, the user looks before it is saved.
+3. No time is invented. An alarm without a time asks for one.
+4. Dates count from the moment the user spoke, not from when the words are read.
 
-[workspace_router_usecase.dart](../lib/features/capture/domain/usecases/workspace_router_usecase.dart), first match wins:
+The tests are a table of sentences: [local_parser_test.dart](../test/features/capture/local_parser_test.dart). To fix a sentence, add it there first.
 
-1. Exact name, ignoring case.
-2. One name contains the other.
-3. A shared word of three or more letters.
-4. Same broad category (work, personal, health, finance, learning).
-5. Otherwise, suggest a new workspace with the spoken name.
+## Saving
 
-If there is no hint, the item goes to the first workspace in the database, or to a new one called "General".
+`CaptureSaver` saves at once if nothing was guessed, and always offers Undo. These always ask first:
 
-### 4. Confirming and saving
+- deletions, with a list of what was meant,
+- a workspace that does not exist yet,
+- everything that waited for a connection and is over by now.
 
-The card depends on the intent: a general card for tasks, reminders and events, plus separate cards for alarms, notes, workspaces and deletions.
+## Waiting captures
 
-**Auto-save skips the card** when the model reports a confidence of 0.90 or more, the intent is an alarm, task, reminder or note, and the local parser was not used. There is no undo. This breaks the project's own rule that AI never acts silently, recorded as [ADR-004](decisions.md#architecture-decisions). The owner should decide which one stands.
+A reminder must not wait for a connection. If the words name a time and there is no connection, they are read on the phone and the user checks the result at once.
 
-Saving goes through `ExecuteAiActionUseCase` and `CreateTaskUseCase`. The item is inserted in a transaction and its reminders are scheduled afterwards, so a scheduling failure cannot lose the item. The alarm card is an exception: it saves through the alarm editor.
+Other words go to `offline_queues` with the time at which they were said. They are read when the app is open and there is a connection. What could be saved is then named in one message, with Undo.
 
-## Offline queue
+An engine claims a capture before it reads it, so that two cannot save the same one. The new item gets the ID of the capture, so that it is saved only once even if Android ends the app in between.
 
-When the phone is offline the transcript goes into `offline_queues`. The processor runs at startup and on every connectivity change.
-
-- Items are processed oldest first and saved without confirmation, always into the first workspace. A notification follows.
-- Deletions are never executed. The user gets a notification, but the request is then dropped (K-54).
-- After five failures a row is marked failed. "TAP RETRY" on Home does not work (K-30).
-- "Tomorrow" is worked out when the queue runs, not when the user spoke (K-29).
+| It waits on Home as | Why | Next |
+|---|---|---|
+| `pending` | No connection, or the service was busy | Tried again by itself, five times |
+| `review` | Something was guessed, or Undo was pressed | The user taps it and checks |
+| `settings` | The AI refused, for example because of a wrong key | Tried again when the settings change, or the user sorts it |
+| `failed` | Five attempts failed | The user taps it and sorts it |
 
 ## Share to AURA
 
-Accepts text, images, audio, video and PDF. **No AI is used in this flow.**
+[ShareActivity](../android/app/src/main/kotlin/com/aura/aura/share/ShareActivity.kt) copies what was shared, up to 10 files, and opens the share page. It suggests a note, which the user can change into a task or event.
 
-| Shared | What happens |
+| Shared | Result |
 |---|---|
-| Image | Text recognition on the phone (Latin script). Text goes in the notes, image attached |
-| Text | Goes in the notes |
-| A link on its own | The page is fetched. Title and a description go in the notes |
-| Text that contains a link | Treated as text. The link is not fetched |
-| PDF, audio, video | Attached only. The content is not read |
-| Several files | Only the first is used. The others are lost without a message (K-56) |
+| Text | In the notes |
+| A link and nothing else | The title of the page is looked up. Only the first 256 KB are read |
+| Pictures | Attached. Their text is recognised on the phone and added to the notes. Latin letters only |
+| Other files | Attached |
 
-Saving always creates a task with no date, in the first workspace.
+With AI set up and agreed to, "Fill in with AI" reads the text and fills in type, date and title. Nothing is sent before that tap.
 
-## API key storage
-
-[secret_store.dart](../lib/core/security/secret_store.dart) keeps one key in encrypted storage. If encrypted storage fails, it writes the key to plain preferences without telling the user (K-58). There is one slot for all providers, so changing the preset sends the old key to the new provider (K-59).
-
-## Tests
-
-Covered: when the microphone starts and stops, consent, the AI request and its errors, rate limiter, use cases, queue, workspace router, local parser.
-Not covered: the rest of the state machine, the speech bridge, the share flow, link reading, text recognition, key storage, and every card.
+If a file cannot be saved, nothing is, so that a second try does not create the item twice.
