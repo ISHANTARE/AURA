@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Network Security Config — AURA
+    Network Security Config â€” AURA
     - HTTPS enforced for all external traffic (Gemini API, OpenRouter, etc.)
     - Cleartext allowed only for localhost/emulator (local Ollama LLM preset: http://10.0.2.2:11434)
 -->
@@ -10,7 +10,7 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
-    <!-- Local LLM preset (Ollama on emulator/localhost) — HTTP is intentional -->
+    <!-- Local LLM preset (Ollama on emulator/localhost) â€” HTTP is intentional -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">10.0.2.2</domain>
