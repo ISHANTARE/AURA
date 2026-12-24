@@ -1,12 +1,16 @@
 package com.aura.aura.alerts
 
+import android.Manifest
 import android.app.AlarmManager
+import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.util.Log
 import com.aura.aura.MainActivity
 import java.util.UUID
@@ -132,6 +136,24 @@ class AlertScheduler(context: Context) {
 
     fun canBeExact(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
+
+    /**
+     * Whether the user allowed exact alarms. An app with unrestricted battery
+     * use may set them without that, but since Android 14 its service may only
+     * ring with it.
+     */
+    fun mayRing(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return canBeExact()
+        val permission = Manifest.permission.SCHEDULE_EXACT_ALARM
+        val mode = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(
+            AppOpsManager.permissionToOp(permission)!!, Process.myUid(), context.packageName,
+        )
+        return if (mode == AppOpsManager.MODE_DEFAULT) {
+            context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        } else {
+            mode == AppOpsManager.MODE_ALLOWED
+        }
+    }
 
     /** The plan covers a week. If the app stays closed, renew it once a day. */
     fun needsNewPlan(): Boolean =

@@ -23,10 +23,11 @@ class SpeechChannel(private val context: Context, messenger: BinaryMessenger) {
     init {
         MethodChannel(messenger, "aura/speech").setMethodCallHandler { call, result ->
             when (call.method) {
-                "isAvailable" -> result.success(SpeechRecognizer.isRecognitionAvailable(context))
-                "start" -> {
+                "start" -> if (SpeechRecognizer.isRecognitionAvailable(context)) {
                     start(call.argument<Int>("session")!!, call.argument("locale"))
                     result.success(null)
+                } else {
+                    result.error("speech", "This phone has no speech service.", null)
                 }
                 "stop" -> {
                     recognizer?.stopListening()

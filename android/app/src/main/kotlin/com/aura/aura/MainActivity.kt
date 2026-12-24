@@ -33,8 +33,7 @@ class MainActivity : AuraActivity() {
         super.onStart()
         // The way to stop an alarm if notifications are not allowed.
         AlarmRingService.ringing?.let { startActivity(AlarmActivity.intent(this, it)) }
-        // Android may have ended the floating button.
-        if (!OrbService.isRunning) OrbService.restore(this)
+        OrbService.check(this)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

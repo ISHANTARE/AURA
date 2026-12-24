@@ -58,12 +58,8 @@ class SpeechChannel {
       .receiveBroadcastStream()
       .map((e) => parseSpeechEvent(e as Map<Object?, Object?>));
 
-  /// Whether this phone can turn speech into text at all.
-  Future<bool> isAvailable() async =>
-      await _methods.invokeMethod<bool>('isAvailable') ?? false;
-
   /// Starts to listen. [locale] such as "en-IN", or null for the phone's
-  /// language.
+  /// language. Fails on a phone without a speech service.
   Future<void> start(int session, {String? locale}) =>
       _methods.invokeMethod('start', {'session': session, 'locale': locale});
 

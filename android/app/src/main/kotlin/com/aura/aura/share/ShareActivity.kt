@@ -17,6 +17,9 @@ class ShareActivity : AuraActivity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var content: SharedContent
 
+    /** Its own, so that a slow file of an earlier share does not hold this one up. */
+    private val worker = Executors.newSingleThreadExecutor()
+
     override fun getDartEntrypointFunctionName() = "shareMain"
 
     override fun getBackgroundMode() = BackgroundMode.opaque
@@ -44,11 +47,11 @@ class ShareActivity : AuraActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing && ::content.isInitialized) worker.execute(content::deleteCopies)
+        if (::content.isInitialized) {
+            content.cancel()
+            worker.execute(content::deleteCopies)
+        }
+        worker.shutdown()
         super.onDestroy()
-    }
-
-    private companion object {
-        val worker = Executors.newSingleThreadExecutor()
     }
 }

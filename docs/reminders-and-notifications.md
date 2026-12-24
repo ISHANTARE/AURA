@@ -70,7 +70,7 @@ Kotlin acts at once and writes the press down in `AlertStore`. Dart applies it t
 | Update of AURA, or a change of the clock | Everything is set again |
 | "Alarms & reminders" switched off | Android removes all exact alarms and tells nobody. One alarm that needs no permission follows each alert and sets everything again |
 | Force stop | Nothing comes until AURA is opened. Android offers no way around it |
-| Battery use "Restricted" | Android holds back reminders. Alarms still ring. Home and Settings say so |
+| Battery use "Restricted" | Android holds back reminders. Alarms still ring. After a restart, Android 13 and later do not wake AURA, so alarms come back only once it is opened. Home and Settings say so |
 
 ## Time zones
 

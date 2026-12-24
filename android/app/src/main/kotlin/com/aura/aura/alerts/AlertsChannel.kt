@@ -83,7 +83,7 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
         val power = context.getSystemService(PowerManager::class.java)
         return mapOf(
             "notifications" to (notifier.canShowReminders() && notifier.canShowAlarms()),
-            "exactAlarms" to scheduler.canBeExact(),
+            "exactAlarms" to scheduler.mayRing(),
             "fullScreen" to (
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
                     notifications.canUseFullScreenIntent()

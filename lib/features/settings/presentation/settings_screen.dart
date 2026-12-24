@@ -214,8 +214,9 @@ class _Reminders extends ConsumerWidget {
       if (status != null && !status.background)
         problem(
             'Android stops AURA in the background',
-            'Reminders come only while AURA is open. Under Battery, choose '
-                '“Unrestricted” or “Optimised”.',
+            'Reminders come only while AURA is open. After a restart of the '
+                'phone, alarms may not ring either until you open it. Under '
+                'Battery, choose “Unrestricted” or “Optimised”.',
             () => alerts.openSettings(AlertSettingsPage.app)),
       if (status != null && !status.exactAlarms)
         problem(

@@ -224,6 +224,21 @@ class OrbService : Service() {
 
         val isRunning get() = running != null
 
+        /** One of the screens written in Dart is in front. */
+        val isAuraOpen get() = openScreens > 0
+
+        /**
+         * Android may have ended the button. If the user took away the permission
+         * instead, only its notification is left, and that goes too.
+         */
+        fun check(context: Context) {
+            if (!isRunning) {
+                restore(context)
+            } else if (!Settings.canDrawOverlays(context)) {
+                context.stopService(Intent(context, OrbService::class.java))
+            }
+        }
+
         /** Shows the button if the user wants it. Returns whether that is allowed. */
         fun restore(context: Context): Boolean {
             // An update may be installed before the first unlock, and until then

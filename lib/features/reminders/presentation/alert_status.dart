@@ -60,8 +60,9 @@ class AlertProblemCard extends ConsumerWidget {
         : !status.background
             ? (
                 'Reminders may not come',
-                'Android stops AURA in the background. Under Battery, choose '
-                    '“Unrestricted” or “Optimised”.',
+                'Android stops AURA in the background. After a restart of the '
+                    'phone, even alarms may wait until you open it. Under '
+                    'Battery, choose “Unrestricted” or “Optimised”.',
                 () => notifier.openSettings(AlertSettingsPage.app),
               )
             : (

@@ -28,8 +28,6 @@ class FakeSpeech implements SpeechChannel {
   @override
   Stream<SpeechEvent> get events => controller.stream;
   @override
-  Future<bool> isAvailable() async => true;
-  @override
   Future<void> start(int session, {String? locale}) async {
     starts++;
     this.session = session;

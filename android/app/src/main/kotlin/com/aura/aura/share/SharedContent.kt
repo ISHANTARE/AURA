@@ -19,7 +19,15 @@ class SharedContent(private val context: Context, private val intent: Intent) {
     /** Copying twice would be slow, and the first copy may be in use. */
     private val map: Map<String, Any> by lazy(::read)
 
+    @Volatile
+    private var isCancelled = false
+
     fun toMap() = map
+
+    /** Ends the copying, which can take long if the file comes from the internet. */
+    fun cancel() {
+        isCancelled = true
+    }
 
     fun deleteCopies() {
         folder.deleteRecursively()
@@ -66,7 +74,7 @@ class SharedContent(private val context: Context, private val intent: Intent) {
 
     /** Returns null if the file is too large or cannot be read. */
     private fun copy(uri: Uri): Map<String, String>? {
-        if (!isForeign(uri)) return null
+        if (isCancelled || !isForeign(uri)) return null
         val name = nameOf(uri)
         val target = File(folder, UUID.randomUUID().toString())
         return try {
@@ -81,6 +89,7 @@ class SharedContent(private val context: Context, private val intent: Intent) {
                         if (count < 0) break
                         size += count
                         if (size > MAX_BYTES) throw IOException("Too large")
+                        if (isCancelled) throw IOException("Closed")
                         output.write(buffer, 0, count)
                     }
                 }

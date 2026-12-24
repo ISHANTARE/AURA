@@ -22,6 +22,7 @@ import android.os.Vibrator
 import android.provider.Settings
 import android.util.Log
 import com.aura.aura.R
+import com.aura.aura.capture.OrbService
 import org.json.JSONObject
 import java.io.IOException
 
@@ -30,7 +31,11 @@ class AlarmRingService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
     private val giveUp = Runnable { missed() }
+    private val followCalls = Runnable { setVolume() }
     private var player: MediaPlayer? = null
+
+    /** The sound that was asked for last: null for the usual one, "" for none. */
+    private var sound: String? = ""
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var audio: AudioManager
     private lateinit var vibrator: Vibrator
@@ -64,8 +69,9 @@ class AlarmRingService : Service() {
                 alert == null -> Unit
                 flags and START_FLAG_REDELIVERY == 0 -> ring(alert)
                 // Android ended AURA while it rang. The alarm may have been
-                // deleted since then, or be long over.
-                AlertStore(this).ringing != alert.itemId -> stopRinging()
+                // deleted since then, or be long over. If another one took over,
+                // its own start follows.
+                AlertStore(this).ringing != alert.itemId -> stopSelfResult(startId)
                 ringsFor > RING_FOR -> {
                     AlertNotifier(this).showMissedAlarm(alert)
                     stopRinging()
@@ -98,8 +104,10 @@ class AlarmRingService : Service() {
 
     private fun ring(alert: Alert) {
         // A second alarm takes over, and the first one is not forgotten.
-        ringing?.takeIf { it.itemId != alert.itemId }
-            ?.let(AlertNotifier(this)::showMissedAlarm)
+        val before = ringing?.takeIf { it.itemId != alert.itemId }
+        before?.let(AlertNotifier(this)::showMissedAlarm)
+        // Taking over without a sound must not mute it.
+        if (before == null || alert.soundUri != "") sound = alert.soundUri
         silence()
         val notification = AlertNotifier(this).ringing(alert)
         try {
@@ -118,16 +126,18 @@ class AlarmRingService : Service() {
             stopRinging()
             return
         }
-        // Without a notification there is no button either, only AURA itself.
-        val ringFor = if (AlertNotifier(this).canShowAlarms()) RING_FOR else RING_UNSEEN_FOR
         ringing = alert
         AlertStore(this).ringing = alert.itemId
         onChange?.invoke()
+        // Without a notification there is no button either, only AURA itself.
+        val isSeen = AlertNotifier(this).canShowAlarms()
+        val ringFor = if (isSeen) RING_FOR else RING_UNSEEN_FOR
+        if (!isSeen && OrbService.isAuraOpen) startActivity(AlarmActivity.intent(this, alert))
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:alarm")
             .apply { acquire(ringFor + 10_000) }
         audio.requestAudioFocus(focus)
-        if (alert.soundUri != "") play(alert.soundUri)
+        if (sound != "") play(sound)
         vibrate()
         main.postDelayed(giveUp, ringFor)
     }
@@ -143,26 +153,34 @@ class AlarmRingService : Service() {
             RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_NOTIFICATION),
             Uri.parse("android.resource://$packageName/${R.raw.alarm}"),
         )
-        for (sound in sounds) {
+        for (uri in sounds) {
             val candidate = MediaPlayer()
             try {
                 candidate.setAudioAttributes(attributes)
-                candidate.setDataSource(this, sound)
+                candidate.setDataSource(this, uri)
                 candidate.isLooping = true
-                // Quiet during a call, where it would be right at the ear.
-                if (audio.mode != AudioManager.MODE_NORMAL) candidate.setVolume(0.1f, 0.1f)
                 candidate.prepare()
-                candidate.start()
                 player = candidate
+                setVolume()
+                candidate.start()
                 return
             } catch (e: IOException) {
-                Log.w(TAG, "Cannot play $sound", e)
+                Log.w(TAG, "Cannot play $uri", e)
             } catch (e: RuntimeException) {
                 // A sound on an SD card, or one that was deleted.
-                Log.w(TAG, "Cannot play $sound", e)
+                Log.w(TAG, "Cannot play $uri", e)
             }
+            player = null
             candidate.release()
         }
+    }
+
+    /** Quiet for as long as a call lasts, where it would be right at the ear. */
+    private fun setVolume() {
+        val volume = if (audio.mode == AudioManager.MODE_NORMAL) 1f else 0.1f
+        player?.setVolume(volume, volume)
+        main.removeCallbacks(followCalls)
+        main.postDelayed(followCalls, 1000)
     }
 
     private fun vibrate() {
@@ -179,6 +197,7 @@ class AlarmRingService : Service() {
 
     private fun silence() {
         main.removeCallbacks(giveUp)
+        main.removeCallbacks(followCalls)
         player?.release()
         player = null
         vibrator.cancel()
