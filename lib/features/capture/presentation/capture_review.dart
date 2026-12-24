@@ -137,8 +137,9 @@ class _ReviewItemState extends ConsumerState<_ReviewItem> {
         FilledButton(
           onPressed: _missing != null
               ? null
-              : () => ref.read(captureProvider.notifier).confirm((saver) =>
+              : () => ref.read(captureProvider.notifier).confirm((saver, id) =>
                   saver.saveReviewed(_draft,
+                      id: id,
                       newWorkspace: _createWorkspace ? newWorkspace : null)),
           child: Text(_missing ?? 'Save'),
         ),
@@ -160,7 +161,7 @@ class _ReviewWorkspace extends ConsumerWidget {
           FilledButton(
             onPressed: () => ref
                 .read(captureProvider.notifier)
-                .confirm((saver) => saver.createWorkspace(name)),
+                .confirm((saver, _) => saver.createWorkspace(name)),
             child: const Text('Create'),
           ),
         ],
@@ -212,7 +213,7 @@ class _ReviewDeleteItemState extends ConsumerState<_ReviewDeleteItem> {
                         semanticLabel: 'Delete'),
                     onTap: () => ref
                         .read(captureProvider.notifier)
-                        .confirm((saver) => saver.deleteItem(item)),
+                        .confirm((saver, _) => saver.deleteItem(item)),
                   ),
               ]),
               if (widget.canBeNew) ...[
@@ -262,7 +263,7 @@ class _ReviewDeleteWorkspaceState
             return _Title('There is no workspace “${widget.name}”');
           }
           void delete({required bool withItems}) =>
-              ref.read(captureProvider.notifier).confirm((saver) =>
+              ref.read(captureProvider.notifier).confirm((saver, _) =>
                   saver.deleteWorkspace(workspace, withItems: withItems));
           final colors = Theme.of(context).colorScheme;
           return Column(

@@ -168,13 +168,15 @@ Understanding understandAnswer(
     if (!end.isAfter(time)) end = end.add(const Duration(days: 1));
   }
 
-  final reminders = switch (answer['remind_minutes_before']) {
-    final List<Object?> list => {
-        for (final m in list)
-          if (m is num && m >= 0 && m <= 60 * 24 * 30) m.toInt(),
-      },
-    _ => <int>{},
-  };
+  final reminders = <int>{};
+  final minutes = answer['remind_minutes_before'];
+  for (final value in minutes is List ? minutes : [minutes]) {
+    if (value == null || value == '' || value == 'null') continue;
+    final m = value is num ? value : num.tryParse('$value'.trim());
+    m == null || m < 0 || m > 60 * 24 * 30
+        ? isOdd = true
+        : reminders.add(m.toInt());
+  }
 
   // An alarm needs a clock time, whatever the model says.
   final isAlarmWithoutTime = type == ItemType.alarm && clock == null;

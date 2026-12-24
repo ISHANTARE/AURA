@@ -363,13 +363,16 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   // ── Deciding ──────────────────────────────────────────────────────────────
 
   /// Runs what the user confirmed. A second tap while it runs does nothing.
+  ///
+  /// [action] gets the id of the waiting capture, if this is about one, so
+  /// that it is saved only once even if the app is closed in between.
   Future<void> confirm(
-      Future<Saved> Function(CaptureSaver saver) action) async {
+      Future<Saved> Function(CaptureSaver saver, String? id) action) async {
     if (_isSaving || state is! CaptureReview) return;
     _isSaving = true;
     final turn = _turn;
     try {
-      var saved = await action(ref.read(captureSaverProvider));
+      var saved = await action(ref.read(captureSaverProvider), _waiting?.id);
       final waiting = _waiting;
       if (waiting != null) {
         saved = await ref.read(waitingCapturesProvider).settle(waiting, saved);
@@ -398,8 +401,9 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   }
 
   /// Keeps the words as they are, when AURA cannot do what they ask.
-  Future<void> saveAsNote(String text) => confirm((saver) => saver
-      .saveItem(ItemDraft(type: ItemType.note, title: text, transcript: text)));
+  Future<void> saveAsNote(String text) => confirm((saver, id) => saver.saveItem(
+      ItemDraft(type: ItemType.note, title: text, transcript: text),
+      id: id));
 
   /// Back to the words, to change them or to say something else.
   void edit(String text) {

@@ -57,6 +57,39 @@ void main() {
     expect(await other.offlineQueueDao.waiting().get(), hasLength(1));
   });
 
+  test('9 o\'clock stays 9 o\'clock in another time zone', () async {
+    await items.create(ItemDraft(
+      type: ItemType.event,
+      title: 'Class',
+      time: DateTime(2026, 12, 20, 9),
+      end: DateTime(2026, 12, 20, 10),
+    ));
+    final data = jsonDecode(await Backup(db).export()) as Map<String, Object?>;
+    // As if it had been written three hours further west.
+    final row = (data['items']! as List).single as Map<String, Object?>;
+    for (final column in ['startTime', 'endTime']) {
+      row[column] = (row[column]! as int) + 3 * 3600 * 1000;
+    }
+
+    final other = open();
+    await Backup(other).import(jsonEncode(data));
+
+    final item = (await other.itemDao.getAllActive()).single;
+    expect(item.storedTime, DateTime(2026, 12, 20, 9));
+    expect(item.storedEnd, DateTime(2026, 12, 20, 10));
+  });
+
+  test('a backup without local times is still read', () async {
+    await items.create(ItemDraft(
+        type: ItemType.task, title: 'a', time: DateTime(2026, 12, 20, 9)));
+    final data = jsonDecode(await Backup(db).export()) as Map<String, Object?>;
+    ((data['items']! as List).single as Map).remove('localTimes');
+    final other = open();
+    await Backup(other).import(jsonEncode(data));
+    expect((await other.itemDao.getAllActive()).single.storedTime,
+        DateTime(2026, 12, 20, 9));
+  });
+
   test('leaves out what was deleted, and never holds a key', () async {
     final gone =
         await items.create(const ItemDraft(type: ItemType.note, title: 'Old'));
@@ -73,7 +106,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 5));
     await items.editText(item.id, title: 'Newer');
 
-    await Backup(db).import(text);
+    expect(await Backup(db).import(text), 0, reason: 'nothing changed');
     expect((await db.itemDao.getAllActive()).single.title, 'Newer');
   });
 
@@ -123,7 +156,9 @@ void main() {
     final item = await items.create(ItemDraft(
         type: ItemType.task, title: 'a', time: DateTime(2026, 12, 24)));
     final good = jsonDecode(await Backup(db).export()) as Map<String, Object?>;
-    final row = (good['items']! as List).single as Map<String, Object?>;
+    final row = {
+      ...(good['items']! as List).single as Map<String, Object?>,
+    }..remove('localTimes');
     for (final bad in <Map<String, Object?>>[
       {
         'items': [
@@ -138,6 +173,14 @@ void main() {
       {
         'items': [
           {...row, 'status': 'lost'}
+        ]
+      },
+      {
+        'items': [
+          {
+            ...row,
+            'localTimes': {'deadline': 'soon'}
+          }
         ]
       },
       {

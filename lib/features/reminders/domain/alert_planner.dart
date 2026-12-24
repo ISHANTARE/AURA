@@ -203,8 +203,11 @@ class _Planner {
     }
   }
 
-  /// Important tasks without a date are easy to forget. After two quiet days,
-  /// mention one of them, at most every second afternoon.
+  /// Important tasks without a date are easy to forget. Every second
+  /// afternoon, one of those that had two quiet days is mentioned.
+  ///
+  /// Whose turn it is depends on the calendar only, because this runs again
+  /// every time the app is used.
   Iterable<Alert> nudges(List<Item> open) sync* {
     final waiting = open
         .where((i) =>
@@ -214,14 +217,20 @@ class _Planner {
             ItemPriority.parse(i.priority) == ItemPriority.high)
         .toList()
       ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
-    for (var i = 0; i < waiting.length && i < 3; i++) {
-      final item = waiting[i];
+    final mentioned = <String>{};
+    for (var i = 0; i < 10 && mentioned.length < 3; i++) {
+      final at = DateTime(now.year, now.month, now.day + i, 17);
+      final day = DateTime.utc(at.year, at.month, at.day)
+          .difference(DateTime.utc(2000))
+          .inDays;
+      if (waiting.isEmpty || day.isOdd || !at.isAfter(now)) continue;
+      final item = waiting[day ~/ 2 % waiting.length];
       final quiet = DateTime.fromMillisecondsSinceEpoch(item.updatedAt)
           .add(const Duration(days: 2));
-      final from = quiet.isAfter(now) ? quiet : now;
+      if (at.isBefore(quiet) || !mentioned.add(item.id)) continue;
       yield Alert(
         id: 'nudge/${item.id}',
-        at: DateTime(from.year, from.month, from.day + 1 + 2 * i, 17),
+        at: at,
         kind: AlertKind.nudge,
         title: item.title,
         body: 'Still open, and marked important. Give it a date?',

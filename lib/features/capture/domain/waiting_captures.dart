@@ -74,7 +74,8 @@ class WaitingCaptures {
         final understood = await _read(capture.content, spokenAt);
         // The user may have sorted or removed it while the AI was reading.
         if (!await _queue.isClaimed(capture.id)) continue;
-        if (await _saver.saveIfClear(understood, id: capture.id) == null) {
+        if (_isOver(understood) ||
+            await _saver.saveIfClear(understood, id: capture.id) == null) {
           await _queue.needsReview(capture.id);
         } else {
           await _queue.remove(capture.id);
@@ -98,6 +99,13 @@ class WaitingCaptures {
       }
     }
   }
+
+  /// "Wake me at 7", read at 8: the user has to say what they want now.
+  bool _isOver(Understanding understood) => switch (understood.action) {
+        CreateItem(:final draft) =>
+          draft.recurrence == null && !(draft.time?.isAfter(_now()) ?? true),
+        _ => false,
+      };
 
   Future<void> retry(String id) async {
     await _queue.retry(id);

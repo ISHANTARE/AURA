@@ -107,12 +107,15 @@ class AlertSync {
         [for (final c in columns) DateTime.fromMillisecondsSinceEpoch(c.$3)]);
     if (moved == null) return;
     await _db.transaction(() async {
-      for (final (i, (item, column, _)) in columns.indexed) {
+      for (final (i, (item, column, before)) in columns.indexed) {
+        // Only what is still as it was. Another part of the app may be moving
+        // the same times at this moment.
         await _db.customUpdate(
-          'UPDATE items SET $column = ? WHERE id = ?',
+          'UPDATE items SET $column = ? WHERE id = ? AND $column = ?',
           variables: [
             Variable(moved.times[i].millisecondsSinceEpoch),
             Variable(item.id),
+            Variable(before),
           ],
           updates: {_db.items},
         );

@@ -150,6 +150,23 @@ void main() {
         'deadline':
             DateTime(now.year, now.month, now.day, 8).millisecondsSinceEpoch,
       });
+      insertItem(db, 'lecture', values: {
+        'kind': 'event',
+        'status': 'completed',
+        'is_recurring': 1,
+        'recurrence_rule': 'daily',
+        'start_time':
+            DateTime(now.year, now.month, now.day, 8).millisecondsSinceEpoch,
+        'end_time':
+            DateTime(now.year, now.month, now.day, 9).millisecondsSinceEpoch,
+      });
+      for (final (id, rule) in [('odd', 'every other day'), ('empty', ' ')]) {
+        insertItem(db, id, values: {
+          'is_recurring': 1,
+          'recurrence_rule': rule,
+          'deadline': due.millisecondsSinceEpoch,
+        });
+      }
       insertItem(db, 'timeless',
           values: {'is_recurring': 1, 'recurrence_rule': 'daily'});
       insertItem(db, 'once', values: {
@@ -175,6 +192,14 @@ void main() {
     final timeless = await item(db, 'timeless');
     expect(timeless.isAllDay, isTrue);
     expect(dayOf(timeless.storedTime!), dayOf(now));
+
+    final lecture = await item(db, 'lecture');
+    expect(lecture.storedTime, DateTime(now.year, now.month, now.day + 1, 8));
+    expect(lecture.storedEnd, DateTime(now.year, now.month, now.day + 1, 9));
+
+    for (final id in ['odd', 'empty']) {
+      expect((await item(db, id)).recurrence!.isDaily, isTrue, reason: id);
+    }
 
     expect((await item(db, 'once')).recurrence, isNull);
     expect((await item(db, 'weekdays')).recurrence!.weekdays, {1, 2});

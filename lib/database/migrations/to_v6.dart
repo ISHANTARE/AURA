@@ -173,10 +173,19 @@ Future<void> _repairRepetition(AppDatabase db) async {
   ''');
   await db.customStatement(
       "UPDATE items SET is_recurring = 1 WHERE recurrence_rule LIKE 'DAYS:%'");
-  await db.customStatement('''
-    UPDATE items SET recurrence_rule = 'daily'
-    WHERE is_recurring = 1 AND (recurrence_rule IS NULL OR
-      lower(recurrence_rule) IN ('', 'custom'))''');
+  final rules = await db
+      .customSelect('SELECT DISTINCT recurrence_rule AS rule FROM items '
+          'WHERE is_recurring = 1')
+      .get();
+  for (final row in rules) {
+    final rule = row.read<String?>('rule');
+    // Any day will do as an anchor, only the words matter here.
+    if (Recurrence.parse(rule, anchor: DateTime(2000)) != null) continue;
+    await db.customStatement(
+        "UPDATE items SET recurrence_rule = 'daily' "
+        'WHERE is_recurring = 1 AND recurrence_rule IS ?',
+        [rule]);
+  }
 }
 
 /// "No time" used to be saved as one minute to midnight.
@@ -225,6 +234,9 @@ Future<void> _rollRepeatingItems(AppDatabase db) async {
         startTime: item.kind == 'event'
             ? Value(next.millisecondsSinceEpoch)
             : const Value.absent(),
+        endTime: ms == null || item.endTime == null
+            ? const Value.absent()
+            : Value(item.endTime! + next.millisecondsSinceEpoch - ms),
       ),
     );
   }

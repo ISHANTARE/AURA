@@ -62,7 +62,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
       accent: Accent.byLabel(prefs.getString(_accent)),
       themeMode: ThemeMode.values.where((m) => m.name == mode).firstOrNull ??
           ThemeMode.dark,
-      voiceLocale: prefs.getString(_voiceLocale),
+      // Older versions stored nothing as an empty text.
+      voiceLocale: switch (prefs.getString(_voiceLocale)?.trim()) {
+        null || '' => null,
+        final locale => locale,
+      },
       defaultReminder: prefs.getInt(_defaultReminder) ?? 0,
       briefing: prefs.getBool(AlertSync.keyBriefing) ?? true,
       briefingHour: prefs.getInt(AlertSync.keyBriefingHour) ?? 7,

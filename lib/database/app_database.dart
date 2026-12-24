@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' show Database, SqliteException;
 
 import 'daos/item_dao.dart';
 import 'daos/offline_queue_dao.dart';
@@ -46,6 +47,7 @@ part 'app_database.g.dart';
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
+  AppDatabase.at(File file) : super(_connect(file));
   AppDatabase.forTesting(super.executor);
 
   @override
@@ -76,6 +78,21 @@ class AppDatabase extends _$AppDatabase {
         },
       );
 
+  /// Waits for its turn at the start.
+  ///
+  /// SQLite lets a transaction begin by reading. If another connection then
+  /// writes first, this one fails at once instead of waiting. Writing this
+  /// constant, which nothing reads, takes the lock before anything is read.
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function() action, {
+    bool requireNew = false,
+  }) =>
+      super.transaction(() async {
+        await customStatement('PRAGMA application_id = 1096110657');
+        return action();
+      }, requireNew: requireNew);
+
   /// Re-runs every live query. The capture sheet, the share sheet and
   /// background work write through their own connections, which live queries
   /// here cannot notice.
@@ -92,28 +109,46 @@ class AppDatabase extends _$AppDatabase {
       await delete(workspaces).go();
       await delete(offlineQueues).go();
     });
-    // Without this, the deleted text would stay readable in the file.
+    // Without these, the deleted text would stay readable in the two files.
     await customStatement('VACUUM');
+    await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 }
 
 QueryExecutor _openConnection() {
   return LazyDatabase(() async {
     final dir = await getApplicationDocumentsDirectory();
-    return NativeDatabase.createInBackground(
-      File(p.join(dir.path, 'aura.db')),
+    return _connect(File(p.join(dir.path, 'aura.db')));
+  });
+}
+
+QueryExecutor _connect(File file) => NativeDatabase.createInBackground(
+      file,
       setup: (db) {
         // First, so that everything after it waits for other connections
         // instead of failing.
         db.execute('PRAGMA busy_timeout = 10000');
-        // Switching needs an exclusive lock, so only do it once.
-        final mode = db.select('PRAGMA journal_mode').first.values.first;
-        if (mode.toString().toLowerCase() != 'wal') {
-          db.execute('PRAGMA journal_mode = WAL');
-        }
+        _useWal(db);
         db.execute('PRAGMA synchronous = NORMAL');
         db.execute('PRAGMA foreign_keys = ON');
       },
     );
-  });
+
+/// Lets one connection read while another writes. The file remembers it.
+///
+/// Switching needs the file for itself and does not wait for it, so it is
+/// tried again while another connection is opening the new file.
+void _useWal(Database db) {
+  for (var left = 100;; left--) {
+    try {
+      final mode = db.select('PRAGMA journal_mode').first.values.first;
+      if (mode.toString().toLowerCase() != 'wal') {
+        db.execute('PRAGMA journal_mode = WAL');
+      }
+      return;
+    } on SqliteException catch (e) {
+      if (e.resultCode != 5 || left == 0) rethrow; // 5: locked by another.
+      sleep(const Duration(milliseconds: 50));
+    }
+  }
 }

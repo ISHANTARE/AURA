@@ -471,7 +471,11 @@ class _DataState extends ConsumerState<_Data> {
     try {
       final count = await Backup(ref.read(databaseProvider)).import(text);
       await ref.read(alertSyncProvider).run();
-      return count == 1 ? 'One item imported' : '$count items imported';
+      return switch (count) {
+        0 => 'Everything in this backup is here already',
+        1 => 'One item imported',
+        _ => '$count items imported',
+      };
     } on BackupException catch (e) {
       return e.message;
     }

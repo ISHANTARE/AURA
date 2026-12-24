@@ -37,7 +37,9 @@ class Backup {
           'format': _format,
           'exportedAt': DateTime.now().toIso8601String(),
           'workspaces': [for (final w in workspaces) w.toJson()],
-          'items': [for (final i in items) i.toJson()],
+          'items': [
+            for (final i in items) {...i.toJson(), 'localTimes': _local(i)},
+          ],
           'reminders': [
             for (final r in reminders)
               if (ids.contains(r.itemId)) r.toJson(),
@@ -50,9 +52,30 @@ class Backup {
         });
       });
 
+  /// What the clock on the wall showed, so that 9 o'clock is still 9 o'clock
+  /// on a phone in another time zone.
+  static Map<String, String> _local(Item item) => {
+        for (final MapEntry(key: column, value: ms) in {
+          'fireAt': item.fireAt,
+          'deadline': item.deadline,
+          'startTime': item.startTime,
+          'endTime': item.endTime,
+          'snoozedDue': item.snoozedDue,
+        }.entries)
+          if (ms != null)
+            column: DateTime.fromMillisecondsSinceEpoch(ms).toIso8601String(),
+      };
+
+  static Item _readItem(Map<String, dynamic> row) => Item.fromJson({
+        ...row,
+        for (final MapEntry(key: column, value: time)
+            in (row['localTimes'] as Map<String, dynamic>? ?? const {}).entries)
+          column: DateTime.parse(time as String).millisecondsSinceEpoch,
+      });
+
   /// Adds what is in [text]. Items that are here already stay as they are,
-  /// unless the backup has a newer version or they were deleted. Returns the
-  /// number of items in the backup.
+  /// unless the backup has a newer version or they were deleted. Returns how
+  /// many items were added or changed.
   Future<int> import(String text) async {
     final data = _read(text);
     List<T> rows<T>(String key, T Function(Map<String, dynamic>) read) => [
@@ -66,7 +89,7 @@ class Backup {
     final List<OfflineQueue> waiting;
     try {
       workspaces = rows('workspaces', Workspace.fromJson);
-      items = rows('items', Item.fromJson);
+      items = rows('items', _readItem);
       reminders = rows('reminders', ItemReminder.fromJson);
       logs = rows('completedDays', DailyLog.fromJson);
       waiting = rows('waitingCaptures', OfflineQueue.fromJson);
@@ -79,7 +102,7 @@ class Backup {
           'This backup is damaged. Nothing was changed.');
     }
 
-    await _db.transaction(() async {
+    return _db.transaction(() async {
       for (final w in workspaces) {
         final here = await _db.workspaceDao.getById(w.id);
         if (here == null ||
@@ -122,8 +145,8 @@ class Backup {
             mode: InsertMode.insertOrReplace)
         ..insertAll(_db.offlineQueues, waiting,
             mode: InsertMode.insertOrIgnore));
+      return written.length;
     });
-    return items.length;
   }
 
   /// Throws if a value would break the app later.

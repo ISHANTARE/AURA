@@ -6,6 +6,7 @@ import 'package:aura/features/capture/domain/waiting_captures.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
+import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:aura/features/workspaces/domain/workspace_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +75,29 @@ void main() {
 
     expect(asked, isEmpty);
     expect((await list()).single.attempts, 0);
+  });
+
+  test('are shown first if their time has passed while they waited', () async {
+    Understanding at(DateTime time, {Recurrence? recurrence}) => Understanding(
+        CreateItem(ItemDraft(
+          type: ItemType.alarm,
+          title: 'Up',
+          time: time,
+          recurrence: recurrence,
+        )),
+        isSure: true);
+    answers['wake me at 7'] = at(DateTime(2026, 12, 22, 7));
+    answers['wake me every day'] =
+        at(DateTime(2026, 12, 22, 7), recurrence: Recurrence.daily);
+    answers['wake me on friday'] = at(DateTime(2026, 12, 25, 7));
+    for (final text in answers.keys) {
+      await waiting.add(text, monday);
+    }
+    await waiting.run();
+
+    expect(await saved(), hasLength(2));
+    expect((await list()).single.content, 'wake me at 7');
+    expect((await list()).single.status, 'review');
   });
 
   test('wait for the user when the AI is not sure', () async {

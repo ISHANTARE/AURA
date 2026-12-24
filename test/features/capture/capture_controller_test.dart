@@ -218,8 +218,8 @@ void main() {
     expect(await saved(), isEmpty);
 
     final draft = (review.understood.action as CreateItem).draft;
-    unawaited(controller().confirm((s) => s.saveItem(draft)));
-    unawaited(controller().confirm((s) => s.saveItem(draft)));
+    unawaited(controller().confirm((s, id) => s.saveItem(draft, id: id)));
+    unawaited(controller().confirm((s, id) => s.saveItem(draft, id: id)));
     await until<CaptureSaved>();
     expect(await saved(), ['Milk']);
   });
@@ -263,9 +263,12 @@ void main() {
       expect(state(), isA<CaptureReview>());
       expect(await db.offlineQueueDao.waiting().get(), hasLength(1));
 
-      await controller().confirm((s) =>
-          s.saveItem(const ItemDraft(type: ItemType.task, title: 'Milk')));
+      await controller().confirm((s, id) => s.saveItem(
+          const ItemDraft(type: ItemType.task, title: 'Milk'),
+          id: id));
       final done = state() as CaptureSaved;
+      expect(done.saved.item!.id, waiting.id,
+          reason: 'if AURA is closed in between, it is not saved twice');
       expect(await db.offlineQueueDao.waiting().get(), isEmpty);
 
       await done.saved.undo();

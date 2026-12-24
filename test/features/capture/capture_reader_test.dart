@@ -75,6 +75,37 @@ void main() {
       expect(item({...good, 'time': '7:00 PM'}).time, isNull);
     });
 
+    test('names its reminders in any form a model may use', () {
+      const good = {
+        'action': 'task',
+        'title': 'a',
+        'date': '2026-12-26',
+        'time': '10:00',
+        'sure': true,
+      };
+      for (final (value, wanted) in [
+        (30, {30}),
+        ('30', {30}),
+        ([15, '60'], {15, 60}),
+        (<Object>[], null),
+        (null, null),
+      ]) {
+        final understood = read({...good, 'remind_minutes_before': value});
+        expect((understood.action as CreateItem).draft.reminders, wanted,
+            reason: '$value');
+        expect(understood.isSure, isTrue, reason: '$value');
+      }
+      for (final odd in <Object>[
+        'an hour',
+        -5,
+        [10, 'soon'],
+        99999999
+      ]) {
+        expect(read({...good, 'remind_minutes_before': odd}).isSure, isFalse,
+            reason: '$odd');
+      }
+    });
+
     test('with only a day has no time', () {
       final draft =
           item({'action': 'task', 'title': 'a', 'date': '2026-12-26'});

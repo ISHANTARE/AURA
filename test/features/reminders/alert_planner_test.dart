@@ -282,7 +282,38 @@ void main() {
     );
 
     expect(alerts.single.itemId, 'a');
-    expect(alerts.single.at, DateTime(2026, 12, 27, 17));
+    expect(alerts.single.at.isBefore(DateTime(2026, 12, 26, 12)), isFalse);
+    expect(alerts.single.at.isAfter(DateTime(2026, 12, 28)), isFalse);
+    expect(alerts.single.at.hour, 17);
+  });
+
+  group('important tasks without a date', () {
+    List<Alert> nudges(DateTime at, List<String> ids) => plan(
+          [
+            for (final id in ids)
+              makeItem(
+                  id: id, priority: 'high', updatedAt: DateTime(2026, 12, 1)),
+          ],
+          preferences: const AlertPreferences(briefing: false),
+          at: at,
+        );
+
+    test('are mentioned even if the app is opened every day', () {
+      var shown = 0;
+      for (var day = 10; day < 20; day++) {
+        final planned = nudges(DateTime(2026, 12, day, 9), ['a']);
+        if (planned.any((a) => a.at == DateTime(2026, 12, day, 17))) shown++;
+      }
+      expect(shown, 5, reason: 'every second afternoon');
+    });
+
+    test('take turns, one in an afternoon', () {
+      final planned =
+          nudges(DateTime(2026, 12, 10, 9), ['a', 'b', 'c', 'd', 'e']);
+      expect(planned.map((a) => a.itemId).toSet(), hasLength(planned.length));
+      expect(planned.map((a) => a.at).toSet(), hasLength(planned.length));
+      expect(planned.length, greaterThan(1));
+    });
   });
 
   test('a long list keeps the soonest alerts within what Android allows', () {
