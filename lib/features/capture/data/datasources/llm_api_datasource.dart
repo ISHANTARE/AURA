@@ -2,12 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:collection';
 import 'dart:io' show SocketException;
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/config/ai_providers.dart';
-import '../../../../core/config/app_config.dart';
+import '../../../../core/config/ai_settings.dart';
 import '../../../../core/security/secret_store.dart';
 import '../../../../core/services/voice_consent.dart';
 import '../../domain/entities/intent_result.dart';
@@ -48,7 +45,7 @@ class RateLimiter {
 
 /// Why an LLM call failed. Config errors (auth/model) are actionable by the
 /// user and are NEVER silently masked by the offline parser.
-enum LlmFailureKind { auth, modelNotFound, rateLimited, network, badResponse, noApiKey }
+enum LlmFailureKind { auth, modelNotFound, badAddress, rateLimited, network, badResponse, noApiKey }
 
 /// Typed failure from the LLM API with user-actionable guidance.
 class LlmApiException implements Exception {
@@ -58,7 +55,9 @@ class LlmApiException implements Exception {
 
   /// True when the user must fix configuration before AI works again.
   bool get isConfigError =>
-      kind == LlmFailureKind.auth || kind == LlmFailureKind.modelNotFound;
+      kind == LlmFailureKind.auth ||
+      kind == LlmFailureKind.modelNotFound ||
+      kind == LlmFailureKind.badAddress;
 
   @override
   String toString() => message;
@@ -77,58 +76,6 @@ class ExtractOutcome {
   bool get usedLocalFallback => fallbackNotice != null;
 }
 
-/// Runtime config resolution.
-///
-/// Precedence (identical for every field):
-///   user settings (secure store / prefs) > --dart-define (AppConfig) > dotenv > default.
-class _RuntimeConfig {
-  final String apiKey;
-  final String baseUrl;
-  final String model;
-
-  const _RuntimeConfig({
-    required this.apiKey,
-    required this.baseUrl,
-    required this.model,
-  });
-
-  static String _pick(String user, String dartDefine, String? dotenvValue, String fallback) {
-    if (user.isNotEmpty) return user;
-    if (dartDefine.isNotEmpty) return dartDefine;
-    if (dotenvValue != null && dotenvValue.isNotEmpty) return dotenvValue;
-    return fallback;
-  }
-
-  static Future<_RuntimeConfig> load({SecretStore? secretStore}) async {
-    final prefs = await SharedPreferences.getInstance();
-    try {
-      await prefs.reload();
-    } catch (_) {}
-    final store = secretStore ?? SecretStore();
-    final key = await store.readApiKey();
-    final url = prefs.getString('LLM_BASE_URL') ?? '';
-    final model = prefs.getString('LLM_MODEL') ?? '';
-
-    final env = dotenv.isInitialized ? dotenv.env : const <String, String>{};
-
-    final baseUrl = AiProvider.normalizeBaseUrl(_pick(
-        url,
-        AppConfig.llmBaseUrl,
-        env['GEMINI_BASE_URL'] ?? env['LLM_BASE_URL'],
-        AppConfig.llmBaseUrl));
-
-    return _RuntimeConfig(
-      apiKey: _pick(key, AppConfig.llmApiKey, env['GEMINI_API_KEY'] ?? env['LLM_API_KEY'], ''),
-      baseUrl: baseUrl,
-      model: AiProvider.currentModel(
-        baseUrl: baseUrl,
-        model: _pick(model, AppConfig.llmModel, env['GEMINI_MODEL'] ?? env['LLM_MODEL'],
-            AppConfig.llmModel),
-      ),
-    );
-  }
-}
-
 /// Datasource calling OpenAI-compatible chat completion endpoints
 /// (Google Gemini / NVIDIA NIM / Groq / OpenRouter / Ollama).
 class LlmApiDataSource {
@@ -139,7 +86,7 @@ class LlmApiDataSource {
   LlmApiDataSource({http.Client? client, RateLimiter? rateLimiter, SecretStore? secretStore})
       : _client = client ?? http.Client(),
         _rateLimiter = rateLimiter ?? RateLimiter(),
-        _secretStore = secretStore ?? SecretStore();
+        _secretStore = secretStore ?? const SecretStore();
 
   static const String _systemPrompt = '''
 You are AURA's intent extraction & command intelligence engine for an AI life management app.
@@ -212,9 +159,17 @@ OUTPUT SCHEMA:
     required String transcript,
     List<String> userWorkspaces = const [],
   }) async {
-    final config = await _RuntimeConfig.load(secretStore: _secretStore);
+    final config = await AiSettings.load(_secretStore);
 
-    if (config.apiKey.isEmpty) {
+    final addressProblem = config.addressProblem;
+    if (addressProblem != null) {
+      throw LlmApiException(
+        LlmFailureKind.badAddress,
+        'The address of your AI provider cannot be used. $addressProblem',
+      );
+    }
+
+    if (!config.canCall) {
       return ExtractOutcome(
         result: LocalIntentParser.parse(transcript, userWorkspaces: userWorkspaces),
         fallbackNotice: 'No API key set — using offline parser. '
@@ -250,7 +205,8 @@ OUTPUT SCHEMA:
             uri,
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': 'Bearer ${config.apiKey}',
+              if (config.apiKey.isNotEmpty)
+                'Authorization': 'Bearer ${config.apiKey}',
             },
             body: jsonEncode(body),
           )

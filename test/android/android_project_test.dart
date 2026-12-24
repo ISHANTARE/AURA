@@ -31,6 +31,18 @@ void main() {
           File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     });
 
+    test('backups leave out the API keys', () {
+      for (final rules in ['data_extraction_rules', 'backup_rules']) {
+        expect(manifest, contains('"@xml/$rules"'));
+        final content = File('android/app/src/main/res/xml/$rules.xml')
+            .readAsStringSync()
+            .split(RegExp('</cloud-backup>|</device-transfer>'));
+        for (final part in content.where((p) => p.contains('<exclude'))) {
+          expect(part, contains('path="FlutterSecureStorage.xml"'));
+        }
+      }
+    });
+
     // flutter_local_notifications does not declare these itself. Without them
     // Android silently drops every scheduled notification and button press.
     for (final receiver in [

@@ -1,4 +1,5 @@
-﻿import 'package:aura/core/security/secret_store.dart';
+﻿import 'package:aura/core/config/ai_providers.dart';
+import 'package:aura/core/security/secret_store.dart';
 import 'package:aura/core/services/permission_rationale_service.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
@@ -49,7 +50,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final name = _nameController.text.trim();
     if (_isNameValid) { await ref.read(userNameProvider.notifier).setName(name); }
     final key = _apiKeyController.text.trim();
-    if (key.isNotEmpty) { await SecretStore().writeApiKey(key); }
+    if (key.isNotEmpty) { await const SecretStore().writeApiKey(AiProvider.gemini.baseUrl, key); }
 
     // Persist selected workspaces into SQLite so they appear in the Workspaces tab.
     if (_selectedWorkspaces.isNotEmpty) {

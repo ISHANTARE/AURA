@@ -9,6 +9,8 @@ class AiProvider {
     required this.baseUrl,
     required this.models,
     this.retiredModels = const {},
+    this.keyUrl,
+    this.notice,
   });
 
   /// Saved in preferences, so never change it.
@@ -22,6 +24,12 @@ class AiProvider {
   /// Names this app once offered and the provider has since shut down.
   final Set<String> retiredModels;
 
+  /// Where the user can create a key.
+  final String? keyUrl;
+
+  /// What the user should know before sending personal text there.
+  final String? notice;
+
   String get defaultModel => models.first;
 
   static const gemini = AiProvider(
@@ -30,6 +38,9 @@ class AiProvider {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     models: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
     retiredModels: {'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'},
+    keyUrl: 'https://aistudio.google.com/app/apikey',
+    notice: 'Google has a free tier. On it, Google may use what you send to '
+        'improve its products.',
   );
 
   /// Checked against each provider's public model list on 2026-12-24.
@@ -47,6 +58,10 @@ class AiProvider {
         'nvidia/nemotron-4-340b-instruct',
         'mistralai/mixtral-8x7b-instruct',
       },
+      keyUrl: 'https://build.nvidia.com',
+      notice: 'This is a trial service. Its terms ask you not to send personal '
+          'or confidential text, which is what AURA sends. Choose another '
+          'provider unless you have your own agreement with NVIDIA.',
     ),
     AiProvider(
       id: 'Groq Cloud',
@@ -60,6 +75,7 @@ class AiProvider {
         'llama3-70b-8192',
         'mixtral-8x7b-32768',
       },
+      keyUrl: 'https://console.groq.com/keys',
     ),
     AiProvider(
       id: 'OpenRouter',
@@ -76,12 +92,16 @@ class AiProvider {
         'deepseek/deepseek-r1',
         'anthropic/claude-3.5-haiku',
       },
+      keyUrl: 'https://openrouter.ai/keys',
     ),
     AiProvider(
       id: 'Local LLM (Ollama / LM Studio)',
-      label: 'Local LLM (Ollama / PC Server)',
-      baseUrl: 'http://10.0.2.2:11434/v1',
+      label: 'Own computer (Ollama, LM Studio)',
+      // An example. The user enters the address of their own computer.
+      baseUrl: 'http://192.168.1.10:11434/v1',
       models: ['llama3.2', 'deepseek-r1:8b', 'qwen2.5:3b', 'mistral'],
+      notice: 'Enter the address of your computer. The phone must be on the '
+          'same network. No key is needed.',
     ),
   ];
 
@@ -92,6 +112,41 @@ class AiProvider {
   /// [url] without the spaces and trailing slashes that break the request.
   static String normalizeBaseUrl(String url) =>
       url.trim().replaceFirst(RegExp(r'/+$'), '');
+
+  /// Whether [url] points to the phone itself or to its own network.
+  static bool isLocalAddress(String url) {
+    final host =
+        Uri.tryParse(normalizeBaseUrl(url))?.host.toLowerCase() ?? '';
+    if (host.isEmpty) return false;
+    if (host.contains(':')) {
+      return host == '::1' || host.startsWith(RegExp('f[cd]|fe[89ab]'));
+    }
+    final parts = host.split('.').map(int.tryParse).toList();
+    if (parts.length == 4 && !parts.contains(null)) {
+      final a = parts[0]!, b = parts[1]!;
+      return a == 127 ||
+          a == 10 ||
+          (a == 192 && b == 168) ||
+          (a == 172 && b >= 16 && b <= 31);
+    }
+    return !host.contains('.') || host.endsWith('.local');
+  }
+
+  /// Why [url] cannot be used, in words for the user, or null if it can.
+  static String? addressProblem(String url) {
+    final uri = Uri.tryParse(normalizeBaseUrl(url));
+    if (uri == null || uri.host.isEmpty) {
+      return 'Enter a full web address, starting with https://';
+    }
+    if (uri.isScheme('https')) return null;
+    if (uri.isScheme('http')) {
+      return isLocalAddress(url)
+          ? null
+          : 'Use https://. With http://, others on the network could read '
+              'your key and your text.';
+    }
+    return 'Enter a full web address, starting with https://';
+  }
 
   /// [model], or its replacement if the provider at [baseUrl] retired it.
   static String currentModel({required String baseUrl, required String model}) {

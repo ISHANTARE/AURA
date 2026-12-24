@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:aura/core/config/ai_providers.dart';
+import 'package:aura/core/config/ai_settings.dart';
 import 'package:aura/core/constants/colors.dart';
 import 'package:aura/core/constants/typography.dart';
 import 'package:aura/core/router/app_router.dart';
@@ -77,23 +78,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final apiKey = await SecretStore().readApiKey();
+    final ai = await AiSettings.load();
     final voiceConsent = await VoiceConsent.isGiven();
     setState(() {
       _voiceConsent = voiceConsent;
       _userNameController.text = prefs.getString('USER_NAME') ?? '';
-      _apiKeyController.text = apiKey;
-      _baseUrlController.text =
-          prefs.getString('LLM_BASE_URL') ?? AiProvider.gemini.baseUrl;
-      _modelController.text = AiProvider.currentModel(
-        baseUrl: _baseUrlController.text,
-        model: prefs.getString('LLM_MODEL') ?? AiProvider.gemini.defaultModel,
-      );
+      _apiKeyController.text = ai.apiKey;
+      _baseUrlController.text = ai.baseUrl;
+      _modelController.text = ai.model;
       _selectedReminderDefault = prefs.getString('REMINDER_DEFAULT') ?? '1 day & 6 hours before';
       _selectedVoiceLocale = prefs.getString('VOICE_LOCALE') ?? '';
       _selectedBriefingHour = prefs.getInt('BRIEFING_HOUR') ?? 7;
-      _selectedProviderPreset =
-          prefs.getString('LLM_PROVIDER_PRESET') ?? AiProvider.gemini.id;
+      _selectedProviderPreset = ai.providerId;
       _selectedAlarmSoundTitle =
           prefs.getString('ALARM_SOUND_TITLE') ?? prefs.getString('ALARM_SOUND') ?? 'System Default Alarm';
       _selectedAlarmSoundUri = prefs.getString('ALARM_SOUND_URI') ?? '';
@@ -108,13 +104,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final newName = _userNameController.text.trim();
     await ref.read(userNameProvider.notifier).setName(newName);
     final prefs = await SharedPreferences.getInstance();
-    // API key goes to encrypted storage, never plaintext prefs.
-    await SecretStore().writeApiKey(_apiKeyController.text.trim());
-    await prefs.setString('LLM_BASE_URL', _baseUrlController.text.trim());
-    await prefs.setString('LLM_MODEL', _modelController.text.trim());
+    await _autoPersistAiSettings();
     await prefs.setString('REMINDER_DEFAULT', _selectedReminderDefault);
     await prefs.setString('VOICE_LOCALE', _selectedVoiceLocale);
-    await prefs.setString('LLM_PROVIDER_PRESET', _selectedProviderPreset);
     await prefs.setString('ALARM_SOUND_TITLE', _selectedAlarmSoundTitle);
     await prefs.setString('ALARM_SOUND_URI', _selectedAlarmSoundUri);
     await prefs.setString('ALARM_SOUND', _selectedAlarmSoundTitle);
@@ -139,13 +131,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _autoPersistAiSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('LLM_BASE_URL', _baseUrlController.text.trim());
-    await prefs.setString('LLM_MODEL', _modelController.text.trim());
-    await prefs.setString('LLM_PROVIDER_PRESET', _selectedProviderPreset);
-    if (_apiKeyController.text.trim().isNotEmpty) {
-      await SecretStore().writeApiKey(_apiKeyController.text.trim());
-    }
+    await AiSettings.save(
+      providerId: _selectedProviderPreset,
+      baseUrl: _baseUrlController.text,
+      model: _modelController.text,
+    );
+    await const SecretStore()
+        .writeApiKey(_baseUrlController.text, _apiKeyController.text);
   }
 
   List<String> _getQuickModelSuggestions() =>

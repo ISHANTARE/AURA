@@ -113,6 +113,35 @@ void main() {
       expect(request.url.toString(), geminiChat);
     });
 
+    test('an unencrypted address outside the own network is refused', () async {
+      SharedPreferences.setMockInitialValues(
+          {...agreed, 'LLM_BASE_URL': 'http://llm.example.com/v1'});
+      mockSecureStorage(apiKey: 'test-key');
+      final ds = LlmApiDataSource(
+          client: MockClient((_) async => fail('the key was sent')));
+
+      await expectLater(
+        ds.extractIntentWithMeta(transcript: 'buy milk'),
+        throwsA(isA<LlmApiException>()
+            .having((e) => e.isConfigError, 'isConfigError', isTrue)
+            .having((e) => e.message, 'message', contains('https'))),
+      );
+    });
+
+    test('a server on the own network is used without a key', () async {
+      SharedPreferences.setMockInitialValues(
+          {...agreed, 'LLM_BASE_URL': 'http://192.168.1.10:11434/v1'});
+      mockSecureStorage(apiKey: null);
+      late http.Request sent;
+      final outcome = await LlmApiDataSource(client: MockClient((r) async {
+        sent = r;
+        return _okIntent({'intent_type': 'create_task', 'title': 'Buy milk'});
+      })).extractIntentWithMeta(transcript: 'buy milk');
+
+      expect(outcome.usedLocalFallback, isFalse);
+      expect(sent.headers, isNot(contains('Authorization')));
+    });
+
     test('a saved model that its provider retired is replaced', () async {
       final gemini = await requestFor({
         'LLM_BASE_URL':
