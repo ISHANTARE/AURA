@@ -282,4 +282,99 @@ void main() {
       expect(await saved(), hasLength(1));
     });
   });
+
+  test('"cancel" is a task if nothing has that name', () async {
+    await start();
+    const text = 'cancel the gym membership tomorrow';
+    const heard = Understanding(
+        DeleteByName(DeleteKind.item, 'gym membership'),
+        isSure: false);
+    unawaited(controller().submit(text));
+    reader.answer(text, heard);
+    final review = await until<CaptureReview>();
+    final draft = (review.understood.action as CreateItem).draft;
+    expect(draft.title, 'Cancel the gym membership');
+    expect(draft.time, isNotNull);
+    expect(review.understood.isSure, isFalse);
+
+    controller().edit('');
+    await container
+        .read(itemServiceProvider)
+        .create(const ItemDraft(type: ItemType.task, title: 'Gym membership'));
+    unawaited(controller().submit(text));
+    expect(
+        (await until<CaptureReview>()).understood.action, isA<DeleteByName>());
+    controller().reviewAsNew();
+    expect((state() as CaptureReview).understood.action, isA<CreateItem>());
+  });
+
+  group('closing the sheet', () {
+    Future<List<OfflineQueue>> kept() => db.offlineQueueDao.waiting().get();
+
+    test('keeps words that are not saved, with a way back', () async {
+      await start();
+      await controller().listen();
+      speech.partial('call the bank');
+      final undo = await controller().leave();
+      expect((await kept()).single.content, 'call the bank');
+      expect((await kept()).single.status, 'review');
+      await undo!();
+      expect(await kept(), isEmpty);
+
+      controller().edit('half a thought');
+      await controller().leave();
+      expect((await kept()).single.content, 'half a thought');
+    });
+
+    test('keeps what is being read or reviewed, but no deletion', () async {
+      await start();
+      unawaited(controller().submit('one'));
+      await until<CaptureReading>();
+      await controller().leave();
+      expect((await kept()).map((c) => c.content), ['one']);
+
+      controller().edit('');
+      unawaited(controller().submit('two'));
+      reader.answer('two', task('Two', isSure: false));
+      await until<CaptureReview>();
+      await controller().leave();
+      expect((await kept()).map((c) => c.content), ['one', 'two']);
+
+      controller().edit('');
+      unawaited(controller().submit('three'));
+      reader.answer('three', const Understanding(NotAnAction(), isSure: false));
+      await until<CaptureReview>();
+      expect(await controller().leave(), isNull);
+      controller().edit('');
+      expect(await controller().leave(), isNull);
+      expect(await kept(), hasLength(2));
+    });
+
+    test('leaves a waiting capture as it was', () async {
+      await start();
+      await db.offlineQueueDao
+          .add(id: 'w', text: 'later', spokenAt: DateTime(2026));
+      unawaited(controller().sort((await kept()).single));
+      reader.answer('later', task('Later'));
+      await until<CaptureReview>();
+      expect((await kept()).single.status, 'review',
+          reason: 'it must not be saved in the background meanwhile');
+      expect(await controller().leave(), isNull);
+      expect((await kept()).single.status, 'pending');
+    });
+  });
+
+  test('speaking adds to what was typed', () async {
+    await start();
+    controller().draft = 'call the bank';
+    await controller().listen();
+    expect((state() as CaptureListening).text, 'call the bank');
+    speech.fail(SpeechProblem.nothingHeard);
+    expect((state() as CaptureReady).text, 'call the bank');
+
+    await controller().listen();
+    speech.result('about the card');
+    expect(
+        (await until<CaptureReading>()).text, 'call the bank about the card');
+  });
 }

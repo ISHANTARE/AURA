@@ -65,8 +65,6 @@ class _CaptureOverlayState extends ConsumerState<CaptureOverlay> {
     super.dispose();
   }
 
-  bool get _draft => ref.read(captureProvider.notifier).draft.trim().isNotEmpty;
-
   /// The engine stays alive between two uses, so begin afresh, but do not
   /// throw away what the user was still working on.
   Future<void> _reopen() async {
@@ -79,7 +77,8 @@ class _CaptureOverlayState extends ConsumerState<CaptureOverlay> {
         _saved == null &&
         (state is CaptureReview ||
             state is CaptureReading ||
-            (state is CaptureReady && (state.text.isNotEmpty || _draft)));
+            (state is CaptureReady &&
+                ref.read(captureProvider.notifier).draft.trim().isNotEmpty));
     if (isUnfinished) return;
     Navigator.of(context).popUntil((route) => route.isFirst);
     setState(() {
@@ -90,12 +89,20 @@ class _CaptureOverlayState extends ConsumerState<CaptureOverlay> {
   }
 
   Future<void> _close() async {
+    // Words that are not saved wait on Home.
+    final kept = _saved == null
+        ? ref.read(captureProvider.notifier).leave()
+        : Future.value();
     setState(() {
       _isOpen = false;
       _saved = null;
     });
     ref.invalidate(captureProvider);
-    await _channel.invokeMethod('close');
+    try {
+      await kept;
+    } finally {
+      await _channel.invokeMethod('close');
+    }
   }
 
   @override

@@ -36,8 +36,12 @@ class CaptureReviewView extends ConsumerWidget {
           CreateItem(:final draft, :final workspaceName) =>
             _ReviewItem(draft, workspaceName: workspaceName),
           CreateWorkspace(:final name) => _ReviewWorkspace(name),
-          DeleteByName(kind: DeleteKind.item, :final name) =>
-            _ReviewDeleteItem(name),
+          DeleteByName(
+            kind: DeleteKind.item,
+            :final name,
+            :final otherwise,
+          ) =>
+            _ReviewDeleteItem(name, canBeNew: otherwise != null),
           DeleteByName(:final name) => _ReviewDeleteWorkspace(name),
           NotAnAction() => _CannotDo(review.text),
         },
@@ -164,9 +168,12 @@ class _ReviewWorkspace extends ConsumerWidget {
 }
 
 class _ReviewDeleteItem extends ConsumerStatefulWidget {
-  const _ReviewDeleteItem(this.name);
+  const _ReviewDeleteItem(this.name, {required this.canBeNew});
 
   final String name;
+
+  /// The words can also mean something to do.
+  final bool canBeNew;
 
   @override
   ConsumerState<_ReviewDeleteItem> createState() => _ReviewDeleteItemState();
@@ -208,6 +215,13 @@ class _ReviewDeleteItemState extends ConsumerState<_ReviewDeleteItem> {
                         .confirm((saver) => saver.deleteItem(item)),
                   ),
               ]),
+              if (widget.canBeNew) ...[
+                const SizedBox(height: Gaps.l),
+                OutlinedButton(
+                  onPressed: ref.read(captureProvider.notifier).reviewAsNew,
+                  child: const Text('None, save it as a task'),
+                ),
+              ],
             ],
           );
         },

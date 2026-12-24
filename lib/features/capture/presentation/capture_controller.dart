@@ -7,6 +7,7 @@ import '../../../core/providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_draft.dart';
+import '../../items/domain/item_service.dart';
 import '../../items/domain/item_time.dart';
 import '../data/ai_client.dart';
 import '../data/capture_reader.dart';
@@ -121,9 +122,15 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   /// What the user is typing and has not sent.
   String draft = '';
 
+  /// What was heard since the microphone is on.
+  String _heard = '';
+
   @override
   CaptureState build() {
     _isDisposed = false;
+    _isSaving = false;
+    _waiting = null;
+    draft = '';
     final speech = ref.watch(speechProvider);
     ref.onDispose(() {
       _isDisposed = true;
@@ -163,7 +170,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       return;
     }
     if (!_isCurrent(turn)) return;
-    state = const CaptureListening('');
+    _heard = '';
+    state = CaptureListening(_wordsSoFar);
     _speech = speech.events.where((e) => e.session == turn).listen(_onSpeech,
         onError: (_) => _onSpeechFailed(SpeechProblem.other));
     try {
@@ -185,39 +193,39 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     // Some speech services never answer. Then the words so far have to do.
     _patience?.cancel();
     _patience = Timer(const Duration(seconds: 4), () {
-      if (_isCurrent(turn)) _onHeard(_wordsSoFar);
+      if (_isCurrent(turn)) _onHeard('');
     });
     try {
       await ref.read(speechProvider).stop();
     } catch (_) {
-      if (_isCurrent(turn)) _onHeard(_wordsSoFar);
+      if (_isCurrent(turn)) _onHeard('');
     }
   }
 
-  String get _wordsSoFar => switch (state) {
-        CaptureListening(:final text) => text,
-        _ => '',
-      };
+  /// Speaking adds to what was typed before.
+  String get _wordsSoFar => '${draft.trim()} $_heard'.trim();
 
   void _onSpeech(SpeechEvent event) {
     switch (event) {
       case SpeechLevel(:final level):
         ref.read(microphoneLevelProvider.notifier).state = level;
       case SpeechPartial(:final text):
-        if (text.isNotEmpty) state = CaptureListening(text);
+        if (text.isEmpty) return;
+        _heard = text.trim();
+        state = CaptureListening(_wordsSoFar);
       case SpeechResult(:final text):
-        _onHeard(text.isEmpty ? _wordsSoFar : text);
+        _onHeard(text);
       case SpeechFailure(:final problem):
         // The words so far are better than an error.
-        _wordsSoFar.isEmpty ? _onSpeechFailed(problem) : _onHeard(_wordsSoFar);
+        _heard.isEmpty ? _onSpeechFailed(problem) : _onHeard('');
     }
   }
 
+  /// The user has finished. An empty [text] means the words so far.
   void _onHeard(String text) {
-    if (text.trim().isEmpty) {
-      return _onSpeechFailed(SpeechProblem.nothingHeard);
-    }
-    unawaited(submit(text));
+    if (text.trim().isNotEmpty) _heard = text.trim();
+    if (_heard.isEmpty) return _onSpeechFailed(SpeechProblem.nothingHeard);
+    unawaited(submit(_wordsSoFar));
   }
 
   void _onSpeechFailed(SpeechProblem problem) => _fail(switch (problem) {
@@ -235,9 +243,10 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
         SpeechProblem.other => 'That did not work. Try again, or type.',
       });
 
-  void _fail(String problem, {String text = ''}) {
+  /// Back to the words, with a reason.
+  void _fail(String problem) {
     _stopEverything(ref.read(speechProvider));
-    state = CaptureReady(text: text, problem: problem);
+    state = CaptureReady(text: draft, problem: problem);
   }
 
   // ── Understanding ─────────────────────────────────────────────────────────
@@ -246,6 +255,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   /// before it is saved.
   Future<void> sort(OfflineQueue capture) {
     _waiting = capture;
+    ref.read(waitingCapturesProvider).hold(capture).ignore();
     return submit(capture.content);
   }
 
@@ -263,6 +273,7 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     final now = waiting == null
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(waiting.createdAt);
+    draft = words;
     state = CaptureReading(words);
 
     final workspaces = [
@@ -301,6 +312,9 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     }
     if (!_isCurrent(turn)) return;
     try {
+      understood = await _orAsNew(understood, onPhone);
+      if (!_isCurrent(turn)) return;
+      _isSaving = true;
       final saved =
           waiting == null ? await saver.saveIfClear(understood) : null;
       if (!_isCurrent(turn)) return;
@@ -308,10 +322,32 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
           ? CaptureReview(words, understood)
           : CaptureSaved(saved);
     } catch (_) {
-      if (_isCurrent(turn)) {
-        _fail('It could not be saved. Please try again.', text: words);
-      }
+      if (_isCurrent(turn)) _fail('It could not be saved. Please try again.');
+    } finally {
+      _isSaving = false;
     }
+  }
+
+  /// "Cancel the subscription" is a task, unless something has that name.
+  Future<Understanding> _orAsNew(
+      Understanding understood, Understanding Function() onPhone) async {
+    final action = understood.action;
+    if (action is! DeleteByName || action.kind != DeleteKind.item) {
+      return understood;
+    }
+    final local = onPhone().action;
+    final otherwise =
+        action.otherwise ?? (local is DeleteByName ? local.otherwise : null);
+    if (otherwise == null) return understood;
+    final matches = await ref.read(captureSaverProvider).findItems(action.name);
+    return matches.isEmpty
+        ? Understanding(otherwise.action,
+            isSure: false,
+            notice: 'Nothing is called “${action.name}”, so this would be new.')
+        : Understanding(
+            DeleteByName(action.kind, action.name, otherwise: otherwise),
+            isSure: false,
+            notice: understood.notice);
   }
 
   /// Whether the phone found a time or a note by itself. Anything else may be
@@ -329,10 +365,9 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   /// Runs what the user confirmed. A second tap while it runs does nothing.
   Future<void> confirm(
       Future<Saved> Function(CaptureSaver saver) action) async {
-    if (_isConfirming || state is! CaptureReview) return;
-    _isConfirming = true;
+    if (_isSaving || state is! CaptureReview) return;
+    _isSaving = true;
     final turn = _turn;
-    final text = (state as CaptureReview).text;
     try {
       var saved = await action(ref.read(captureSaverProvider));
       final waiting = _waiting;
@@ -341,15 +376,26 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       }
       if (_isCurrent(turn)) state = CaptureSaved(saved);
     } catch (_) {
-      if (_isCurrent(turn)) {
-        _fail('It could not be saved. Please try again.', text: text);
-      }
+      if (_isCurrent(turn)) _fail('It could not be saved. Please try again.');
     } finally {
-      _isConfirming = false;
+      _isSaving = false;
     }
   }
 
-  bool _isConfirming = false;
+  bool _isSaving = false;
+
+  /// The user did not want to delete anything.
+  void reviewAsNew() {
+    if (state
+        case CaptureReview(
+          :final text,
+          understood: Understanding(
+            action: DeleteByName(:final otherwise?),
+          ),
+        )) {
+      state = CaptureReview(text, otherwise);
+    }
+  }
 
   /// Keeps the words as they are, when AURA cannot do what they ask.
   Future<void> saveAsNote(String text) => confirm((saver) => saver
@@ -358,12 +404,39 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
   /// Back to the words, to change them or to say something else.
   void edit(String text) {
     _stopEverything(ref.read(speechProvider));
+    draft = text;
     state = CaptureReady(text: text);
+  }
+
+  /// The sheet is being closed. Words that would be lost are kept on Home.
+  /// Returns how to throw them away, or null if there was nothing to keep.
+  Future<Undo?> leave() async {
+    final waitingCaptures = ref.read(waitingCapturesProvider);
+    final waiting = _waiting;
+    final words = switch (state) {
+      _ when _isSaving => '',
+      CaptureReady() => draft,
+      CaptureListening(:final text) || CaptureReading(:final text) => text,
+      CaptureReview(
+        :final text,
+        understood: Understanding(action: CreateItem()),
+      ) =>
+        text,
+      _ => '',
+    }
+        .trim();
+    final isOpen = !_isSaving && state is! CaptureSaved;
+    _stopEverything(ref.read(speechProvider));
+    if (waiting != null) {
+      if (isOpen) await waitingCaptures.letGo(waiting);
+      return null;
+    }
+    return words.isEmpty ? null : waitingCaptures.keep(words, DateTime.now());
   }
 
   Future<void> undo(Saved saved) async {
     await saved.undo();
-    if (!_isDisposed) state = const CaptureReady();
+    if (!_isDisposed) edit('');
   }
 }
 

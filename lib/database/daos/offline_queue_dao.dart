@@ -19,11 +19,13 @@ class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
     required String id,
     required String text,
     required DateTime spokenAt,
+    String status = 'pending',
   }) =>
       into(offlineQueues).insert(OfflineQueuesCompanion.insert(
         id: id,
         content: text,
         createdAt: spokenAt.millisecondsSinceEpoch,
+        status: Value(status),
       ));
 
   Selectable<OfflineQueue> waiting() => (select(offlineQueues)
@@ -63,10 +65,12 @@ class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
           .copyWith(status: row.status == 'processing' ? 'pending' : row.status)
           .toCompanion(false));
 
-  Future<bool> contains(String id) async =>
-      await (select(offlineQueues)..where((q) => q.id.equals(id)))
-          .getSingleOrNull() !=
-      null;
+  /// Whether a claimed capture has not been taken over by the user.
+  Future<bool> isClaimed(String id) async {
+    final row = await (select(offlineQueues)..where((q) => q.id.equals(id)))
+        .getSingleOrNull();
+    return row?.status == 'processing';
+  }
 
   Future<void> remove(String id) =>
       (delete(offlineQueues)..where((q) => q.id.equals(id))).go();

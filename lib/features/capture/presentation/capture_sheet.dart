@@ -8,6 +8,7 @@ import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
+import '../../items/domain/item_service.dart';
 import '../../items/domain/item_time.dart';
 import '../../items/presentation/item_look.dart';
 import '../../reminders/presentation/notification_question.dart';
@@ -20,17 +21,33 @@ import 'capture_review.dart';
 /// capture that has been [waiting].
 Future<void> showCaptureSheet(BuildContext context,
     {OfflineQueue? waiting}) async {
+  Future<Undo?>? kept;
   final saved = await showModalBottomSheet<Saved>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (sheet) => CaptureSheet(
-      waiting: waiting,
-      onSaved: (saved) => Navigator.pop(sheet, saved),
-      onClose: () => Navigator.pop(sheet),
+    builder: (_) => Consumer(
+      builder: (sheet, ref, _) => PopScope<Saved>(
+        onPopInvokedWithResult: (didPop, saved) {
+          if (!didPop || saved != null) return;
+          kept = ref.read(captureProvider.notifier).leave();
+        },
+        child: CaptureSheet(
+          waiting: waiting,
+          onSaved: (saved) => Navigator.pop(sheet, saved),
+          onClose: () => Navigator.pop(sheet),
+        ),
+      ),
     ),
   );
-  if (saved == null || !context.mounted) return;
+  if (saved == null) {
+    final throwAway = await kept;
+    if (throwAway != null && context.mounted) {
+      showDone(context, 'Kept on Home, to finish later', undo: throwAway);
+    }
+    return;
+  }
+  if (!context.mounted) return;
   showDone(context, savedMessage(context, saved), undo: saved.undo);
 }
 

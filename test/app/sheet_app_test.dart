@@ -104,6 +104,18 @@ void main() {
       expect(phone.calls, contains('aura/speech cancel'));
       await closeApp(tester);
     });
+
+    testWidgets('keeps unsaved words when it is closed', (tester) async {
+      final db = await openApp(tester, phone, app, prefs: agreed);
+      await tap(tester, 'Type instead');
+      await tester.enterText(find.byType(TextField), 'Half a thought');
+      await tester.tapAt(const Offset(200, 60));
+      await settle(tester);
+      expect(phone.calls.last, 'aura/capture close');
+      expect((await db.offlineQueueDao.waiting().get()).single.content,
+          'Half a thought');
+      await closeApp(tester);
+    });
   });
 
   group('sharing', () {

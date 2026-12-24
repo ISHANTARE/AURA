@@ -32,6 +32,19 @@ class WaitingCaptures {
   Future<void> add(String text, DateTime spokenAt) =>
       _queue.add(id: const Uuid().v4(), text: text, spokenAt: spokenAt);
 
+  /// Keeps words that the user has not finished.
+  Future<Undo> keep(String text, DateTime spokenAt) async {
+    final id = const Uuid().v4();
+    await _queue.add(id: id, text: text, spokenAt: spokenAt, status: 'review');
+    return () => _queue.remove(id);
+  }
+
+  /// While the user looks at a capture, it must not be saved behind them.
+  Future<void> hold(OfflineQueue capture) => _queue.needsReview(capture.id);
+
+  /// The user looked, but did not decide.
+  Future<void> letGo(OfflineQueue capture) => _queue.putBack(capture);
+
   /// Removes a capture. Returns how to put it back.
   Future<Undo> remove(OfflineQueue capture) async {
     await _queue.remove(capture.id);
@@ -60,7 +73,7 @@ class WaitingCaptures {
       try {
         final understood = await _read(capture.content, spokenAt);
         // The user may have sorted or removed it while the AI was reading.
-        if (!await _queue.contains(capture.id)) continue;
+        if (!await _queue.isClaimed(capture.id)) continue;
         if (await _saver.saveIfClear(understood, id: capture.id) == null) {
           await _queue.needsReview(capture.id);
         } else {

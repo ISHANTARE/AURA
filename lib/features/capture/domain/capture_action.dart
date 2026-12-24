@@ -24,10 +24,14 @@ enum DeleteKind { item, workspace }
 
 /// Always needs a tap, after the user has seen what would go.
 class DeleteByName extends CaptureAction {
-  const DeleteByName(this.kind, this.name);
+  const DeleteByName(this.kind, this.name, {this.otherwise});
 
   final DeleteKind kind;
   final String name;
+
+  /// What the words mean if nothing has this name: "cancel the subscription"
+  /// is a task.
+  final Understanding? otherwise;
 }
 
 /// A question, or something AURA cannot do.
