@@ -18,6 +18,7 @@ class FakeAlerts {
     'exactAlarms': true,
     'fullScreen': true,
     'unrestrictedBattery': true,
+    'background': true,
   };
 
   /// Set to pretend that the phone has moved to another time zone.

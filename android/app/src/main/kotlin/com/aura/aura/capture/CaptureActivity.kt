@@ -60,9 +60,9 @@ class CaptureActivity : AuraActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (open !== this) return
-        open = null
+        // It was destroyed together with this screen.
         if (isShared && !OrbService.isRunning) engine = null
+        if (open === this) open = null
     }
 
     companion object {

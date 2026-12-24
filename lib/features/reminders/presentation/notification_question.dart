@@ -2,15 +2,39 @@ import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _askedKey = 'NOTIFICATIONS_ASKED';
+import '../../../core/widgets/feedback.dart';
+import '../../../database/app_database.dart';
+import '../../items/domain/item_time.dart';
+import '../data/alerts_channel.dart';
 
-/// Asks for permission to notify when the user first saves something with a
-/// time, because then the reason is clear. Android shows its question only
-/// where it is needed. After a no, Home explains it instead of asking again.
-Future<void> askForNotifications(BuildContext context) async {
+const _askedKey = 'NOTIFICATIONS_ASKED';
+const _askedExactKey = 'EXACT_ALARMS_ASKED';
+
+/// Asks for what [item] needs to come on time, when the user first saves
+/// something like it, because then the reason is clear. After a no, Home
+/// explains it instead of asking again.
+Future<void> askForReminders(BuildContext context, Item item) async {
+  if (!item.reminderMayCome) return;
   final prefs = await SharedPreferences.getInstance();
-  if (prefs.getBool(_askedKey) ?? false) return;
-  if (await Permission.notification.isGranted) return;
-  await prefs.setBool(_askedKey, true);
-  await Permission.notification.request();
+  if (!(prefs.getBool(_askedKey) ?? false) &&
+      !await Permission.notification.isGranted) {
+    await prefs.setBool(_askedKey, true);
+    // Android shows its question only where it is needed.
+    await Permission.notification.request();
+  }
+
+  if (item.type != ItemType.alarm || (prefs.getBool(_askedExactKey) ?? false)) {
+    return;
+  }
+  const alerts = AlertsChannel();
+  if ((await alerts.status()).exactAlarms || !context.mounted) return;
+  await prefs.setBool(_askedExactKey, true);
+  if (!context.mounted) return;
+  final open = await confirm(context,
+      title: 'Let alarms ring on time?',
+      text: 'Until you allow it, Android can hold an alarm back for up to an '
+          'hour. Switch on “Alarms & reminders” for AURA.',
+      action: 'Open settings',
+      cancel: 'Not now');
+  if (open) await alerts.openSettings(AlertSettingsPage.exactAlarms);
 }

@@ -177,7 +177,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     });
     if (!mounted) return;
     if (item == null) return setState(() => _isBusy = false);
-    if (item.reminderMayCome) await askForNotifications(context);
+    await askForReminders(context, item);
     await ref.read(shareChannelProvider).close();
   }
 

@@ -18,7 +18,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.util.Log
+import com.aura.aura.R
 import org.json.JSONObject
 import java.io.IOException
 
@@ -31,6 +33,7 @@ class AlarmRingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private lateinit var audio: AudioManager
     private lateinit var vibrator: Vibrator
+    private var lastStart = 0
 
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
@@ -50,6 +53,7 @@ class AlarmRingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         val alert = intent?.getStringExtra(AlertReceiver.EXTRA_ALERT)
             ?.let { Alert.fromJson(JSONObject(it)) }
         when (intent?.action) {
@@ -66,7 +70,8 @@ class AlarmRingService : Service() {
             }
             else -> stop(alert)
         }
-        return START_NOT_STICKY
+        // If Android ends AURA while it rings, it goes on ringing afterwards.
+        return if (ringing == null) START_NOT_STICKY else START_REDELIVER_INTENT
     }
 
     /** Stops [alert], or whatever rings if it is null. */
@@ -112,13 +117,16 @@ class AlarmRingService : Service() {
         main.postDelayed(giveUp, ringFor)
     }
 
-    /** Tries the chosen sound, then the phone's own ones. */
+    /** Tries the chosen sound, then the phone's own ones, then the one of AURA. */
     private fun play(soundUri: String?) {
         val sounds = listOfNotNull(
             soundUri?.let(Uri::parse),
+            // The only one that can be read before the first unlock.
+            Settings.System.DEFAULT_ALARM_ALERT_URI,
             RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM),
             RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE),
             RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_NOTIFICATION),
+            Uri.parse("android.resource://$packageName/${R.raw.alarm}"),
         )
         for (sound in sounds) {
             val candidate = MediaPlayer()
@@ -169,7 +177,8 @@ class AlarmRingService : Service() {
         ringing = null
         onChange?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Stays if the next alarm is about to start.
+        stopSelfResult(lastStart)
     }
 
     override fun onDestroy() {
@@ -186,6 +195,7 @@ class AlarmRingService : Service() {
         const val SNOOZE_MINUTES = 10
         private const val RING_FOR = 10 * 60_000L
         private const val RING_UNSEEN_FOR = 60_000L
+        private const val START_TIME = 30_000L
 
         // Two, because 1 is the orb.
         private const val NOTIFICATION = 2
@@ -199,17 +209,31 @@ class AlarmRingService : Service() {
         var onChange: (() -> Unit)? = null
 
         fun ring(context: Context, alert: Alert) {
-            try {
-                context.startForegroundService(intent(context, RING, alert))
+            // The phone must not fall asleep before the service has started.
+            context.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:alarm-start")
+                .acquire(START_TIME)
+            if (!start(context, alert)) ringWithoutService(context, alert)
+        }
+
+        private fun start(context: Context, alert: Alert): Boolean {
+            // Later versions of Android make an exception for alarms.
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU &&
+                isHeldBack(context)
+            ) {
+                return false
+            }
+            return try {
+                context.startForegroundService(intent(context, RING, alert)) != null
             } catch (e: IllegalStateException) {
                 // Not allowed from the background without exact alarms.
                 Log.w(TAG, "Android refused to start the ringing service", e)
-                ringWithoutService(context, alert)
+                false
             }
         }
 
         private fun ringWithoutService(context: Context, alert: Alert) {
-            AlertNotifier(context).ringWithoutService(alert)
+            AlertNotifier(context).ringWithoutService(alert, RING_FOR + 60_000)
             AlertScheduler(context).giveUpAt(alert, System.currentTimeMillis() + RING_FOR)
         }
 

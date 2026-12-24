@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.core.content.IntentCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
 
 /** The other end of `sound_channel.dart`. */
 class SoundChannel(private val activity: AuraActivity, messenger: BinaryMessenger) {
@@ -37,15 +38,26 @@ class SoundChannel(private val activity: AuraActivity, messenger: BinaryMessenge
                 val picked = IntentCompat.getParcelableExtra(
                     answer, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java,
                 )
-                val value = when (picked) {
-                    null -> ""
-                    default -> null
-                    else -> picked.toString()
+                when {
+                    picked == null -> result.success(mapOf("sound" to ""))
+                    picked == default -> result.success(mapOf("sound" to null))
+                    canRead(picked) ->
+                        result.success(mapOf("sound" to picked.toString()))
+                    else -> result.error("unreadable", "AURA may not play this sound.", null)
                 }
-                result.success(mapOf("sound" to value))
             }
         }
         if (!isOpen) result.error("no_picker", "This phone has no list of sounds.", null)
+    }
+
+    /** Some phones offer music that an app without access to files cannot play. */
+    private fun canRead(sound: Uri): Boolean = try {
+        activity.contentResolver.openAssetFileDescriptor(sound, "r")?.close()
+        true
+    } catch (e: IOException) {
+        false
+    } catch (e: SecurityException) {
+        false
     }
 
     /** The name of a sound, or null if the phone no longer has it. */

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/platform/sound_channel.dart';
@@ -185,8 +186,15 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Future<void> _pickSound() async {
-    final choice =
-        await attempt(context, () => SoundChannel.pick(_draft.soundUri));
+    final choice = await attempt(context, () async {
+      try {
+        return await SoundChannel.pick(_draft.soundUri);
+      } on PlatformException catch (e) {
+        if (e.code != 'unreadable' || !mounted) rethrow;
+        showDone(context, 'AURA may not play that sound. Choose another one.');
+        return null;
+      }
+    });
     if (choice == null || !mounted) return;
     _set(_draft.copyWith(
         soundUri: choice.sound, clearSound: choice.sound == null));

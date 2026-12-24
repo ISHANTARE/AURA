@@ -51,7 +51,8 @@ class MainActivity : AuraActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        BackgroundWork.app = null
+        // The next screen may have started already.
+        if (BackgroundWork.app === alerts.channel) BackgroundWork.app = null
         navigation = null
         super.cleanUpFlutterEngine(flutterEngine)
     }

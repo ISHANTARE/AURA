@@ -91,8 +91,13 @@ class AlertNotifier(private val context: Context) {
     }
 
     /** The notification of a ringing alarm. On a locked phone it opens full screen. */
-    fun ringing(alert: Alert, channel: String = ALARMS): Notification =
+    fun ringing(
+        alert: Alert,
+        channel: String = ALARMS,
+        endAfter: Long = 0,
+    ): Notification =
         base(channel, alert)
+            .setTimeoutAfter(endAfter)
             .setContentText(context.getString(R.string.alarm_ringing))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -116,9 +121,12 @@ class AlertNotifier(private val context: Context) {
             )
             .build()
 
-    /** If Android refuses the ringing service, the notification itself rings. */
-    fun ringWithoutService(alert: Alert) {
-        val notification = ringing(alert, ALARMS_BACKUP)
+    /**
+     * If Android refuses the ringing service, the notification itself rings. It
+     * ends after [ringFor] milliseconds even if nothing else does.
+     */
+    fun ringWithoutService(alert: Alert, ringFor: Long) {
+        val notification = ringing(alert, ALARMS_BACKUP, ringFor)
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         manager.notify(tagOf(alert), ID, notification)
     }

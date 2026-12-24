@@ -9,7 +9,6 @@ import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_service.dart';
-import '../../items/domain/item_time.dart';
 import '../../items/presentation/item_look.dart';
 import '../../reminders/presentation/notification_question.dart';
 import '../domain/capture_saver.dart';
@@ -98,9 +97,7 @@ class _CaptureSheetState extends ConsumerState<CaptureSheet> {
   }
 
   Future<void> _finish(Saved saved) async {
-    if (saved.item?.reminderMayCome ?? false) {
-      await askForNotifications(context);
-    }
+    if (saved.item case final item?) await askForReminders(context, item);
     if (mounted) widget.onSaved(saved);
   }
 

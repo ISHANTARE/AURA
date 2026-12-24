@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import org.json.JSONObject
 
 /** Alerts that are due, and buttons on their notifications. */
@@ -15,6 +16,10 @@ class AlertReceiver : BroadcastReceiver() {
         when (intent.action) {
             FIRE -> {
                 scheduler.fire(intent.data?.schemeSpecificPart.orEmpty())
+                scheduler.needsNewPlan()
+            }
+            CHECK -> {
+                scheduler.check()
                 scheduler.needsNewPlan()
             }
             CHECK_QUIET -> {
@@ -43,6 +48,7 @@ class AlertReceiver : BroadcastReceiver() {
         const val DONE = "com.aura.aura.DONE"
         const val SNOOZE = "com.aura.aura.SNOOZE"
         const val GIVE_UP = "com.aura.aura.GIVE_UP"
+        const val CHECK = "com.aura.aura.CHECK"
         const val CHECK_QUIET = "com.aura.aura.CHECK_QUIET"
         const val EXTRA_ALERT = "alert"
         const val EXTRA_MINUTES = "minutes"
@@ -52,11 +58,15 @@ class AlertReceiver : BroadcastReceiver() {
     }
 }
 
+/** Android ends an app whose receiver takes more than ten seconds. */
+private const val RECEIVER_TIME = 7_000L
+
 /**
  * Runs [work] away from the main thread. If it returns true, the receiver stays
  * alive while [BackgroundWork] runs, for as long as Android allows.
  */
 fun BroadcastReceiver.runAsync(work: () -> Boolean) {
+    val deadline = SystemClock.uptimeMillis() + RECEIVER_TIME
     val pending = goAsync()
     AlertScheduler.worker.execute {
         val planAgain = try {
@@ -76,6 +86,6 @@ fun BroadcastReceiver.runAsync(work: () -> Boolean) {
             open = false
         }
         main.post { BackgroundWork.whenDone(::finish) }
-        main.postDelayed(::finish, 9_000)
+        main.postAtTime(::finish, deadline)
     }
 }

@@ -2,12 +2,14 @@ package com.aura.aura
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import com.aura.aura.alerts.AlertsChannel
 import com.aura.aura.capture.OrbChannel
 import com.aura.aura.capture.OrbService
 import com.aura.aura.capture.SpeechChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterShellArgs
 
 /**
  * What the three screens written in Dart share: the app, the capture sheet and
@@ -26,7 +28,13 @@ abstract class AuraActivity : FlutterActivity() {
     // must not decide which Dart code runs.
     override fun getInitialRoute() = "/"
     override fun getCachedEngineId(): String? = null
+    override fun getCachedEngineGroupId(): String? = null
     override fun getDartEntrypointArgs(): List<String>? = null
+    override fun getFlutterShellArgs(): FlutterShellArgs {
+        val isDebug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        // "flutter run" needs them.
+        return if (isDebug) super.getFlutterShellArgs() else FlutterShellArgs(arrayOf())
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

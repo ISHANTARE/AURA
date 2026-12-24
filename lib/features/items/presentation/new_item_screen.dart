@@ -107,7 +107,7 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
       return false;
     }
     _isSaved = true;
-    if (item.reminderMayCome) await askForNotifications(context);
+    await askForReminders(context, item);
     if (!mounted) return false;
     final when = whenLabel(item, now: now, text: text);
     showDone(context, when == null ? 'Saved' : 'Saved · $when',

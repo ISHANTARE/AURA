@@ -77,6 +77,15 @@ void main() {
     }
   });
 
+  test('an alarm has a sound of its own if the phone has none', () {
+    final sound = File('$main/res/raw/alarm.ogg').readAsBytesSync();
+    expect(ascii.decode(sound.take(4).toList()), 'OggS');
+    expect(
+        File('$main/kotlin/com/aura/aura/alerts/AlarmRingService.kt')
+            .readAsStringSync(),
+        contains('R.raw.alarm'));
+  });
+
   test('a hardware keyboard does not lay a shade over the app', () {
     final styles = [
       for (final folder in ['values', 'values-v31'])

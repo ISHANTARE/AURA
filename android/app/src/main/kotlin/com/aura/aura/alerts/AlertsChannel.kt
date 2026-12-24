@@ -1,5 +1,6 @@
 package com.aura.aura.alerts
 
+import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -89,6 +90,7 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
                 ),
             "unrestrictedBattery" to
                 power.isIgnoringBatteryOptimizations(context.packageName),
+            "background" to !isHeldBack(context),
         )
     }
 
@@ -101,6 +103,8 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
             page == "fullScreen" &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
                 Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, app)
+            page == "app" ->
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
             page == "battery" ->
                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             page == "reminderSound" ->
@@ -138,3 +142,11 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
         return mapOf("zone" to new.id, "times" to moved)
     }
 }
+
+/**
+ * Whether the user chose "Restricted" in the battery settings. Android then
+ * holds back every alert except alarms, and refuses services without a word.
+ */
+fun isHeldBack(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+        context.getSystemService(ActivityManager::class.java).isBackgroundRestricted

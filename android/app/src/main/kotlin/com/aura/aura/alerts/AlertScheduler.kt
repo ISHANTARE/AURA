@@ -47,6 +47,7 @@ class AlertScheduler(context: Context) {
         AlarmRingService.stopIfRingingFor(context, closed)
         due.forEach { deliver(it, now) }
         checkQuietItems()
+        armCheck()
     }
 
     /** Sets everything again, after a restart or a change of the clock. */
@@ -55,6 +56,29 @@ class AlertScheduler(context: Context) {
         store.alerts.forEach(::arm)
         armed = true
         checkQuietItems()
+        armCheck()
+    }
+
+    /**
+     * When the user withdraws the permission for exact alarms, Android removes
+     * them all and tells nobody. So a little after the next alert, one that
+     * needs no permission looks whether it came.
+     */
+    fun check() = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        if (store.alerts.any { it.at <= now }) rearmAll() else armCheck()
+    }
+
+    private fun armCheck() {
+        val check = broadcast(broadcastIntent(AlertReceiver.CHECK, ""))
+        val next = store.alerts.minOfOrNull { it.at }
+        if (next == null) {
+            alarms.cancel(check)
+        } else {
+            // Those that are past were set again just now.
+            val from = maxOf(next, System.currentTimeMillis())
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, from + CHECK_AFTER, check)
+        }
     }
 
     /** Android says that [id] is due. */
@@ -66,6 +90,7 @@ class AlertScheduler(context: Context) {
         val next = alert.nextAfter(now)
         store.alerts = store.alerts.filter { it.id != id } + listOfNotNull(next)
         next?.let(::arm)
+        armCheck()
         deliver(alert, now)
     }
 
@@ -85,6 +110,7 @@ class AlertScheduler(context: Context) {
         )
         store.alerts = store.alerts.filter { it.id != again.id } + again
         arm(again)
+        armCheck()
         alert.itemId?.let {
             record("snooze", it, dueAt = alert.dueAt, until = until)
             notifier.dismiss(it)
@@ -106,6 +132,7 @@ class AlertScheduler(context: Context) {
     fun clear() = synchronized(lock) {
         store.alerts.forEach { cancel(it.id) }
         alarms.cancel(broadcast(broadcastIntent(AlertReceiver.CHECK_QUIET, "")))
+        alarms.cancel(broadcast(broadcastIntent(AlertReceiver.CHECK, "")))
         store.alerts = emptyList()
         store.actions = emptyList()
         store.quietItems = emptySet()
@@ -140,7 +167,10 @@ class AlertScheduler(context: Context) {
     }
 
     private fun deliver(alert: Alert, now: Long) {
-        val isLate = now - alert.at > LATE
+        // Without the permission Android takes up to an hour. An alarm that
+        // rings late is better than one that does not ring.
+        val mayBeLate = alert.kind == AlertKind.ALARM && !canBeExact()
+        val isLate = now - alert.at > if (mayBeLate) LATE_INEXACT else LATE
         try {
             when {
                 alert.kind == AlertKind.ALARM && isLate -> notifier.showMissedAlarm(alert)
@@ -221,6 +251,8 @@ class AlertScheduler(context: Context) {
         private const val TAG = "AlertScheduler"
         private const val TOLERANCE = 60_000L
         private const val LATE = 10 * 60_000L
+        private const val LATE_INEXACT = 75 * 60_000L
+        private const val CHECK_AFTER = 60_000L
         private const val PLAN_AGE = 20 * 60 * 60_000L
         private const val QUIET_CHECK = 15 * 60_000L
 

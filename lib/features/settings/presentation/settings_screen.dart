@@ -210,17 +210,23 @@ class _Reminders extends ConsumerWidget {
       if (status != null && !status.notifications)
         problem('Notifications are off', 'AURA cannot remind you of anything.',
             alerts.allowNotifications),
+      if (status != null && !status.background)
+        problem(
+            'Android stops AURA in the background',
+            'Reminders come only while AURA is open. Under Battery, choose '
+                '“Unrestricted” or “Optimised”.',
+            () => alerts.openSettings(AlertSettingsPage.app)),
       if (status != null && !status.exactAlarms)
         problem(
             'Exact time is not allowed',
-            'Reminders can come several minutes late.',
+            'Reminders and alarms can come up to an hour late.',
             () => alerts.openSettings(AlertSettingsPage.exactAlarms)),
       if (status != null && !status.fullScreen)
         problem(
             'Alarms cannot open the screen',
             'They ring, but only show a notification.',
             () => alerts.openSettings(AlertSettingsPage.fullScreen)),
-      if (status != null && !status.unrestrictedBattery)
+      if (status != null && status.background && !status.unrestrictedBattery)
         problem(
             'Battery saving is on',
             'Some phones hold back apps that you do not open for days. '

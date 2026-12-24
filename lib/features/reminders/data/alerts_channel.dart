@@ -9,6 +9,7 @@ class AlertStatus {
     required this.exactAlarms,
     required this.fullScreen,
     required this.unrestrictedBattery,
+    required this.background,
   });
 
   /// Notifications are allowed at all.
@@ -23,8 +24,12 @@ class AlertStatus {
   /// Battery saving does not hold AURA back.
   final bool unrestrictedBattery;
 
+  /// AURA may do anything while it is closed. The user can forbid that in the
+  /// battery settings, and then only alarms come.
+  final bool background;
+
   /// What has to be allowed for reminders to be reliable.
-  bool get isReady => notifications && exactAlarms;
+  bool get isReady => notifications && exactAlarms && background;
 }
 
 /// A button that was pressed on a notification while the app may have been
@@ -68,6 +73,7 @@ enum AlertSettingsPage {
   exactAlarms,
   fullScreen,
   battery,
+  app,
   reminderSound,
 }
 
@@ -106,6 +112,7 @@ class AlertsChannel {
       exactAlarms: map['exactAlarms'] ?? true,
       fullScreen: map['fullScreen'] ?? true,
       unrestrictedBattery: map['unrestrictedBattery'] ?? true,
+      background: map['background'] ?? true,
     );
   }
 

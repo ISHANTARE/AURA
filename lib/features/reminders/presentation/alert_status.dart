@@ -51,17 +51,25 @@ class AlertProblemCard extends ConsumerWidget {
     final status = ref.watch(alertStatusProvider).valueOrNull;
     if (status == null || status.isReady) return const SizedBox.shrink();
     final notifier = ref.read(alertStatusProvider.notifier);
-    final (title, text, action) = status.notifications
+    final (title, text, action) = !status.notifications
         ? (
-            'Reminders may come late',
-            'Android does not let AURA remind you at the exact minute yet.',
-            () => notifier.openSettings(AlertSettingsPage.exactAlarms),
-          )
-        : (
             'Reminders are off',
             'Allow notifications, or AURA cannot remind you of anything.',
             notifier.allowNotifications,
-          );
+          )
+        : !status.background
+            ? (
+                'Reminders may not come',
+                'Android stops AURA in the background. Under Battery, choose '
+                    '“Unrestricted” or “Optimised”.',
+                () => notifier.openSettings(AlertSettingsPage.app),
+              )
+            : (
+                'Reminders may come late',
+                'Until you allow the exact time, Android can hold back '
+                    'reminders and alarms for up to an hour.',
+                () => notifier.openSettings(AlertSettingsPage.exactAlarms),
+              );
     final theme = Theme.of(context);
     return Card(
       margin: const EdgeInsets.only(top: Gaps.m),
