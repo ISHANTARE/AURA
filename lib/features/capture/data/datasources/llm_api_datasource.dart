@@ -6,6 +6,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/config/ai_providers.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/security/secret_store.dart';
 import '../../domain/entities/intent_result.dart';
@@ -109,15 +110,20 @@ class _RuntimeConfig {
 
     final env = dotenv.isInitialized ? dotenv.env : const <String, String>{};
 
+    final baseUrl = AiProvider.normalizeBaseUrl(_pick(
+        url,
+        AppConfig.llmBaseUrl,
+        env['GEMINI_BASE_URL'] ?? env['LLM_BASE_URL'],
+        AppConfig.llmBaseUrl));
+
     return _RuntimeConfig(
       apiKey: _pick(key, AppConfig.llmApiKey, env['GEMINI_API_KEY'] ?? env['LLM_API_KEY'], ''),
-      baseUrl: _pick(
-          url,
-          AppConfig.llmBaseUrl,
-          env['GEMINI_BASE_URL'] ?? env['LLM_BASE_URL'],
-          AppConfig.llmBaseUrl),
-      model: _pick(model, AppConfig.llmModel, env['GEMINI_MODEL'] ?? env['LLM_MODEL'],
-          AppConfig.llmModel),
+      baseUrl: baseUrl,
+      model: AiProvider.currentModel(
+        baseUrl: baseUrl,
+        model: _pick(model, AppConfig.llmModel, env['GEMINI_MODEL'] ?? env['LLM_MODEL'],
+            AppConfig.llmModel),
+      ),
     );
   }
 }
@@ -224,8 +230,9 @@ OUTPUT SCHEMA:
         {'role': 'system', 'content': _systemPrompt},
         {'role': 'user', 'content': userPrompt},
       ],
-      'temperature': 0.1,
-      'max_tokens': 1000,
+      // No temperature: Google asks for it to be left out of every request.
+      // Models that think first spend these tokens on that too.
+      'max_tokens': 4096,
       'response_format': {'type': 'json_object'},
     };
 
@@ -243,7 +250,11 @@ OUTPUT SCHEMA:
           )
           .timeout(const Duration(seconds: 30));
 
-      if (response.statusCode == 401 || response.statusCode == 403) {
+      // Gemini answers 400, not 401, when the key is wrong.
+      if (response.statusCode == 401 ||
+          response.statusCode == 403 ||
+          (response.statusCode == 400 &&
+              response.body.toLowerCase().contains('valid api key'))) {
         throw LlmApiException(
           LlmFailureKind.auth,
           'Invalid API key (${response.statusCode}). '

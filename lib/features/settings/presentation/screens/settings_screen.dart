@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:aura/core/config/ai_providers.dart';
 import 'package:aura/core/constants/colors.dart';
 import 'package:aura/core/constants/typography.dart';
 import 'package:aura/core/router/app_router.dart';
@@ -33,8 +34,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final TextEditingController _baseUrlController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
 
-  static const String _defaultProviderPreset = 'Google Gemini (Recommended)';
-  String _selectedProviderPreset = _defaultProviderPreset;
+  static const String _customProviderId = 'Custom / Other Provider';
+  String _selectedProviderPreset = AiProvider.gemini.id;
   String _selectedReminderDefault = '1 day & 6 hours before';
 
   /// '' ⇒ follow the device locale (recognizer default).
@@ -76,13 +77,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() {
       _userNameController.text = prefs.getString('USER_NAME') ?? '';
       _apiKeyController.text = apiKey;
-      _baseUrlController.text = prefs.getString('LLM_BASE_URL') ?? 'https://generativelanguage.googleapis.com/v1beta/openai/';
-      _modelController.text = prefs.getString('LLM_MODEL') ?? 'gemini-2.0-flash';
+      _baseUrlController.text =
+          prefs.getString('LLM_BASE_URL') ?? AiProvider.gemini.baseUrl;
+      _modelController.text = AiProvider.currentModel(
+        baseUrl: _baseUrlController.text,
+        model: prefs.getString('LLM_MODEL') ?? AiProvider.gemini.defaultModel,
+      );
       _selectedReminderDefault = prefs.getString('REMINDER_DEFAULT') ?? '1 day & 6 hours before';
       _selectedVoiceLocale = prefs.getString('VOICE_LOCALE') ?? '';
       _selectedBriefingHour = prefs.getInt('BRIEFING_HOUR') ?? 7;
       _selectedProviderPreset =
-          prefs.getString('LLM_PROVIDER_PRESET') ?? _defaultProviderPreset;
+          prefs.getString('LLM_PROVIDER_PRESET') ?? AiProvider.gemini.id;
       _selectedAlarmSoundTitle =
           prefs.getString('ALARM_SOUND_TITLE') ?? prefs.getString('ALARM_SOUND') ?? 'System Default Alarm';
       _selectedAlarmSoundUri = prefs.getString('ALARM_SOUND_URI') ?? '';
@@ -137,26 +142,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  List<String> _getQuickModelSuggestions() {
-    if (_selectedProviderPreset.startsWith('Google Gemini')) {
-      return ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
-    } else if (_selectedProviderPreset == 'NVIDIA NIM') {
-      return [
-        'meta/llama-3.3-70b-instruct',
-        'deepseek-ai/deepseek-r1',
-        'deepseek-ai/deepseek-v3',
-        'nvidia/nemotron-4-340b-instruct',
-        'mistralai/mixtral-8x7b-instruct',
-      ];
-    } else if (_selectedProviderPreset == 'Groq Cloud') {
-      return ['llama-3.3-70b-versatile', 'deepseek-r1-distill-llama-70b', 'llama3-70b-8192', 'mixtral-8x7b-32768'];
-    } else if (_selectedProviderPreset == 'OpenRouter') {
-      return ['google/gemini-2.0-flash-001', 'deepseek/deepseek-r1', 'anthropic/claude-3.5-haiku', 'meta-llama/llama-3.3-70b-instruct'];
-    } else if (_selectedProviderPreset == 'Local LLM (Ollama / LM Studio)') {
-      return ['llama3.2', 'deepseek-r1:8b', 'qwen2.5:3b', 'mistral'];
-    }
-    return ['meta/llama-3.3-70b-instruct', 'gemini-2.0-flash', 'llama3.2'];
-  }
+  List<String> _getQuickModelSuggestions() =>
+      AiProvider.byId(_selectedProviderPreset)?.models ?? const [];
 
   @override
   Widget build(BuildContext context) {
@@ -737,29 +724,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       border: OutlineInputBorder(borderSide: BorderSide(color: borderColor)),
                       enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: borderColor)),
                     ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'Google Gemini (Recommended)',
-                        child: Text('Google Gemini (Recommended)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'NVIDIA NIM',
-                        child: Text('NVIDIA NIM'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Groq Cloud',
-                        child: Text('Groq Cloud (Superfast)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'OpenRouter',
-                        child: Text('OpenRouter (Universal Gateway)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Local LLM (Ollama / LM Studio)',
-                        child: Text('Local LLM (Ollama / PC Server)'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Custom / Other Provider',
+                    items: [
+                      for (final provider in AiProvider.all)
+                        DropdownMenuItem(
+                          value: provider.id,
+                          child: Text(provider.label),
+                        ),
+                      const DropdownMenuItem(
+                        value: _customProviderId,
                         child: Text('Custom Provider'),
                       ),
                     ],
@@ -767,21 +739,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       if (preset == null) return;
                       setState(() {
                         _selectedProviderPreset = preset;
-                        if (preset == 'Google Gemini (Recommended)') {
-                          _baseUrlController.text = 'https://generativelanguage.googleapis.com/v1beta/openai/';
-                          _modelController.text = 'gemini-2.0-flash';
-                        } else if (preset == 'NVIDIA NIM') {
-                          _baseUrlController.text = 'https://integrate.api.nvidia.com/v1';
-                          _modelController.text = 'meta/llama-3.3-70b-instruct';
-                        } else if (preset == 'Groq Cloud') {
-                          _baseUrlController.text = 'https://api.groq.com/openai/v1';
-                          _modelController.text = 'llama-3.3-70b-versatile';
-                        } else if (preset == 'OpenRouter') {
-                          _baseUrlController.text = 'https://openrouter.ai/api/v1';
-                          _modelController.text = 'google/gemini-2.0-flash-001';
-                        } else if (preset == 'Local LLM (Ollama / LM Studio)') {
-                          _baseUrlController.text = 'http://10.0.2.2:11434/v1';
-                          _modelController.text = 'llama3.2';
+                        final provider = AiProvider.byId(preset);
+                        if (provider != null) {
+                          _baseUrlController.text = provider.baseUrl;
+                          _modelController.text = provider.defaultModel;
                         }
                       });
                       _autoPersistAiSettings();
@@ -817,13 +778,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       fillColor: elevatedBg,
                       border: OutlineInputBorder(borderSide: BorderSide(color: borderColor)),
                       enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: borderColor)),
-                      hintText: 'e.g. meta/llama-3.3-70b-instruct or deepseek-ai/deepseek-r1',
+                      hintText: 'e.g. ${AiProvider.gemini.defaultModel}',
                       hintStyle: TextStyle(color: textMuted),
                     ),
                   ),
                   const SizedBox(height: 8),
 
-                  Text('Quick Model Suggestions:', style: AuraTypography.caption.copyWith(color: textSecondary)),
+                  if (_getQuickModelSuggestions().isNotEmpty)
+                    Text('Quick Model Suggestions:', style: AuraTypography.caption.copyWith(color: textSecondary)),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
@@ -934,7 +896,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Google Gemini 2.0 Flash is 100% free with no credit card required. Generate your key in 10 seconds at Google AI Studio.',
+                          'Google offers a free tier for Gemini. On the free tier, '
+                          'Google may use what you send to improve its products.',
                           style: AuraTypography.caption.copyWith(fontSize: 11, color: textSecondary),
                         ),
                       ],

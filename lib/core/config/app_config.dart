@@ -10,11 +10,11 @@ class AppConfig {
 
   static const String llmBaseUrl = String.fromEnvironment(
     'LLM_BASE_URL',
-    defaultValue: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+    defaultValue: 'https://generativelanguage.googleapis.com/v1beta/openai',
   );
 
   static const String llmModel = String.fromEnvironment(
     'LLM_MODEL',
-    defaultValue: 'gemini-2.0-flash',
+    defaultValue: 'gemini-3.5-flash-lite',
   );
 }

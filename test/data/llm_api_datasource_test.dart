@@ -66,6 +66,86 @@ void main() {
       expect(outcome.result.intentType, isNotEmpty);
     });
 
+    /// Runs one capture with [saved] settings and returns the request sent.
+    Future<http.Request> requestFor(Map<String, Object> saved) async {
+      SharedPreferences.setMockInitialValues(saved);
+      mockSecureStorage(apiKey: 'test-key');
+      late http.Request sent;
+      await LlmApiDataSource(client: MockClient((request) async {
+        sent = request;
+        return _okIntent({'intent_type': 'create_task', 'title': 'Buy milk'});
+      })).extractIntentWithMeta(transcript: 'buy milk');
+      return sent;
+    }
+
+    Map<String, dynamic> bodyOf(http.Request request) =>
+        jsonDecode(request.body) as Map<String, dynamic>;
+
+    const geminiChat = 'https://generativelanguage.googleapis.com'
+        '/v1beta/openai/chat/completions';
+
+    test('default address has no double slash', () async {
+      expect((await requestFor({})).url.toString(), geminiChat);
+    });
+
+    test('an address saved with a trailing slash still works', () async {
+      final request = await requestFor({
+        'LLM_BASE_URL':
+            'https://generativelanguage.googleapis.com/v1beta/openai/ ',
+      });
+
+      expect(request.url.toString(), geminiChat);
+    });
+
+    test('a saved model that its provider retired is replaced', () async {
+      final gemini = await requestFor({
+        'LLM_BASE_URL':
+            'https://generativelanguage.googleapis.com/v1beta/openai/',
+        'LLM_MODEL': 'gemini-2.0-flash',
+      });
+      final groq = await requestFor({
+        'LLM_BASE_URL': 'https://api.groq.com/openai/v1',
+        'LLM_MODEL': 'llama3-70b-8192',
+      });
+
+      expect(bodyOf(gemini)['model'], 'gemini-3.5-flash-lite');
+      expect(bodyOf(groq)['model'], 'openai/gpt-oss-120b');
+    });
+
+    test('the same model name on another server is left alone', () async {
+      final request = await requestFor({
+        'LLM_BASE_URL': 'https://llm.example.com/v1',
+        'LLM_MODEL': 'llama3-70b-8192',
+      });
+
+      expect(bodyOf(request)['model'], 'llama3-70b-8192');
+    });
+
+    test('request suits models that think and reject temperature', () async {
+      final body = bodyOf(await requestFor({}));
+
+      expect(body, isNot(contains('temperature')));
+      // Thinking counts towards this limit; 1000 can cut the JSON short.
+      expect(body['max_tokens'], greaterThanOrEqualTo(4096));
+    });
+
+    test("Gemini's 400 for a wrong key is reported as a key problem",
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      mockSecureStorage(apiKey: 'bad-key');
+      final ds = LlmApiDataSource(
+        client: MockClient((_) async => http.Response(
+            '[{"error":{"code":400,"message":"Please pass a valid API key."}}]',
+            400)),
+      );
+
+      await expectLater(
+        ds.extractIntentWithMeta(transcript: 'buy milk'),
+        throwsA(isA<LlmApiException>()
+            .having((e) => e.kind, 'kind', LlmFailureKind.auth)),
+      );
+    });
+
     test('401 → throws LlmApiException(auth), never silently falls back',
         () async {
       SharedPreferences.setMockInitialValues({});
@@ -159,7 +239,7 @@ void main() {
     test('user prefs override defaults for base URL and model', () async {
       SharedPreferences.setMockInitialValues({
         'LLM_BASE_URL': 'https://api.groq.com/openai/v1',
-        'LLM_MODEL': 'llama-3.3-70b-versatile',
+        'LLM_MODEL': 'openai/gpt-oss-20b',
       });
       mockSecureStorage(apiKey: 'k');
 
@@ -177,7 +257,7 @@ void main() {
 
       expect(capturedUri.toString(),
           startsWith('https://api.groq.com/openai/v1/chat/completions'));
-      expect(capturedBody!['model'], 'llama-3.3-70b-versatile');
+      expect(capturedBody!['model'], 'openai/gpt-oss-20b');
     });
   });
 }

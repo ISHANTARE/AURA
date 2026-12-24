@@ -358,7 +358,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             Text('Connect AI Engine', style: AuraTypography.display.copyWith(fontSize: 26)),
             const SizedBox(height: 8),
             Text(
-              'AURA uses Google Gemini 2.0 Flash to parse your speech into tasks, deadlines, and reminders.',
+              'AURA can use Google Gemini to turn what you say into tasks, deadlines, and reminders.',
               style: AuraTypography.bodySmall,
             ),
             const SizedBox(height: 24),
