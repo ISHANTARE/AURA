@@ -1,0 +1,117 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../theme/app_theme.dart';
+import 'feedback.dart';
+
+/// Shows a live value. While it loads for the first time there is nothing to
+/// see, and later changes keep the old content until the new one is there.
+class Live<T> extends StatelessWidget {
+  const Live(this.value, {super.key, required this.builder});
+
+  final AsyncValue<T> value;
+  final Widget Function(T value) builder;
+
+  @override
+  Widget build(BuildContext context) => switch (value) {
+        AsyncValue(:final value?) => builder(value),
+        AsyncValue(hasError: true) => const Notice(
+            icon: Icons.error_outline,
+            title: 'This could not be loaded',
+            text: 'Close AURA and open it again. Your data is still there.',
+          ),
+        _ => const SizedBox.shrink(),
+      };
+}
+
+/// The heading of a group in a list.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing});
+
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(Gaps.xs, Gaps.xl, 0, Gaps.s),
+        child: SpreadLine(
+          start: Semantics(
+            header: true,
+            child: Text(text, style: Theme.of(context).textTheme.labelMedium),
+          ),
+          end: trailing,
+        ),
+      );
+}
+
+/// Two things at the ends of a line, or below each other if large text needs
+/// the space.
+class SpreadLine extends StatelessWidget {
+  const SpreadLine({super.key, required this.start, this.end});
+
+  final Widget start;
+  final Widget? end;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Gaps.l,
+          children: [start, if (end case final end?) end],
+        ),
+      );
+}
+
+/// Rows that belong together, on one card with lines between them.
+class CardGroup extends StatelessWidget {
+  const CardGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Column(
+          children: [
+            for (final (i, child) in children.indexed) ...[
+              if (i > 0) const Divider(indent: Gaps.l, endIndent: Gaps.l),
+              child,
+            ],
+          ],
+        ),
+      );
+}
+
+/// Keeps lines readable on tablets and in landscape.
+class PageWidth extends StatelessWidget {
+  const PageWidth({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: child,
+        ),
+      );
+}
+
+/// A scrolling page of cards.
+class PageList extends StatelessWidget {
+  const PageList({super.key, required this.children, this.bottom = Gaps.xxl});
+
+  final List<Widget> children;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) => PageWidth(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+              Gaps.l, 0, Gaps.l, bottom + MediaQuery.paddingOf(context).bottom),
+          children: children,
+        ),
+      );
+}

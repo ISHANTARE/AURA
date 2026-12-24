@@ -1,0 +1,395 @@
+import 'package:aura/database/app_database.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
+import 'package:aura/features/items/domain/item_service.dart';
+import 'package:aura/features/items/domain/item_time.dart';
+import 'package:aura/features/items/domain/recurrence.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late AppDatabase db;
+  late ItemService service;
+  late List<Set<String>> synced;
+
+  /// Thursday, noon.
+  var now = DateTime(2026, 12, 24, 12);
+
+  setUp(() {
+    now = DateTime(2026, 12, 24, 12);
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    synced = [];
+    service = ItemService(
+      db,
+      onChanged: (closed) async => synced.add(closed),
+      now: () => now,
+    );
+  });
+  tearDown(() => db.close());
+
+  Future<Item> read(String id) async => (await db.itemDao.getById(id))!;
+  Future<List<int>> reminders(String id) =>
+      db.itemDao.reminderMinutes(id).get();
+
+  final due = DateTime(2026, 12, 26, 17, 30);
+
+  group('creating', () {
+    test('saves every field and tells the phone', () async {
+      final item = await service.create(ItemDraft(
+        type: ItemType.event,
+        title: '  Exam ',
+        notes: 'Bring a pen',
+        time: due,
+        end: due.add(const Duration(hours: 2)),
+        place: 'Room 4',
+        priority: ItemPriority.high,
+        reminders: const {0, 60},
+      ));
+
+      final saved = await read(item.id);
+      expect(saved.title, 'Exam');
+      expect(saved.type, ItemType.event);
+      expect(saved.storedTime, due);
+      expect(saved.storedEnd, DateTime(2026, 12, 26, 19, 30));
+      expect(saved.location, 'Room 4');
+      expect(saved.priority, 'high');
+      expect(await reminders(item.id), [0, 60]);
+      expect(synced, hasLength(1));
+    });
+
+    test('an item with a time reminds, unless the user said otherwise',
+        () async {
+      final spoken = await service
+          .create(ItemDraft(type: ItemType.task, title: 'a', time: due));
+      final silent = await service.create(ItemDraft(
+          type: ItemType.task, title: 'b', time: due, reminders: const {}));
+      final undated = await service
+          .create(const ItemDraft(type: ItemType.task, title: 'c'));
+
+      expect(await reminders(spoken.id), [0]);
+      expect(await reminders(silent.id), isEmpty);
+      expect(await reminders(undated.id), isEmpty);
+    });
+
+    test('a one-time alarm in the past moves to the next day', () async {
+      final alarm = await service.create(ItemDraft(
+          type: ItemType.alarm, title: 'Up', time: DateTime(2026, 12, 24, 7)));
+
+      expect(alarm.storedTime, DateTime(2026, 12, 25, 7));
+    });
+
+    test('a repeating item starts on a day that its rule allows', () async {
+      final item = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Gym',
+        time: DateTime(2026, 12, 24, 18),
+        recurrence: Recurrence.weekly([1, 3]),
+      ));
+
+      expect(item.storedTime, DateTime(2026, 12, 28, 18));
+    });
+
+    test('can be undone completely', () async {
+      final item = await service
+          .create(const ItemDraft(type: ItemType.task, title: 'a'));
+      await service.undoCreate(item.id);
+
+      expect(await db.itemDao.getById(item.id), isNull);
+    });
+  });
+
+  group('completing', () {
+    test('finishes a task with its open subtasks, and undo opens both',
+        () async {
+      final task = await service
+          .create(ItemDraft(type: ItemType.task, title: 'a', time: due));
+      final step = await service.create(
+          ItemDraft(type: ItemType.task, title: 'b', parentId: task.id));
+
+      final undo = await service.complete(task.id);
+      expect((await read(task.id)).isDone, isTrue);
+      expect((await read(step.id)).isDone, isTrue);
+      expect(synced.last, {task.id, step.id});
+
+      await undo();
+      expect((await read(task.id)).isOpen, isTrue);
+      expect((await read(step.id)).isOpen, isTrue);
+      expect(await reminders(task.id), [0], reason: 'nothing was lost');
+    });
+
+    test('a repeating task moves on and remembers the day', () async {
+      final daily = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Read',
+        time: DateTime(2026, 12, 24, 20),
+        recurrence: Recurrence.daily,
+      ));
+
+      final undo = await service.complete(daily.id);
+
+      final after = await read(daily.id);
+      expect(after.isOpen, isTrue);
+      expect(after.storedTime, DateTime(2026, 12, 25, 20));
+      expect(await db.itemDao.watchCompletedOn(20261224).first, {daily.id});
+
+      await undo();
+      expect((await read(daily.id)).storedTime, DateTime(2026, 12, 24, 20));
+      expect(await db.itemDao.watchCompletedOn(20261224).first, isEmpty);
+    });
+
+    test('a repeating task that was missed for days completes the latest',
+        () async {
+      final daily = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Read',
+        time: DateTime(2026, 12, 24, 20),
+        recurrence: Recurrence.daily,
+      ));
+      now = DateTime(2026, 12, 28, 21);
+
+      await service.complete(daily.id);
+
+      expect((await read(daily.id)).storedTime, DateTime(2026, 12, 29, 20));
+    });
+
+    test('pressing Done on an old notification does not skip a day', () async {
+      final daily = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Read',
+        time: DateTime(2026, 12, 24, 20),
+        recurrence: Recurrence.daily,
+      ));
+      final occurrence = daily.storedTime!;
+
+      await service.complete(daily.id, occurrence: occurrence);
+      await service.complete(daily.id, occurrence: occurrence);
+
+      expect((await read(daily.id)).storedTime, DateTime(2026, 12, 25, 20));
+    });
+
+    test('skipping a repeating task does not count as done', () async {
+      final weekly = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Bins',
+        time: DateTime(2026, 12, 24, 8),
+        recurrence: Recurrence.weekly([4]),
+      ));
+
+      await service.skip(weekly.id);
+
+      expect((await read(weekly.id)).storedTime, DateTime(2026, 12, 31, 8));
+      expect(await db.itemDao.watchCompletedOn(20261224).first, isEmpty);
+    });
+
+    test('a repeating event keeps its length', () async {
+      final event = await service.create(ItemDraft(
+        type: ItemType.event,
+        title: 'Class',
+        time: DateTime(2026, 12, 24, 14),
+        end: DateTime(2026, 12, 24, 15, 30),
+        recurrence: Recurrence.weekly([4]),
+      ));
+
+      await service.complete(event.id);
+
+      final after = await read(event.id);
+      expect(after.storedTime, DateTime(2026, 12, 31, 14));
+      expect(after.storedEnd, DateTime(2026, 12, 31, 15, 30));
+    });
+
+    test('today can be opened again for a repeating task', () async {
+      final daily = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Read',
+        time: DateTime(2026, 12, 24, 20),
+        recurrence: Recurrence.daily,
+      ));
+      await service.complete(daily.id);
+
+      await service.reopen(daily.id, day: now);
+
+      expect((await read(daily.id)).storedTime, DateTime(2026, 12, 24, 20));
+      expect(await db.itemDao.watchCompletedOn(20261224).first, isEmpty);
+    });
+  });
+
+  group('deleting', () {
+    test('hides the item and its subtasks, and undo brings both back',
+        () async {
+      final task = await service
+          .create(ItemDraft(type: ItemType.task, title: 'a', time: due));
+      final step = await service.create(
+          ItemDraft(type: ItemType.task, title: 'b', parentId: task.id));
+
+      final undo = await service.delete(task.id);
+      expect(await db.itemDao.getAllActive(), isEmpty);
+      expect(synced.last, {task.id, step.id});
+
+      await undo();
+      expect(await db.itemDao.getAllActive(), hasLength(2));
+      expect(await reminders(task.id), [0]);
+    });
+
+    test('removes for good what was deleted more than 30 days ago', () async {
+      final old = await service
+          .create(const ItemDraft(type: ItemType.note, title: 'old'));
+      await service.delete(old.id);
+      now = now.add(const Duration(days: 20));
+      final recent = await service
+          .create(const ItemDraft(type: ItemType.note, title: 'new'));
+      await service.delete(recent.id);
+      now = now.add(const Duration(days: 11));
+
+      await service.purgeDeleted();
+
+      expect(await db.itemDao.getById(old.id), isNull);
+      expect(await db.itemDao.getById(recent.id), isNotNull);
+    });
+  });
+
+  group('changing', () {
+    test('a new time moves the reminders with it', () async {
+      final task = await service.create(ItemDraft(
+          type: ItemType.task, title: 'a', time: due, reminders: const {30}));
+
+      final undo = await service.reschedule(task.id, DateTime(2026, 12, 30, 9));
+      expect((await read(task.id)).storedTime, DateTime(2026, 12, 30, 9));
+      expect(await reminders(task.id), [30]);
+
+      await undo();
+      expect((await read(task.id)).storedTime, due);
+    });
+
+    test('moving to a day keeps the time of day', () async {
+      final task = await service
+          .create(ItemDraft(type: ItemType.task, title: 'a', time: due));
+
+      await service.moveToDay(task.id, DateTime(2027, 1, 2));
+
+      expect((await read(task.id)).storedTime, DateTime(2027, 1, 2, 17, 30));
+    });
+
+    test('an edit saves the whole form', () async {
+      final task = await service
+          .create(ItemDraft(type: ItemType.task, title: 'a', time: due));
+      final draft = ItemDraft.of(await read(task.id), reminders: {0});
+
+      await service.edit(
+        task.id,
+        draft.copyWith(title: 'b', clearTime: true, priority: ItemPriority.low),
+      );
+
+      final saved = await read(task.id);
+      expect(saved.title, 'b');
+      expect(saved.priority, 'low');
+      expect(saved.storedTime, isNull);
+      expect(await reminders(task.id), isEmpty);
+    });
+
+    test('a new time ends a snooze', () async {
+      final task = await service
+          .create(ItemDraft(type: ItemType.task, title: 'a', time: due));
+      await service.snooze(task.id, now.add(const Duration(hours: 1)));
+      expect((await read(task.id)).snoozedUntil, isNotNull);
+
+      await service.reschedule(task.id, DateTime(2026, 12, 30, 9));
+
+      expect((await read(task.id)).snoozedUntil, isNull);
+    });
+
+    test('an alarm switched on again rings at the next possible time',
+        () async {
+      final alarm = await service.create(ItemDraft(
+          type: ItemType.alarm, title: 'Up', time: DateTime(2026, 12, 25, 7)));
+      await service.setAlarmOn(alarm.id, on: false);
+      expect((await read(alarm.id)).willRingAfter(now), isFalse);
+      now = DateTime(2026, 12, 27, 12);
+
+      await service.setAlarmOn(alarm.id, on: true);
+
+      final on = await read(alarm.id);
+      expect(on.willRingAfter(now), isTrue);
+      expect(on.storedTime, DateTime(2026, 12, 28, 7));
+    });
+
+    test('a copy has everything, including reminders and subtasks', () async {
+      final task = await service.create(ItemDraft(
+        type: ItemType.task,
+        title: 'a',
+        time: due,
+        notes: 'n',
+        recurrence: Recurrence.weekly([6]),
+        reminders: const {15},
+      ));
+      await service.create(
+          ItemDraft(type: ItemType.task, title: 'step', parentId: task.id));
+
+      final copy = await service.duplicate(task.id);
+
+      expect(copy.id, isNot(task.id));
+      expect(copy.title, 'a (copy)');
+      expect(copy.notes, 'n');
+      expect(copy.storedTime, due);
+      expect(copy.recurrence, Recurrence.weekly([6]));
+      expect(await reminders(copy.id), [15]);
+      final steps = await db.itemDao.subtasks(copy.id).get();
+      expect(steps.single.title, 'step');
+    });
+  });
+
+  test('a failure in the middle of a change leaves nothing half done',
+      () async {
+    final broken = ItemService(db, onChanged: (_) async {}, now: () => now);
+    await expectLater(
+      broken.create(ItemDraft(
+          type: ItemType.task, title: 'a', workspaceId: 'missing', time: due)),
+      throwsA(anything),
+    );
+
+    expect(await db.itemDao.getAllActive(), isEmpty);
+    expect(await db.itemDao.getAllReminders(), isEmpty);
+  });
+
+  test('a phone that refuses alerts does not stop the saving', () async {
+    final service = ItemService(
+      db,
+      onChanged: (_) async => throw StateError('refused'),
+      now: () => now,
+    );
+
+    await service.create(const ItemDraft(type: ItemType.task, title: 'a'));
+
+    expect(await db.itemDao.getAllActive(), hasLength(1));
+  });
+
+  group('moving overdue items to today', () {
+    Future<Item> add(DateTime time, {bool allDay = false, Recurrence? rule}) =>
+        service.create(ItemDraft(
+            type: ItemType.task,
+            title: 'Report',
+            time: time,
+            allDay: allDay,
+            recurrence: rule));
+
+    test('keeps a time that is still ahead', () async {
+      final item = await add(DateTime(2026, 12, 23, 17));
+      await service.moveOverdueToToday([item.id]);
+      expect((await read(item.id)).storedTime, DateTime(2026, 12, 24, 17));
+    });
+
+    test('drops a time that has passed, or it would be late again', () async {
+      final item = await add(DateTime(2026, 12, 23, 9));
+      final undo = await service.moveOverdueToToday([item.id]);
+
+      final moved = await read(item.id);
+      expect(moved.isAllDay, isTrue);
+      expect(moved.isOverdueAt(now), isFalse);
+      expect(dayOf(moved.storedTime!), DateTime(2026, 12, 24));
+
+      await undo();
+      final back = await read(item.id);
+      expect(back.storedTime, DateTime(2026, 12, 23, 9));
+      expect(back.isAllDay, isFalse);
+      expect(await reminders(item.id), [0]);
+    });
+  });
+}

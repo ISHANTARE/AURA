@@ -1,0 +1,229 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:aura/core/config/ai_settings.dart';
+import 'package:aura/core/security/secret_store.dart';
+import 'package:aura/features/capture/data/ai_client.dart';
+import 'package:aura/features/capture/data/capture_reader.dart';
+import 'package:aura/features/capture/domain/capture_action.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
+import 'package:aura/features/items/domain/item_time.dart';
+import 'package:aura/features/items/domain/recurrence.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  /// Thursday, noon.
+  final now = DateTime(2026, 12, 24, 12);
+
+  group('an answer of the AI', () {
+    Understanding read(Map<String, Object?> answer) =>
+        understandAnswer(answer, text: 'the words', now: now);
+    ItemDraft item(Map<String, Object?> answer) =>
+        (read(answer).action as CreateItem).draft;
+
+    test('becomes an event with every detail', () {
+      final understood = read({
+        'action': 'event',
+        'title': 'Project meeting',
+        'date': '2026-12-28',
+        'time': '15:00',
+        'end_time': '16:30',
+        'place': 'Room 4',
+        'workspace': 'College',
+        'priority': 'high',
+        'remind_minutes_before': [15, 0],
+        'sure': true,
+      });
+
+      final action = understood.action as CreateItem;
+      expect(action.workspaceName, 'College');
+      final draft = action.draft;
+      expect(draft.type, ItemType.event);
+      expect(draft.time, DateTime(2026, 12, 28, 15));
+      expect(draft.end, DateTime(2026, 12, 28, 16, 30));
+      expect(draft.place, 'Room 4');
+      expect(draft.priority, ItemPriority.high);
+      expect(draft.reminders, {0, 15});
+      expect(draft.transcript, 'the words');
+      expect(understood.isSure, isTrue);
+    });
+
+    test('with only a day has no time', () {
+      final draft =
+          item({'action': 'task', 'title': 'a', 'date': '2026-12-26'});
+
+      expect(draft.allDay, isTrue);
+      expect(dayOf(draft.time!), DateTime(2026, 12, 26));
+    });
+
+    test('with only a time means the next such moment', () {
+      expect(item({'action': 'task', 'title': 'a', 'time': '09:00'}).time,
+          DateTime(2026, 12, 25, 9));
+      expect(item({'action': 'task', 'title': 'a', 'time': '18:00'}).time,
+          DateTime(2026, 12, 24, 18));
+    });
+
+    test('repeats on the days it names', () {
+      Recurrence? rule(Map<String, Object?> more) => item({
+            'action': 'task',
+            'title': 'a',
+            'date': '2026-12-28',
+            'time': '18:00',
+            ...more
+          }).recurrence;
+
+      expect(rule({'repeat': 'daily'}), Recurrence.daily);
+      expect(rule({'repeat': 'weekly'}), Recurrence.weekly([1]));
+      expect(
+          rule({
+            'repeat': 'weekly',
+            'weekdays': ['Tue', 'friday', 'x', 3]
+          }),
+          Recurrence.weekly([2, 5]));
+      expect(rule({'repeat': 'monthly'}), Recurrence.monthly(28));
+      expect(rule({'repeat': 'custom'}), isNull);
+    });
+
+    test('is not trusted blindly', () {
+      expect(read({'action': 'alarm', 'title': 'Up', 'sure': true}).isSure,
+          isFalse,
+          reason: 'an alarm without a time');
+      expect(
+          read({
+            'action': 'task',
+            'title': 'a',
+            'date': '2025-01-01',
+            'sure': true
+          }).isSure,
+          isFalse,
+          reason: 'long ago');
+      expect(read({'action': 'task', 'title': 'a'}).isSure, isFalse);
+      expect(item({'action': 'task', 'title': 'a', 'date': '2026-02-31'}).time,
+          isNull);
+      expect(
+          item({'action': 'task', 'title': 7, 'time': 9}).title, 'the words');
+      expect(() => read({'action': 'launch'}), throwsA(isA<AiException>()));
+      expect(() => read({}), throwsA(isA<AiException>()));
+    });
+
+    test('that deletes is never sure', () {
+      final understood =
+          read({'action': 'delete_item', 'title': 'Milk', 'sure': true});
+
+      expect((understood.action as DeleteByName).name, 'Milk');
+      expect(understood.isSure, isFalse);
+    });
+
+    test('to a question saves nothing', () {
+      expect(read({'action': 'none'}).action, isA<NotAnAction>());
+    });
+  });
+
+  group('asking the AI', () {
+    late List<http.Request> sent;
+
+    Future<void> setUpPhone(
+        {bool consent = true, String key = 'test-key'}) async {
+      SharedPreferences.setMockInitialValues(
+          {if (consent) 'VOICE_CONSENT_GIVEN': true});
+      FlutterSecureStorage.setMockInitialValues({});
+      if (key.isNotEmpty) {
+        await const SecretStore()
+            .writeApiKey((await AiSettings.load()).baseUrl, key);
+      }
+      sent = [];
+    }
+
+    CaptureReader reader(Future<http.Response> Function() respond) =>
+        CaptureReader(
+          client: AiClient(
+            newClient: () => MockClient((request) {
+              sent.add(request);
+              return respond();
+            }),
+          ),
+        );
+
+    http.Response answer(String content) => http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'choices': [
+              {
+                'message': {'content': content}
+              }
+            ]
+          })),
+          200,
+        );
+
+    Future<Understanding> readWith(Future<http.Response> Function() respond) =>
+        reader(respond).read('call Zoë at 6 pm',
+            spokenAt: now, workspaces: const ['College']);
+
+    test('sends the sentence with the moment it was spoken', () async {
+      await setUpPhone();
+
+      final understood = await readWith(() async => answer(
+          'Here it is: ```json\n{"action":"task","title":"Call Zoë"}\n```'));
+
+      expect((understood.action as CreateItem).draft.title, 'Call Zoë');
+      final body = jsonDecode(sent.single.body) as Map;
+      final question = ((body['messages'] as List).last as Map)['content'];
+      expect(question, contains('Thursday, 2026-12-24 12:00'));
+      expect(question, contains('College'));
+      expect(question, contains('call Zoë at 6 pm'));
+      expect(sent.single.headers['Authorization'], 'Bearer test-key');
+      expect(body.containsKey('temperature'), isFalse);
+    });
+
+    test('sends nothing without consent or without a key', () async {
+      for (final (consent, key) in [(false, 'test-key'), (true, '')]) {
+        await setUpPhone(consent: consent, key: key);
+
+        final understood =
+            await readWith(() async => fail('nothing may be sent'));
+
+        expect((understood.action as CreateItem).draft.time,
+            DateTime(2026, 12, 24, 18));
+        expect(await CaptureReader.usesAi(), isFalse);
+      }
+    });
+
+    test('tells the user what to do about a failure', () async {
+      await setUpPhone();
+      Future<AiProblem> problem(
+          Future<http.Response> Function() respond) async {
+        try {
+          await readWith(respond);
+          fail('should not succeed');
+        } on AiException catch (e) {
+          expect(e.message, isNot(contains('Exception')));
+          return e.problem;
+        }
+      }
+
+      expect(await problem(() async => http.Response('', 401)),
+          AiProblem.settings);
+      expect(
+          await problem(
+              () async => http.Response('Please pass a valid API key.', 400)),
+          AiProblem.settings);
+      expect(await problem(() async => http.Response('', 404)),
+          AiProblem.settings);
+      expect(await problem(() async => http.Response('', 429)),
+          AiProblem.temporary);
+      expect(await problem(() async => http.Response('', 503)),
+          AiProblem.temporary);
+      expect(await problem(() async => throw const SocketException('x')),
+          AiProblem.temporary);
+      expect(await problem(() async => answer('I am sorry')), AiProblem.answer);
+      expect(await problem(() async => http.Response('<html>', 200)),
+          AiProblem.answer);
+    });
+  });
+}

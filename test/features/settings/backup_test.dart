@@ -1,0 +1,121 @@
+import 'dart:convert';
+
+import 'package:aura/database/app_database.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
+import 'package:aura/features/items/domain/item_service.dart';
+import 'package:aura/features/items/domain/item_time.dart';
+import 'package:aura/features/items/domain/recurrence.dart';
+import 'package:aura/features/settings/domain/backup.dart';
+import 'package:aura/features/workspaces/domain/workspace_service.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  late AppDatabase db;
+  late ItemService items;
+
+  AppDatabase open() {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    return db;
+  }
+
+  setUp(() {
+    db = open();
+    items = ItemService(db, onChanged: (_) async {});
+  });
+
+  test('everything comes back on another phone', () async {
+    final trip = await WorkspaceService(db, items).create('Trip');
+    final daily = await items.create(ItemDraft(
+      type: ItemType.task,
+      title: 'Water plants',
+      notes: 'Both rooms',
+      time: DateTime(2026, 12, 20, 9),
+      recurrence: Recurrence.daily,
+      reminders: const {0, 30},
+      workspaceId: trip.id,
+    ));
+    await items.create(
+        ItemDraft(type: ItemType.task, title: 'Step', parentId: daily.id));
+    await items.complete(daily.id);
+    await db.offlineQueueDao
+        .add(id: 'q', text: 'later', spokenAt: DateTime(2026, 12, 20));
+
+    final text = await Backup(db).export();
+    final other = open();
+    final count = await Backup(other).import(text);
+
+    expect(count, 2);
+    expect(await other.itemDao.getAllActive(), await db.itemDao.getAllActive());
+    expect(await other.workspaceDao.getAll(), await db.workspaceDao.getAll());
+    expect(await other.itemDao.getAllReminders(),
+        await db.itemDao.getAllReminders());
+    expect(await other.itemDao.watchCompletionCount(daily.id).first, 1);
+    expect(await other.offlineQueueDao.waiting().get(), hasLength(1));
+  });
+
+  test('leaves out what was deleted, and never holds a key', () async {
+    final gone =
+        await items.create(const ItemDraft(type: ItemType.note, title: 'Old'));
+    await items.delete(gone.id);
+    final text = await Backup(db).export();
+    expect(text, isNot(contains('Old')));
+    expect(text.toLowerCase(), isNot(contains('api')));
+  });
+
+  test('importing twice adds nothing, and newer changes stay', () async {
+    final item =
+        await items.create(const ItemDraft(type: ItemType.note, title: 'One'));
+    final text = await Backup(db).export();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await items.editText(item.id, title: 'Newer');
+
+    await Backup(db).import(text);
+    expect((await db.itemDao.getAllActive()).single.title, 'Newer');
+  });
+
+  test('a deleted item can be brought back from a backup', () async {
+    final item =
+        await items.create(const ItemDraft(type: ItemType.note, title: 'One'));
+    final text = await Backup(db).export();
+    await items.delete(item.id);
+    await Backup(db).import(text);
+    expect(await db.itemDao.getAllActive(), hasLength(1));
+  });
+
+  test('refuses other files and changes nothing', () async {
+    await items.create(const ItemDraft(type: ItemType.note, title: 'Keep'));
+    final good = jsonDecode(await Backup(db).export()) as Map<String, Object?>;
+    for (final bad in [
+      '',
+      'hello',
+      '[]',
+      '{"a": 1}',
+      jsonEncode({...good, 'format': 99}),
+      jsonEncode({
+        ...good,
+        'items': [
+          ...good['items']! as List,
+          {'id': 'x'},
+        ],
+      }),
+    ]) {
+      await expectLater(
+          Backup(db).import(bad), throwsA(isA<BackupException>()));
+    }
+    expect(await db.itemDao.getAllActive(), hasLength(1));
+  });
+
+  test('an item whose workspace is missing is kept without it', () async {
+    final trip = await WorkspaceService(db, items).create('Trip');
+    await items.create(
+        ItemDraft(type: ItemType.note, title: 'Ticket', workspaceId: trip.id));
+    final data = jsonDecode(await Backup(db).export()) as Map<String, Object?>;
+    final other = open();
+    await Backup(other).import(jsonEncode({...data, 'workspaces': <Object>[]}));
+    expect((await other.itemDao.getAllActive()).single.workspaceId, isNull);
+  });
+}

@@ -1,0 +1,129 @@
+import 'package:aura/database/app_database.dart';
+import 'package:aura/features/capture/data/ai_client.dart';
+import 'package:aura/features/capture/domain/capture_action.dart';
+import 'package:aura/features/capture/domain/capture_saver.dart';
+import 'package:aura/features/capture/domain/waiting_captures.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
+import 'package:aura/features/items/domain/item_service.dart';
+import 'package:aura/features/items/domain/item_time.dart';
+import 'package:aura/features/workspaces/domain/workspace_service.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late AppDatabase db;
+  late CaptureSaver saver;
+  late WaitingCaptures waiting;
+  var isOnline = true;
+
+  /// What the AI answers, by sentence.
+  late Map<String, Object> answers;
+  late List<(String, DateTime)> asked;
+
+  final monday = DateTime(2026, 12, 21, 9);
+  final now = DateTime(2026, 12, 24, 12);
+
+  setUp(() {
+    isOnline = true;
+    answers = {};
+    asked = [];
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    final items = ItemService(db, onChanged: (_) async {});
+    saver = CaptureSaver(db, items, WorkspaceService(db, items));
+    waiting = WaitingCaptures(
+      db.offlineQueueDao,
+      saver,
+      read: (text, spokenAt) async {
+        asked.add((text, spokenAt));
+        final answer = answers[text]!;
+        if (answer is Exception) throw answer;
+        return answer as Understanding;
+      },
+      isOnline: () async => isOnline,
+      now: () => now,
+    );
+  });
+  tearDown(() => db.close());
+
+  Understanding task(String title, {bool isSure = true}) =>
+      Understanding(CreateItem(ItemDraft(type: ItemType.task, title: title)),
+          isSure: isSure);
+  Future<List<String>> saved() async =>
+      [for (final i in await db.itemDao.getAllActive()) i.title];
+  Future<List<OfflineQueue>> list() => db.offlineQueueDao.waiting().get();
+
+  test('are read with the moment they were spoken, and saved once', () async {
+    answers['milk tomorrow'] = task('Milk');
+    await waiting.add('milk tomorrow', monday);
+
+    await Future.wait([waiting.run(), waiting.run()]);
+
+    expect(asked, [('milk tomorrow', monday)]);
+    expect(await saved(), ['Milk']);
+    expect(await list(), isEmpty);
+  });
+
+  test('stay while there is no network, without using up attempts', () async {
+    isOnline = false;
+    await waiting.add('milk', monday);
+    await waiting.run();
+
+    expect(asked, isEmpty);
+    expect((await list()).single.attempts, 0);
+  });
+
+  test('wait for the user when the AI is not sure', () async {
+    answers['milk'] = task('Milk', isSure: false);
+    answers['delete all'] =
+        const Understanding(DeleteByName(DeleteKind.item, 'x'), isSure: false);
+    await waiting.add('milk', monday);
+    await waiting.add('delete all', monday);
+    await waiting.run();
+
+    expect(await saved(), isEmpty);
+    expect((await list()).map((c) => c.status), ['review', 'review']);
+  });
+
+  test('are tried again after a short problem, up to a limit', () async {
+    answers['milk'] =
+        const AiException(AiProblem.temporary, 'The service is busy.');
+    answers['eggs'] = task('Eggs');
+    await waiting.add('milk', monday);
+    await waiting.add('eggs', monday);
+
+    await waiting.run();
+    expect((await list()).first.attempts, 1);
+    expect(asked, hasLength(1), reason: 'the next would fail as well');
+
+    for (var i = 0; i < 6; i++) {
+      await waiting.run();
+    }
+    final left = (await list()).single;
+    expect(left.content, 'milk');
+    expect(left.status, 'failed');
+    expect(await saved(), ['Eggs']);
+
+    answers['milk'] = task('Milk');
+    await waiting.retry(left.id);
+    expect(await list(), isEmpty);
+    expect(await saved(), containsAll(['Milk', 'Eggs']));
+  });
+
+  test('wait for the user to repair the settings', () async {
+    answers['milk'] = const AiException(AiProblem.settings, 'Wrong key.');
+    await waiting.add('milk', monday);
+    await waiting.run();
+    await waiting.run();
+
+    expect((await list()).single.attempts, 0);
+    expect((await list()).single.status, 'pending');
+  });
+
+  test('that cannot be read are left to the user', () async {
+    answers['mumble'] = const AiException(AiProblem.answer, 'Unreadable.');
+    await waiting.add('mumble', monday);
+    await waiting.run();
+
+    expect((await list()).single.status, 'review');
+  });
+}

@@ -1,0 +1,55 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'time_text.dart';
+
+/// The time, updated with every minute and whenever the app comes back.
+///
+/// Everything that depends on "today" or "late" has to watch this, because a
+/// database query does not notice that a day has passed.
+final nowProvider = NotifierProvider<Clock, DateTime>(Clock.new);
+
+class Clock extends Notifier<DateTime> with WidgetsBindingObserver {
+  Timer? _timer;
+
+  @override
+  DateTime build() {
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() {
+      WidgetsBinding.instance.removeObserver(this);
+      _timer?.cancel();
+    });
+    final now = DateTime.now();
+    _wait(now);
+    return now;
+  }
+
+  void _wait(DateTime now) {
+    _timer?.cancel();
+    final next =
+        DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
+    _timer = Timer(next.difference(now), _tick);
+  }
+
+  void _tick() {
+    state = DateTime.now();
+    _wait(state);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _tick();
+    } else {
+      _timer?.cancel();
+    }
+  }
+}
+
+extension ClockOfContext on BuildContext {
+  /// Times the way this phone shows them.
+  TimeText get timeText =>
+      TimeText(use24Hour: MediaQuery.alwaysUse24HourFormatOf(this));
+}

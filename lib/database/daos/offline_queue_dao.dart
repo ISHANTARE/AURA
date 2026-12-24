@@ -4,98 +4,88 @@ import '../app_database.dart';
 
 part 'offline_queue_dao.g.dart';
 
+/// Captures that wait for a connection.
 @DriftAccessor(tables: [OfflineQueues])
 class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
     with _$OfflineQueueDaoMixin {
   OfflineQueueDao(super.db);
 
-  /// Shared retry cap: an item fails permanently after this many attempts.
-  /// Referenced by both this DAO and [OfflineQueueProcessor].
   static const int maxAttempts = 5;
 
-  /// Enqueue an offline capture transcript.
-  Future<String> enqueueCapture({
+  /// A claim older than this belongs to an app that was closed half-way.
+  static const Duration claimTimeout = Duration(minutes: 2);
+
+  Future<void> add({
     required String id,
-    required String content,
-    String? contextJson,
-    String type = 'transcript',
-  }) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await into(offlineQueues).insert(
-      OfflineQueuesCompanion.insert(
+    required String text,
+    required DateTime spokenAt,
+  }) =>
+      into(offlineQueues).insert(OfflineQueuesCompanion.insert(
         id: id,
-        type: Value(type),
-        content: content,
-        contextJson: Value(contextJson),
-        status: const Value('pending'),
-        attempts: const Value(0),
-        createdAt: now,
-      ),
-    );
-    return id;
-  }
+        content: text,
+        createdAt: spokenAt.millisecondsSinceEpoch,
+      ));
 
-  /// Get all pending queued items ordered by creation time.
-  Future<List<OfflineQueue>> getPendingItems() {
-    return (select(offlineQueues)
-          ..where((q) => q.status.equals('pending'))
-          ..orderBy([(q) => OrderingTerm(expression: q.createdAt)]))
+  Selectable<OfflineQueue> waiting() => (select(offlineQueues)
+    ..where((q) => q.status.isNotValue('processed'))
+    ..orderBy([(q) => OrderingTerm.asc(q.createdAt)]));
+
+  /// Takes the oldest waiting capture. Two engines can never take the same
+  /// one, because the update itself decides who gets it.
+  Future<OfflineQueue?> claimNext(DateTime now) async {
+    final nowMs = now.millisecondsSinceEpoch;
+    final waiting = await (select(offlineQueues)
+          ..where((q) =>
+              q.status.equals('pending') |
+              (q.status.equals('processing') &
+                  q.processedAt
+                      .isSmallerThanValue(nowMs - claimTimeout.inMilliseconds)))
+          ..orderBy([(q) => OrderingTerm.asc(q.createdAt)]))
         .get();
+    for (final row in waiting) {
+      final taken = await (update(offlineQueues)
+            ..where((q) =>
+                q.id.equals(row.id) &
+                q.status.equals(row.status) &
+                q.processedAt.equalsNullable(row.processedAt)))
+          .write(OfflineQueuesCompanion(
+        status: const Value('processing'),
+        processedAt: Value(nowMs),
+      ));
+      if (taken == 1) return row;
+    }
+    return null;
   }
 
-  /// Watch count of pending items for UI badge.
-  Stream<int> watchPendingCount() {
-    final countExpr = offlineQueues.id.count();
-    final query = selectOnly(offlineQueues)
-      ..addColumns([countExpr])
-      ..where(offlineQueues.status.equals('pending'));
-    return query.map((row) => row.read(countExpr) ?? 0).watchSingle();
-  }
+  Future<void> remove(String id) =>
+      (delete(offlineQueues)..where((q) => q.id.equals(id))).go();
 
-  /// Mark item as processed.
-  Future<void> markProcessed(String id) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    return (update(offlineQueues)..where((q) => q.id.equals(id))).write(
+  Future<void> _set(String id, OfflineQueuesCompanion change) =>
+      (update(offlineQueues)..where((q) => q.id.equals(id))).write(change);
+
+  /// Gives a claimed capture back without counting the attempt.
+  Future<void> release(String id) =>
+      _set(id, const OfflineQueuesCompanion(status: Value('pending')));
+
+  /// Counts a failed attempt. After [maxAttempts] the user has to act.
+  Future<void> recordFailure(OfflineQueue row) {
+    final attempts = row.attempts + 1;
+    return _set(
+      row.id,
       OfflineQueuesCompanion(
-        status: const Value('processed'),
-        processedAt: Value(now),
+        attempts: Value(attempts),
+        status: Value(attempts >= maxAttempts ? 'failed' : 'pending'),
       ),
     );
   }
 
-  /// Mark item as permanently failed (retry cap exhausted).
-  Future<void> markFailed(String id) {
-    return (update(offlineQueues)..where((q) => q.id.equals(id))).write(
-      const OfflineQueuesCompanion(status: Value('failed')),
-    );
-  }
+  /// Leaves the decision to the user: this capture wants to delete something,
+  /// or could not be understood.
+  Future<void> needsReview(String id) =>
+      _set(id, const OfflineQueuesCompanion(status: Value('review')));
 
-  /// Increment retry attempt count. Flips to 'failed' only when the shared
-  /// retry cap is reached — stays 'pending' (and visible to the processor)
-  /// until then.
-  Future<void> incrementAttempt(String id, int currentAttempts) {
-    final newAttempts = currentAttempts + 1;
-    return (update(offlineQueues)..where((q) => q.id.equals(id))).write(
-      OfflineQueuesCompanion(
-        attempts: Value(newAttempts),
-        status: Value(newAttempts >= maxAttempts ? 'failed' : 'pending'),
-      ),
-    );
-  }
-
-  /// Watch count of failed items for the UI badge.
-  Stream<int> watchFailedCount() {
-    final countExpr = offlineQueues.id.count();
-    final query = selectOnly(offlineQueues)
-      ..addColumns([countExpr])
-      ..where(offlineQueues.status.equals('failed'));
-    return query.map((row) => row.read(countExpr) ?? 0).watchSingle();
-  }
-
-  /// Re-queue every failed item for processing (badge "TAP RETRY" action).
-  Future<int> resetFailedToPending() {
-    return (update(offlineQueues)..where((q) => q.status.equals('failed')))
-        .write(const OfflineQueuesCompanion(status: Value('pending')));
-  }
+  Future<void> retry(String id) => _set(
+      id,
+      const OfflineQueuesCompanion(
+          status: Value('pending'), attempts: Value(0)));
 }
-

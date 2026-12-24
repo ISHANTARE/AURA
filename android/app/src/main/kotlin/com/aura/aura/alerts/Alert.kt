@@ -1,0 +1,113 @@
+package com.aura.aura.alerts
+
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+
+/** The names match `AlertKind` in Dart. */
+enum class AlertKind { ALARM, REMINDER, BRIEFING, NUDGE }
+
+/** One notification that is due at a moment, planned by `alert_planner.dart`. */
+data class Alert(
+    val id: String,
+    /** Milliseconds since 1970. */
+    val at: Long,
+    val kind: AlertKind,
+    val title: String,
+    val body: String,
+    /** The screen that a tap opens. */
+    val route: String,
+    val itemId: String?,
+    /** The occurrence it is about, so that "Done" completes the right one. */
+    val dueAt: Long?,
+    /** Weekdays on which it repeats. Bit 0 is Monday, 0 means once. */
+    val repeatDays: Int,
+    /** Null for the phone's alarm sound, empty for silence. */
+    val soundUri: String?,
+) {
+    /** The next time a repeating alert is due after [now], at the same time of day. */
+    fun nextAfter(now: Long, zone: ZoneId = ZoneId.systemDefault()): Alert? {
+        if (repeatDays and 0x7F == 0) return null
+        var next = Instant.ofEpochMilli(at).atZone(zone)
+        do {
+            next = next.plusDays(1)
+        } while (
+            next.toInstant().toEpochMilli() <= now ||
+            repeatDays and (1 shl (next.dayOfWeek.value - 1)) == 0
+        )
+        val nextAt = next.toInstant().toEpochMilli()
+        val lead = dueAt?.minus(at)
+        return copy(at = nextAt, dueAt = lead?.plus(nextAt))
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("at", at)
+        .put("kind", kind.name)
+        .put("title", title)
+        .put("body", body)
+        .put("route", route)
+        .put("itemId", itemId)
+        .put("dueAt", dueAt)
+        .put("repeatDays", repeatDays)
+        .put("soundUri", soundUri)
+
+    companion object {
+        fun fromJson(json: JSONObject) = Alert(
+            id = json.getString("id"),
+            at = json.getLong("at"),
+            kind = AlertKind.valueOf(json.getString("kind")),
+            title = json.getString("title"),
+            body = json.getString("body"),
+            route = json.getString("route"),
+            itemId = if (json.has("itemId")) json.getString("itemId") else null,
+            dueAt = if (json.has("dueAt")) json.getLong("dueAt") else null,
+            repeatDays = json.getInt("repeatDays"),
+            soundUri = if (json.has("soundUri")) json.getString("soundUri") else null,
+        )
+
+        /** Reads what `Alert.toMap` in Dart writes. */
+        fun fromMap(map: Map<*, *>) = Alert(
+            id = map["id"] as String,
+            at = (map["at"] as Number).toLong(),
+            kind = AlertKind.valueOf((map["kind"] as String).uppercase()),
+            title = map["title"] as String,
+            body = map["body"] as String,
+            route = map["route"] as String,
+            itemId = map["itemId"] as String?,
+            dueAt = (map["dueAt"] as Number?)?.toLong(),
+            repeatDays = (map["repeatDays"] as Number).toInt(),
+            soundUri = map["soundUri"] as String?,
+        )
+    }
+}
+
+/** A button pressed on a notification, waiting to be saved by Dart. */
+data class AlertAction(
+    val id: String,
+    /** "done" or "snooze". */
+    val type: String,
+    val itemId: String,
+    val dueAt: Long?,
+    val until: Long?,
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "id" to id,
+        "type" to type,
+        "itemId" to itemId,
+        "dueAt" to dueAt,
+        "until" to until,
+    )
+
+    fun toJson(): JSONObject = JSONObject(toMap().filterValues { it != null })
+
+    companion object {
+        fun fromJson(json: JSONObject) = AlertAction(
+            id = json.getString("id"),
+            type = json.getString("type"),
+            itemId = json.getString("itemId"),
+            dueAt = if (json.has("dueAt")) json.getLong("dueAt") else null,
+            until = if (json.has("until")) json.getLong("until") else null,
+        )
+    }
+}

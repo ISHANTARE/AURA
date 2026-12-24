@@ -1,0 +1,324 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/config/ai_providers.dart';
+import '../../../core/config/ai_settings.dart';
+import '../../../core/security/secret_store.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/layout.dart';
+import '../../capture/data/ai_client.dart';
+import '../../capture/domain/voice_consent.dart';
+import '../../capture/presentation/capture_controller.dart';
+import 'choice_sheet.dart';
+
+final secretStoreProvider = Provider((ref) => const SecretStore());
+
+/// Chooses the AI service, the model and the key.
+class AiScreen extends ConsumerStatefulWidget {
+  const AiScreen({super.key});
+
+  @override
+  ConsumerState<AiScreen> createState() => _AiScreenState();
+}
+
+class _AiScreenState extends ConsumerState<AiScreen> {
+  static const _custom = 'custom';
+
+  final _address = TextEditingController();
+  final _model = TextEditingController();
+  final _key = TextEditingController();
+  String? _providerId;
+  bool _showKey = false;
+  bool _isBusy = false;
+  bool _isDirty = false;
+
+  /// What the last check found.
+  ({bool worked, String text})? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _address.dispose();
+    _model.dispose();
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final settings = await AiSettings.load(ref.read(secretStoreProvider));
+    if (!mounted) return;
+    setState(() {
+      _providerId = AiProvider.byId(settings.providerId)?.id ?? _custom;
+      _address.text = settings.baseUrl;
+      _model.text = settings.model;
+      _key.text = settings.apiKey;
+    });
+  }
+
+  AiProvider? get _provider => AiProvider.byId(_providerId ?? '');
+
+  /// Only these have an address that the user has to know.
+  bool get _hasOwnAddress =>
+      _provider == null || AiProvider.isLocalAddress(_provider!.baseUrl);
+
+  void _changed() => setState(() {
+        _isDirty = true;
+        _result = null;
+      });
+
+  Future<void> _chooseProvider() async {
+    final id = await chooseOne(
+      context,
+      title: 'AI service',
+      current: _providerId,
+      options: {
+        for (final p in AiProvider.all) p.id: p.label,
+        _custom: 'Another service',
+      },
+    );
+    if (id == null || id == _providerId) return;
+    final provider = AiProvider.byId(id);
+    final address = provider?.baseUrl ?? '';
+    // The key belongs to a server, so another server means another key.
+    final key = address.isEmpty
+        ? ''
+        : await ref.read(secretStoreProvider).readApiKey(address);
+    if (!mounted) return;
+    _providerId = id;
+    _address.text = address;
+    _model.text = provider?.defaultModel ?? '';
+    _key.text = key;
+    _changed();
+  }
+
+  Future<void> _chooseModel() async {
+    final model = await chooseOne(
+      context,
+      title: 'Model',
+      current: _model.text,
+      options: {for (final m in _provider!.models) m: m},
+    );
+    if (model == null) return;
+    _model.text = model;
+    _changed();
+  }
+
+  AiSettings get _settings => AiSettings(
+        providerId: _providerId ?? _custom,
+        baseUrl: AiProvider.normalizeBaseUrl(_address.text),
+        model: _model.text.trim(),
+        apiKey: _key.text.trim(),
+      );
+
+  Future<bool> _save() async {
+    final settings = _settings;
+    final problem = settings.addressProblem ??
+        (settings.model.isEmpty ? 'Enter the name of the model.' : null);
+    if (problem != null) {
+      setState(() => _result = (worked: false, text: problem));
+      return false;
+    }
+    try {
+      await ref
+          .read(secretStoreProvider)
+          .writeApiKey(settings.baseUrl, settings.apiKey);
+      await AiSettings.save(
+          providerId: settings.providerId,
+          baseUrl: settings.baseUrl,
+          model: settings.model);
+    } on SecretStoreException catch (e) {
+      if (mounted) setState(() => _result = (worked: false, text: '$e'));
+      return false;
+    }
+    if (mounted) setState(() => _isDirty = false);
+    return true;
+  }
+
+  /// Saves, and asks the service a harmless question.
+  Future<void> _saveAndTest() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isBusy = true;
+      _result = null;
+    });
+    if (await _save()) {
+      final settings = _settings;
+      ({bool worked, String text}) result;
+      if (!settings.canCall) {
+        result = (
+          worked: true,
+          text: 'Saved. Without a key, AURA reads what you say on the phone.'
+        );
+      } else {
+        try {
+          await ref.read(captureReaderProvider).test(settings);
+          result = await VoiceConsent.isGiven()
+              ? (worked: true, text: 'It works. AURA uses it from now on.')
+              : (
+                  worked: true,
+                  text: 'It works. AURA uses it once you allow “Process what I '
+                      'say” in Settings.'
+                );
+        } on AiException catch (e) {
+          result = (worked: false, text: 'Saved, but it does not work yet. $e');
+        }
+      }
+      if (mounted) setState(() => _result = result);
+    }
+    if (mounted) setState(() => _isBusy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final status = StatusColors.of(context);
+    final provider = _provider;
+    final keyUrl = provider?.keyUrl;
+    final isLocal = AiProvider.isLocalAddress(_address.text);
+    return PopScope(
+      canPop: !_isDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final leave = await confirm(context,
+            title: 'Discard your changes?',
+            text: 'The AI settings have not been saved.',
+            action: 'Discard',
+            cancel: 'Keep editing');
+        if (!leave || !context.mounted) return;
+        setState(() => _isDirty = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) Navigator.pop(context);
+        });
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('AI service')),
+        body: _providerId == null
+            ? null
+            : PageList(children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: Gaps.xs, vertical: Gaps.s),
+                  child: Text(
+                    'AURA can read simple sentences by itself. With an AI '
+                    'service it also understands complicated ones, and other '
+                    'languages. You need a key of your own.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(height: Gaps.s),
+                CardGroup(children: [
+                  ListTile(
+                    title: const Text('Service'),
+                    subtitle: Text(provider?.label ?? 'Another service'),
+                    trailing: const Icon(Icons.expand_more),
+                    onTap: _chooseProvider,
+                  ),
+                ]),
+                if (provider?.notice case final notice?) ...[
+                  const SizedBox(height: Gaps.m),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline,
+                          size: 20, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: Gaps.s),
+                      Expanded(
+                          child:
+                              Text(notice, style: theme.textTheme.bodySmall)),
+                    ],
+                  ),
+                ],
+                if (_hasOwnAddress) ...[
+                  const SectionTitle('Address'),
+                  TextField(
+                    controller: _address,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                        hintText: 'https://example.com/v1'),
+                    onChanged: (_) => _changed(),
+                  ),
+                ],
+                const SectionTitle('Model'),
+                TextField(
+                  controller: _model,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                    hintText: 'Name of the model',
+                    suffixIcon: provider == null
+                        ? null
+                        : IconButton(
+                            tooltip: 'Suggested models',
+                            icon: const Icon(Icons.expand_more),
+                            onPressed: _chooseModel,
+                          ),
+                  ),
+                  onChanged: (_) => _changed(),
+                ),
+                SectionTitle(isLocal ? 'API key, if it needs one' : 'API key'),
+                TextField(
+                  controller: _key,
+                  obscureText: !_showKey,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    hintText: 'Paste your key',
+                    suffixIcon: IconButton(
+                      tooltip: _showKey ? 'Hide the key' : 'Show the key',
+                      icon: Icon(_showKey
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined),
+                      onPressed: () => setState(() => _showKey = !_showKey),
+                    ),
+                  ),
+                  onChanged: (_) => _changed(),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(Gaps.xs),
+                  child: Text(
+                      'It is encrypted on this phone and only sent to this '
+                      'service.',
+                      style: theme.textTheme.bodySmall),
+                ),
+                if (keyUrl != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => attempt(
+                          context,
+                          () => launchUrl(Uri.parse(keyUrl),
+                              mode: LaunchMode.externalApplication)),
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      label: const Text('Get a key'),
+                    ),
+                  ),
+                const SizedBox(height: Gaps.l),
+                FilledButton(
+                  onPressed: _isBusy ? null : _saveAndTest,
+                  child: Text(_isBusy ? 'Checking…' : 'Save and test'),
+                ),
+                if (_result case final result?) ...[
+                  const SizedBox(height: Gaps.m),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      result.text,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                          color: result.worked
+                              ? status.success
+                              : theme.colorScheme.error),
+                    ),
+                  ),
+                ],
+              ]),
+      ),
+    );
+  }
+}

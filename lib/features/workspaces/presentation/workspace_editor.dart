@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../database/app_database.dart';
+import 'workspace_look.dart';
+
+/// Creates a workspace, or changes [workspace]. Returns its ID.
+Future<String?> showWorkspaceEditor(BuildContext context,
+        {Workspace? workspace}) =>
+    showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _WorkspaceEditor(workspace: workspace),
+    );
+
+class _WorkspaceEditor extends ConsumerStatefulWidget {
+  const _WorkspaceEditor({this.workspace});
+
+  final Workspace? workspace;
+
+  @override
+  ConsumerState<_WorkspaceEditor> createState() => _WorkspaceEditorState();
+}
+
+class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
+  late final _name = TextEditingController(text: widget.workspace?.name);
+  late String _color = widget.workspace?.colorHex ?? workspaceColors.first;
+  late IconData _icon = widget.workspace?.icon ?? Icons.folder_outlined;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final service = ref.read(workspaceServiceProvider);
+    final iconKey =
+        workspaceIcons.entries.firstWhere((e) => e.value == _icon).key;
+    final id = await attempt(context, () async {
+      final existing = widget.workspace;
+      if (existing == null) {
+        final created = await service.create(_name.text,
+            colorHex: _color, iconKey: iconKey);
+        return created.id;
+      }
+      await service.edit(existing.id,
+          name: _name.text, colorHex: _color, iconKey: iconKey);
+      return existing.id;
+    });
+    if (id != null && mounted) Navigator.pop(context, id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = colorFromHex(_color);
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+          Gaps.l, 0, Gaps.l, Gaps.l + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              WorkspaceBadge(icon: _icon, color: color),
+              const SizedBox(width: Gaps.m),
+              Expanded(
+                child: Text(
+                    widget.workspace == null
+                        ? 'New workspace'
+                        : 'Edit workspace',
+                    style: theme.textTheme.titleLarge),
+              ),
+            ],
+          ),
+          const SizedBox(height: Gaps.l),
+          TextField(
+            controller: _name,
+            autofocus: widget.workspace == null,
+            maxLength: 40,
+            textCapitalization: TextCapitalization.sentences,
+            decoration:
+                const InputDecoration(hintText: 'Name', counterText: ''),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: Gaps.l),
+          Text('Colour', style: theme.textTheme.labelMedium),
+          Wrap(
+            children: [
+              for (final (i, hex) in workspaceColors.indexed)
+                _Choice(
+                  label: 'Colour ${i + 1}',
+                  isSelected: hex == _color,
+                  onTap: () => setState(() => _color = hex),
+                  child: CircleAvatar(
+                      radius: 14, backgroundColor: colorFromHex(hex)),
+                ),
+            ],
+          ),
+          const SizedBox(height: Gaps.m),
+          Text('Icon', style: theme.textTheme.labelMedium),
+          Wrap(
+            children: [
+              for (final MapEntry(:key, :value) in workspaceIcons.entries)
+                _Choice(
+                  label: 'Icon: $key',
+                  isSelected: value == _icon,
+                  onTap: () => setState(() => _icon = value),
+                  child: Icon(value),
+                ),
+            ],
+          ),
+          const SizedBox(height: Gaps.l),
+          FilledButton(
+            onPressed: _name.text.trim().isEmpty ? null : _save,
+            child: Text(widget.workspace == null ? 'Create' : 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: isSelected,
+        label: label,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 24,
+          child: Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: isSelected
+                  ? Border.all(
+                      color: Theme.of(context).colorScheme.onSurface, width: 2)
+                  : null,
+            ),
+            child: child,
+          ),
+        ),
+      );
+}

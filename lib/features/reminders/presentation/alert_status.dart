@@ -1,0 +1,89 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/feedback.dart';
+import '../data/alerts_channel.dart';
+
+final alertsChannelProvider = Provider((ref) => const AlertsChannel());
+
+/// What Android allows. Read again whenever the app comes back, because the
+/// user changes it outside the app.
+final alertStatusProvider =
+    AsyncNotifierProvider<AlertStatusNotifier, AlertStatus>(
+        AlertStatusNotifier.new);
+
+class AlertStatusNotifier extends AsyncNotifier<AlertStatus> {
+  @override
+  Future<AlertStatus> build() {
+    final listener = AppLifecycleListener(onResume: ref.invalidateSelf);
+    ref.onDispose(listener.dispose);
+    return ref.watch(alertsChannelProvider).status();
+  }
+
+  /// Asks for permission to notify. If the user said no for good, opens the
+  /// settings instead, where it can still be changed.
+  Future<void> allowNotifications() async {
+    final answer = await Permission.notification.request();
+    if (!answer.isGranted) {
+      await openSettings(AlertSettingsPage.notifications);
+    }
+    ref.invalidateSelf();
+  }
+
+  Future<void> openSettings(AlertSettingsPage page) =>
+      ref.read(alertsChannelProvider).openSettings(page);
+}
+
+/// Shown on Home while something keeps reminders from coming on time.
+class AlertProblemCard extends ConsumerWidget {
+  const AlertProblemCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(alertStatusProvider).valueOrNull;
+    if (status == null || status.isReady) return const SizedBox.shrink();
+    final notifier = ref.read(alertStatusProvider.notifier);
+    final (title, text, action) = status.notifications
+        ? (
+            'Reminders may come late',
+            'Android does not let AURA remind you at the exact minute yet.',
+            () => notifier.openSettings(AlertSettingsPage.exactAlarms),
+          )
+        : (
+            'Reminders are off',
+            'Allow notifications, or AURA cannot remind you of anything.',
+            notifier.allowNotifications,
+          );
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(top: Gaps.m),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gaps.l, Gaps.m, Gaps.s, Gaps.s),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.notifications_off_outlined,
+                    color: StatusColors.of(context).warning),
+                const SizedBox(width: Gaps.m),
+                Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: Gaps.xs),
+            Text(text, style: theme.textTheme.bodySmall),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => attempt(context, action),
+                child: const Text('Allow'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="orb_window">68dp</dimen>
+    <dimen name="orb_space">8dp</dimen>
+    <dimen name="orb_shadow">4dp</dimen>
+</resources>

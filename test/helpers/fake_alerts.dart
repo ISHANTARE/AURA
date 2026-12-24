@@ -1,0 +1,60 @@
+import 'package:aura/features/reminders/data/alerts_channel.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Stands in for the Android side of the alerts.
+class FakeAlerts {
+  /// What Android would hold now.
+  List<Map<Object?, Object?>> alerts = [];
+
+  /// The items whose notifications were removed by the last call.
+  Set<Object?> closed = {};
+
+  /// Notification buttons that were pressed.
+  List<Map<String, Object?>> actions = [];
+
+  Map<String, bool> status = {
+    'notifications': true,
+    'exactAlarms': true,
+    'fullScreen': true,
+    'unrestrictedBattery': true,
+  };
+
+  /// Set to pretend that the phone has moved to another time zone.
+  Duration? zoneShift;
+
+  /// Settings pages that were opened.
+  final List<Object?> opened = [];
+
+  void install() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(AlertsChannel.channel, _handle);
+  }
+
+  Future<Object?> _handle(MethodCall call) async {
+    switch (call.method) {
+      case 'replaceAll':
+        final args = call.arguments as Map<Object?, Object?>;
+        alerts = (args['alerts']! as List).cast();
+        closed = (args['closed']! as List).toSet();
+      case 'pendingActions':
+        return actions;
+      case 'confirmActions':
+        final ids = (call.arguments as List).toSet();
+        actions = actions.where((a) => !ids.contains(a['id'])).toList();
+      case 'status':
+        return status;
+      case 'openSettings':
+        opened.add(call.arguments);
+      case 'followTimeZone':
+        final shift = zoneShift;
+        zoneShift = null;
+        if (shift == null) return null;
+        return [
+          for (final ms in call.arguments as List)
+            (ms as int) + shift.inMilliseconds,
+        ];
+    }
+    return null;
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only folder that AURA can show in another app: files shared to it. -->
+<paths>
+    <files-path
+        name="shared"
+        path="../app_flutter/shared_media/" />
+</paths>

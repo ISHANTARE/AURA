@@ -1,0 +1,129 @@
+import 'package:aura/app.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
+import 'package:aura/features/items/domain/item_service.dart';
+import 'package:aura/features/items/domain/item_time.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/fake_phone.dart';
+import '../helpers/run_app.dart';
+
+/// Walks through the whole app as a user does.
+void main() {
+  late FakePhone phone;
+  setUp(() => phone = FakePhone());
+
+  testWidgets('a task is typed, saved, done and undone', (tester) async {
+    final db = await openApp(tester, phone, const AuraApp());
+    expect(find.text('Nothing planned today'), findsOneWidget);
+
+    await tap(tester, Icons.add);
+    await tester.enterText(find.byType(TextField).first, 'Buy milk');
+    await tap(tester, 'Save');
+    expect(find.text('Buy milk'), findsOneWidget);
+    expect(find.text('Without a date'), findsOneWidget);
+
+    await tap(tester, find.bySemanticsLabel('Done: Buy milk'));
+    expect((await db.itemDao.getAllActive()).single.status, 'completed');
+    await tap(tester, 'Undo');
+    expect((await db.itemDao.getAllActive()).single.status, 'pending');
+    await closeApp(tester);
+  });
+
+  testWidgets('leaving a half-typed task asks first', (tester) async {
+    final db = await openApp(tester, phone, const AuraApp());
+    await tap(tester, Icons.add);
+    await tester.enterText(find.byType(TextField).first, 'Half');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tap(tester, 'Keep editing');
+    expect(find.text('Half'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tap(tester, 'Discard');
+    expect(find.text('Nothing planned today'), findsOneWidget);
+    expect(await db.itemDao.getAllActive(), isEmpty);
+    await closeApp(tester);
+  });
+
+  testWidgets('speaking saves a task, and undo removes it', (tester) async {
+    final db = await openApp(tester, phone, const AuraApp(), prefs: {
+      'onboarding_complete': true,
+      'VOICE_CONSENT_GIVEN': true,
+    });
+    await tap(tester, find.byTooltip('Tell AURA'));
+    expect(find.text('Listening'), findsOneWidget);
+    await phone.speak({
+      'type': 'result',
+      'session': phone.lastSession!,
+      'text': 'Call the dentist tomorrow at 10',
+    });
+    await settle(tester);
+
+    final item = (await db.itemDao.getAllActive()).single;
+    expect(item.title, 'Call the dentist');
+    expect(item.storedTime!.hour, 10);
+    expect(find.textContaining('Saved: Call the dentist'), findsOneWidget);
+    await tap(tester, 'Undo');
+    expect(await db.itemDao.getAllActive(), isEmpty);
+    await closeApp(tester);
+  });
+
+  testWidgets('without consent the microphone stays off', (tester) async {
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, find.byTooltip('Tell AURA'));
+    expect(find.text('Speak to AURA?'), findsOneWidget);
+    expect(phone.calls, isNot(contains('aura/speech start')));
+    await tap(tester, 'Type instead');
+    await tester.enterText(
+        find.byType(TextField), 'Remember the milk tomorrow at 9');
+    await tester.pump();
+    await tap(tester, 'Save');
+    expect(find.textContaining('Saved'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('a notification opens its item, and nothing else is opened',
+      (tester) async {
+    late String id;
+    phone.route = '/onboarding';
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      id = (await ItemService(db, onChanged: (_) async {}).create(
+              const ItemDraft(type: ItemType.task, title: 'From outside')))
+          .id;
+    });
+    expect(find.text('Without a date'), findsOneWidget);
+
+    phone.route = '/item/$id';
+    await phone.call('aura/navigation', 'routeWaiting');
+    await settle(tester);
+    expect(find.text('Without a date'), findsNothing);
+    expect(find.text('From outside'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Without a date'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('back leads from a tab to Home', (tester) async {
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, 'Notes');
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Nothing planned today'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('the first start can be finished without agreeing to anything',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp(), prefs: {});
+    await tester.enterText(find.byType(TextField), 'Asha Rao');
+    await tap(tester, 'Continue');
+    await tap(tester, 'Continue');
+    await tap(tester, 'I only want to type');
+    expect(find.textContaining('Asha'), findsOneWidget);
+    expect(find.textContaining('Rao'), findsNothing);
+    await closeApp(tester);
+  });
+}

@@ -1,0 +1,121 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../database/app_database.dart';
+import '../../workspaces/presentation/workspace_picker.dart';
+import '../domain/item_time.dart';
+
+/// Completes [item], or opens it again. [day] matters for a repeating item:
+/// each of its days is done on its own.
+Future<void> toggleDone(
+  BuildContext context,
+  WidgetRef ref,
+  Item item, {
+  required bool isDone,
+  DateTime? day,
+}) {
+  final service = ref.read(itemServiceProvider);
+  return isDone
+      ? changeWithUndo(
+          context, 'Open again', () => service.reopen(item.id, day: day))
+      : changeWithUndo(context, 'Done: ${item.title}',
+          () => service.complete(item.id, occurrence: day));
+}
+
+Future<void> deleteItem(BuildContext context, WidgetRef ref, Item item) =>
+    changeWithUndo(context, 'Deleted: ${item.title}',
+        () => ref.read(itemServiceProvider).delete(item.id));
+
+Future<void> moveItemToWorkspace(
+    BuildContext context, WidgetRef ref, Item item) async {
+  final choice = await showWorkspacePicker(context, item.workspaceId);
+  if (choice == null || choice.id == item.workspaceId || !context.mounted) {
+    return;
+  }
+  final name = ref.read(workspaceByIdProvider(choice.id))?.name;
+  await changeWithUndo(
+    context,
+    name == null ? 'Removed from its workspace' : 'Moved to $name',
+    () => ref.read(itemServiceProvider).moveToWorkspace(item.id, choice.id),
+  );
+}
+
+/// What can be done with an item without opening it.
+Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
+  final service = ref.read(itemServiceProvider);
+  final now = DateTime.now();
+  final type = item.type;
+  final canMove =
+      item.isOpen && (type == ItemType.task || type == ItemType.event);
+
+  DateTime inDays(int days) => DateTime(now.year, now.month, now.day + days);
+  Future<void> moveTo(DateTime day, String label) => changeWithUndo(
+      context, 'Moved to $label', () => service.moveToDay(item.id, day));
+
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) {
+      Widget row(IconData icon, String label, Future<void> Function() action,
+              {bool isDangerous = false}) =>
+          ListTile(
+            leading: Icon(icon,
+                color: isDangerous ? Theme.of(sheet).colorScheme.error : null),
+            title: Text(label),
+            onTap: () {
+              Navigator.pop(sheet);
+              if (context.mounted) action();
+            },
+          );
+      return ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: Gaps.l),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gaps.l, 0, Gaps.l, Gaps.s),
+            child: Text(item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(sheet).textTheme.titleMedium),
+          ),
+          if (canMove && item.recurrence != null)
+            row(
+                Icons.skip_next_outlined,
+                'Skip this time',
+                () => changeWithUndo(
+                    context, 'Skipped', () => service.skip(item.id))),
+          if (canMove && item.recurrence == null) ...[
+            row(Icons.today_outlined, 'Move to today',
+                () => moveTo(inDays(0), 'today')),
+            row(Icons.wb_sunny_outlined, 'Move to tomorrow',
+                () => moveTo(inDays(1), 'tomorrow')),
+            row(Icons.calendar_month_outlined, 'Move to another day', () async {
+              final day = await showDatePicker(
+                context: context,
+                firstDate: inDays(0),
+                lastDate: DateTime(now.year + 20, 12, 31),
+              );
+              if (day != null && context.mounted) await moveTo(day, 'that day');
+            }),
+          ],
+          row(Icons.folder_outlined, 'Move to a workspace',
+              () => moveItemToWorkspace(context, ref, item)),
+          row(Icons.copy_outlined, 'Duplicate', () async {
+            final router = GoRouter.of(context);
+            final copy =
+                await attempt(context, () => service.duplicate(item.id));
+            if (copy != null) await router.push('/item/${copy.id}');
+          }),
+          row(Icons.delete_outline, 'Delete',
+              () => deleteItem(context, ref, item),
+              isDangerous: true),
+        ],
+      );
+    },
+  );
+}

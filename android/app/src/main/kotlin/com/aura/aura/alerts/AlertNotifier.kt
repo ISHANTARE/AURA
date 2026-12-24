@@ -1,0 +1,200 @@
+package com.aura.aura.alerts
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
+import android.text.format.DateUtils
+import androidx.core.app.NotificationCompat
+import com.aura.aura.MainActivity
+import com.aura.aura.R
+
+/** Builds and shows every notification about an item. */
+class AlertNotifier(private val context: Context) {
+
+    private val manager = context.getSystemService(NotificationManager::class.java)
+
+    /** One channel for each kind, so that the user can mute them separately. */
+    fun createChannels() {
+        fun channel(id: String, name: Int, description: Int, importance: Int) =
+            NotificationChannel(id, context.getString(name), importance).apply {
+                this.description = context.getString(description)
+            }
+
+        val alarmSound = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val high = NotificationManager.IMPORTANCE_HIGH
+        val normal = NotificationManager.IMPORTANCE_DEFAULT
+        manager.createNotificationChannels(
+            listOf(
+                channel(REMINDERS, R.string.channel_reminders, R.string.channel_reminders_text, high)
+                    .apply { enableVibration(true) },
+                // AlarmRingService plays the sound.
+                channel(ALARMS, R.string.channel_alarms, R.string.channel_alarms_text, high)
+                    .apply {
+                        setSound(null, null)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    },
+                channel(
+                    ALARMS_BACKUP,
+                    R.string.channel_alarms_backup,
+                    R.string.channel_alarms_backup_text,
+                    high,
+                ).apply {
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmSound,
+                    )
+                    enableVibration(true)
+                },
+                channel(BRIEFING, R.string.channel_briefing, R.string.channel_briefing_text, normal),
+                channel(NUDGES, R.string.channel_nudges, R.string.channel_nudges_text, normal),
+            ),
+        )
+        // Left over from versions before 2.2.
+        manager.notificationChannels
+            .filter { it.id.startsWith("aura_") && it.id != ORB }
+            .forEach { manager.deleteNotificationChannel(it.id) }
+    }
+
+    fun show(alert: Alert, isLate: Boolean) {
+        val channel = when (alert.kind) {
+            AlertKind.BRIEFING -> BRIEFING
+            AlertKind.NUDGE -> NUDGES
+            else -> REMINDERS
+        }
+        val body = if (isLate && alert.dueAt != null) wasDue(alert.dueAt) else alert.body
+        val builder = base(channel, alert)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+        if (alert.kind == AlertKind.REMINDER) {
+            builder
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .addAction(0, context.getString(R.string.action_done), button(alert, 0))
+                .addAction(0, context.getString(R.string.action_10_minutes), button(alert, 10))
+                .addAction(0, context.getString(R.string.action_1_hour), button(alert, 60))
+        }
+        manager.notify(tagOf(alert), ID, builder.build())
+    }
+
+    /** The notification of a ringing alarm. On a locked phone it opens full screen. */
+    fun ringing(alert: Alert, channel: String = ALARMS): Notification =
+        base(channel, alert)
+            .setContentText(context.getString(R.string.alarm_ringing))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setContentIntent(AlarmActivity.pendingIntent(context, alert))
+            .setFullScreenIntent(AlarmActivity.pendingIntent(context, alert), true)
+            .addAction(
+                0,
+                context.getString(R.string.action_snooze),
+                AlarmRingService.pendingIntent(context, AlarmRingService.SNOOZE, alert),
+            )
+            .addAction(
+                0,
+                context.getString(R.string.action_stop),
+                AlarmRingService.pendingIntent(context, AlarmRingService.STOP, alert),
+            )
+            .build()
+
+    /** If Android refuses the ringing service, the notification itself rings. */
+    fun ringWithoutService(alert: Alert) {
+        val notification = ringing(alert, ALARMS_BACKUP)
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        manager.notify(tagOf(alert), ID, notification)
+    }
+
+    fun showMissedAlarm(alert: Alert) = manager.notify(
+        tagOf(alert),
+        ID,
+        base(REMINDERS, alert)
+            .setContentTitle(context.getString(R.string.alarm_missed, alert.title))
+            .setContentText(wasDue(alert.at))
+            .setAutoCancel(true)
+            .build(),
+    )
+
+    fun showQuietSummary(items: Set<String>) {
+        val waiting = manager.activeNotifications
+            .filter { it.tag in items }
+            .mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) }
+        if (waiting.isEmpty()) return
+        val style = NotificationCompat.InboxStyle()
+        waiting.forEach(style::addLine)
+        manager.notify(
+            "quiet",
+            ID,
+            NotificationCompat.Builder(context, REMINDERS)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(context.getColor(R.color.aura_primary))
+                .setContentTitle(
+                    context.resources.getQuantityString(
+                        R.plurals.quiet_summary, waiting.size, waiting.size,
+                    ),
+                )
+                .setContentText(waiting.joinToString())
+                .setStyle(style)
+                .setContentIntent(MainActivity.openRoute(context, "/"))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    fun dismiss(itemId: String) = manager.cancel(itemId, ID)
+
+    private fun base(channel: String, alert: Alert) =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.aura_primary))
+            .setContentTitle(alert.title)
+            .setContentIntent(MainActivity.openRoute(context, alert.route))
+            .setWhen(alert.at)
+            .setShowWhen(true)
+
+    private fun tagOf(alert: Alert) = alert.itemId ?: alert.kind.name
+
+    private fun wasDue(at: Long): String = context.getString(
+        R.string.was_due,
+        DateUtils.formatDateTime(
+            context,
+            at,
+            DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or
+                DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL,
+        ),
+    )
+
+    /** "Done" for 0 minutes, else "Snooze". */
+    private fun button(alert: Alert, minutes: Int): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            minutes,
+            Intent(context, AlertReceiver::class.java)
+                .setAction(if (minutes == 0) AlertReceiver.DONE else AlertReceiver.SNOOZE)
+                .setData(Uri.fromParts("alert", alert.id, null))
+                .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
+                .putExtra(AlertReceiver.EXTRA_MINUTES, minutes)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    companion object {
+        const val REMINDERS = "reminders"
+        const val ALARMS = "alarms"
+        private const val ALARMS_BACKUP = "alarms_backup"
+        private const val BRIEFING = "briefing"
+        private const val NUDGES = "nudges"
+        const val ORB = "aura_overlay_channel"
+
+        /** Notifications of items differ by tag, not by number. */
+        const val ID = 1
+    }
+}

@@ -1,0 +1,29 @@
+import 'package:intl/intl.dart';
+
+/// Times in the user's own clock: "17:30" or "5:30 PM".
+class TimeText {
+  const TimeText({required this.use24Hour});
+
+  final bool use24Hour;
+
+  String time(DateTime t) =>
+      DateFormat(use24Hour ? 'HH:mm' : 'h:mm a').format(t);
+
+  /// "Today", "Tomorrow", "Yesterday", "Fri, 25 Dec" or "25 Dec 2027".
+  String day(DateTime t, {required DateTime now}) {
+    final days = DateTime.utc(t.year, t.month, t.day)
+        .difference(DateTime.utc(now.year, now.month, now.day))
+        .inDays;
+    return switch (days) {
+      0 => 'Today',
+      1 => 'Tomorrow',
+      -1 => 'Yesterday',
+      _ =>
+        DateFormat(t.year == now.year ? 'EEE, d MMM' : 'd MMM yyyy').format(t),
+    };
+  }
+
+  /// "Today, 17:30", or only the day if [allDay].
+  String dayAndTime(DateTime t, {required DateTime now, bool allDay = false}) =>
+      allDay ? day(t, now: now) : '${day(t, now: now)}, ${time(t)}';
+}

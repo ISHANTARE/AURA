@@ -1,0 +1,49 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/time/time_text.dart';
+import '../../../database/app_database.dart';
+import '../domain/item_time.dart';
+
+extension ItemTypeLook on ItemType {
+  String get label => switch (this) {
+        ItemType.task => 'Task',
+        ItemType.event => 'Event',
+        ItemType.alarm => 'Alarm',
+        ItemType.note => 'Note',
+      };
+
+  IconData get icon => switch (this) {
+        ItemType.task => Icons.check_circle_outline,
+        ItemType.event => Icons.event_outlined,
+        ItemType.alarm => Icons.alarm,
+        ItemType.note => Icons.notes,
+      };
+}
+
+extension ItemPriorityLook on ItemPriority {
+  String get label => switch (this) {
+        ItemPriority.high => 'High',
+        ItemPriority.medium => 'Normal',
+        ItemPriority.low => 'Low',
+      };
+}
+
+/// "At the time", "30 minutes before", "2 days before".
+String reminderLabel(int minutes) {
+  String count(int n, String unit) => '$n $unit${n == 1 ? '' : 's'} before';
+  if (minutes == 0) return 'At the time';
+  if (minutes % (24 * 60) == 0) return count(minutes ~/ (24 * 60), 'day');
+  if (minutes % 60 == 0) return count(minutes ~/ 60, 'hour');
+  return count(minutes, 'minute');
+}
+
+/// When the item is due, in a few words, or null if it has no time.
+String? whenLabel(Item item, {required DateTime now, required TimeText text}) {
+  final time = item.timeAt(now);
+  if (time == null) return null;
+  final rule = item.recurrence;
+  if (rule == null) {
+    return text.dayAndTime(time, now: now, allDay: item.isAllDay);
+  }
+  return item.isAllDay ? rule.label : '${rule.label}, ${text.time(time)}';
+}

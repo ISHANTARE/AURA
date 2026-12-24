@@ -115,8 +115,7 @@ class AiProvider {
 
   /// Whether [url] points to the phone itself or to its own network.
   static bool isLocalAddress(String url) {
-    final host =
-        Uri.tryParse(normalizeBaseUrl(url))?.host.toLowerCase() ?? '';
+    final host = Uri.tryParse(normalizeBaseUrl(url))?.host.toLowerCase() ?? '';
     if (host.isEmpty) return false;
     if (host.contains(':')) {
       return host == '::1' || host.startsWith(RegExp('f[cd]|fe[89ab]'));

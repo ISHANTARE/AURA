@@ -1,33 +1,12 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# AURA Android Proguard & R8 Keep Rules
-# ─────────────────────────────────────────────────────────────────────────────
+# Flutter and the plugins bring their own rules. These are the exceptions.
 
-# Generic Signatures & Annotations (Essential for Gson & TypeToken in release builds)
--keepattributes Signature
--keepattributes *Annotation*
--keepattributes EnclosingMethod
--keepattributes InnerClasses
-
-# Gson & FlutterLocalNotificationsPlugin
--keep class com.google.gson.** { *; }
--keep class * implements com.google.gson.TypeAdapter
--keep class * implements com.google.gson.TypeAdapterFactory
--keep class com.dexterous.flutterlocalnotifications.** { *; }
+# flutter_secure_storage encrypts with Tink, which reads its messages by reflection.
 -keepclassmembers class * extends com.google.crypto.tink.shaded.protobuf.GeneratedMessageLite {
   <fields>;
 }
--dontwarn sun.misc.**
--keep class com.google.crypto.tink.** { *; }
 
-# ML Kit Text Recognition — suppress unused Asian scripts while keeping Latin
+# ML Kit mentions scripts that AURA does not include. It reads Latin letters.
 -dontwarn com.google.mlkit.vision.text.chinese.**
 -dontwarn com.google.mlkit.vision.text.devanagari.**
 -dontwarn com.google.mlkit.vision.text.japanese.**
 -dontwarn com.google.mlkit.vision.text.korean.**
--keep class com.google.mlkit.vision.text.** { *; }
-
-# SQLite3 / Drift Native Bindings
--keep class org.sqlite.** { *; }
-
-# Kotlin Coroutines
--keep class kotlinx.coroutines.** { *; }

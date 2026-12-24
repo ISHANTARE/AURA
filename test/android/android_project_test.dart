@@ -1,74 +1,103 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aura/core/version.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Checks on the Android project files themselves. Nothing in the Dart suite
-/// can notice when these are wrong, yet each one breaks the shipped app.
+/// Checks on the project files themselves. Nothing in the Dart code can notice
+/// when these are wrong, yet each one breaks the shipped app.
 void main() {
-  final androidSource = Directory('android/app/src');
+  const main = 'android/app/src/main';
+  final manifest = File('$main/AndroidManifest.xml').readAsStringSync();
+
+  String component(String kind, String name) =>
+      RegExp('<$kind\\s[^>]*android:name="$name"[^>]*>')
+          .firstMatch(manifest)
+          ?.group(0) ??
+      fail('$name is not in the manifest');
 
   test('every Android XML file is valid UTF-8', () {
-    final invalid = <String>[];
-    for (final file in androidSource
+    for (final file in Directory('android/app/src')
         .listSync(recursive: true)
         .whereType<File>()
         .where((f) => f.path.endsWith('.xml'))) {
-      try {
-        utf8.decode(file.readAsBytesSync());
-      } on FormatException {
-        invalid.add(file.path);
-      }
+      expect(() => utf8.decode(file.readAsBytesSync()), returnsNormally,
+          reason: '${file.path}: aapt rejects it and the build fails');
     }
-    expect(invalid, isEmpty, reason: 'aapt rejects these and the build fails');
   });
 
-  group('main manifest', () {
-    late String manifest;
-
-    setUp(() {
-      manifest =
-          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
-    });
-
-    test('backups leave out the API keys', () {
-      for (final rules in ['data_extraction_rules', 'backup_rules']) {
-        expect(manifest, contains('"@xml/$rules"'));
-        final content = File('android/app/src/main/res/xml/$rules.xml')
-            .readAsStringSync()
-            .split(RegExp('</cloud-backup>|</device-transfer>'));
-        for (final part in content.where((p) => p.contains('<exclude'))) {
-          expect(part, contains('path="FlutterSecureStorage.xml"'));
-        }
-      }
-    });
-
-    // flutter_local_notifications does not declare these itself. Without them
-    // Android silently drops every scheduled notification and button press.
-    for (final receiver in [
-      'ScheduledNotificationReceiver',
-      'ScheduledNotificationBootReceiver',
-      'ActionBroadcastReceiver',
-    ]) {
-      test('declares $receiver as a private receiver', () {
-        final declaration = RegExp(
-          '<receiver[^>]*android:name="com.dexterous.flutterlocalnotifications.$receiver"[^>]*>',
-        ).firstMatch(manifest);
-
-        expect(declaration, isNotNull);
-        expect(declaration!.group(0), contains('android:exported="false"'));
-      });
+  test('every class named in the manifest exists', () {
+    for (final match
+        in RegExp(r'android:name="\.([\w.]+)"').allMatches(manifest)) {
+      final path = match[1]!.replaceAll('.', '/');
+      expect(File('$main/kotlin/com/aura/aura/$path.kt').existsSync(), isTrue,
+          reason: '$path does not exist');
     }
+  });
 
-    test('restores scheduled notifications after a restart and an app update',
-        () {
-      final bootReceiver = RegExp(
-        r'ScheduledNotificationBootReceiver"[\s\S]*?</receiver>',
-      ).firstMatch(manifest)?.group(0);
-
-      expect(bootReceiver, contains('android.intent.action.BOOT_COMPLETED'));
-      expect(
-          bootReceiver, contains('android.intent.action.MY_PACKAGE_REPLACED'));
+  test('only what other apps have to reach is open to them', () {
+    final open = RegExp(r'<(?:activity|service|receiver|provider)\s[^>]*>')
+        .allMatches(manifest)
+        .map((m) => m[0]!)
+        .where((tag) => tag.contains('android:exported="true"'))
+        .map((tag) => RegExp(r'android:name="([\w.]+)"').firstMatch(tag)![1]);
+    expect(open, {
+      '.MainActivity',
+      '.share.ShareActivity',
+      '.capture.CaptureTileService',
     });
+    expect(component('service', '.capture.CaptureTileService'),
+        contains('BIND_QUICK_SETTINGS_TILE'));
+  });
+
+  test('alarms come back after a restart, an update and a new time zone', () {
+    final receiver = RegExp(r'SystemEventReceiver"[\s\S]*?</receiver>')
+        .stringMatch(manifest);
+    for (final event in [
+      'BOOT_COMPLETED',
+      'LOCKED_BOOT_COMPLETED',
+      'MY_PACKAGE_REPLACED',
+      'TIME_SET',
+      'TIMEZONE_CHANGED',
+    ]) {
+      expect(receiver, contains('android.intent.action.$event'));
+    }
+  });
+
+  test('backups leave out the API keys', () {
+    for (final rules in ['data_extraction_rules', 'backup_rules']) {
+      expect(manifest, contains('"@xml/$rules"'));
+      final parts = File('$main/res/xml/$rules.xml')
+          .readAsStringSync()
+          .split(RegExp('</cloud-backup>|</device-transfer>'))
+          .where((part) => part.contains('<exclude'));
+      expect(parts, isNotEmpty);
+      for (final part in parts) {
+        expect(part, contains('path="FlutterSecureStorage.xml"'));
+      }
+    }
+  });
+
+  test('the Dart functions that Android starts exist', () {
+    final dart = File('lib/main.dart').readAsStringSync();
+    for (final (file, name) in [
+      ('capture/CaptureActivity', 'captureMain'),
+      ('share/ShareActivity', 'shareMain'),
+      ('alerts/BackgroundWork', 'backgroundMain'),
+    ]) {
+      final kotlin =
+          File('$main/kotlin/com/aura/aura/$file.kt').readAsStringSync();
+      expect(kotlin, contains('"$name"'));
+      expect(
+          RegExp("@pragma\\('vm:entry-point'\\)\\nFuture<void> $name\\(")
+              .hasMatch(dart),
+          isTrue,
+          reason: 'a release build would remove $name');
+    }
+  });
+
+  test('Settings show the version of this build', () {
+    expect(File('pubspec.yaml').readAsStringSync(),
+        contains('version: $appVersion+'));
   });
 }

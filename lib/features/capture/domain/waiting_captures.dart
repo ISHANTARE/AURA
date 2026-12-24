@@ -1,0 +1,84 @@
+import 'package:uuid/uuid.dart';
+
+import '../../../database/app_database.dart';
+import '../../items/domain/item_service.dart';
+import '../data/ai_client.dart';
+import 'capture_action.dart';
+import 'capture_saver.dart';
+
+/// Captures that were made without a connection. They are read by the AI as
+/// soon as there is one.
+class WaitingCaptures {
+  WaitingCaptures(
+    this._queue,
+    this._saver, {
+    required Future<Understanding> Function(String text, DateTime spokenAt)
+        read,
+    required Future<bool> Function() isOnline,
+    DateTime Function() now = DateTime.now,
+  })  : _read = read,
+        _isOnline = isOnline,
+        _now = now;
+
+  final OfflineQueueDao _queue;
+  final CaptureSaver _saver;
+  final Future<Understanding> Function(String text, DateTime spokenAt) _read;
+  final Future<bool> Function() _isOnline;
+  final DateTime Function() _now;
+
+  Future<void>? _running;
+
+  Future<void> add(String text, DateTime spokenAt) =>
+      _queue.add(id: const Uuid().v4(), text: text, spokenAt: spokenAt);
+
+  /// Removes a capture. Returns how to put it back.
+  Future<Undo> remove(OfflineQueue capture) async {
+    await _queue.remove(capture.id);
+    return () => add(capture.content,
+        DateTime.fromMillisecondsSinceEpoch(capture.createdAt));
+  }
+
+  /// Removes a capture that the user has sorted. Undo brings it back, too.
+  Future<Saved> settle(OfflineQueue capture, Saved saved) async {
+    final putBack = await remove(capture);
+    return saved.withUndo(() async {
+      await saved.undo();
+      await putBack();
+    });
+  }
+
+  /// Reads everything that waits. Safe to call at any time.
+  Future<void> run() => _running ??= _run().whenComplete(() => _running = null);
+
+  Future<void> _run() async {
+    while (await _isOnline()) {
+      final capture = await _queue.claimNext(_now());
+      if (capture == null) return;
+      final spokenAt = DateTime.fromMillisecondsSinceEpoch(capture.createdAt);
+      try {
+        final understood = await _read(capture.content, spokenAt);
+        if (await _saver.saveIfClear(understood) == null) {
+          await _queue.needsReview(capture.id);
+        } else {
+          await _queue.remove(capture.id);
+        }
+      } on AiException catch (e) {
+        switch (e.problem) {
+          case AiProblem.answer:
+            await _queue.needsReview(capture.id);
+          case AiProblem.temporary:
+            await _queue.recordFailure(capture);
+            return; // The others would fail as well.
+          case AiProblem.settings:
+            await _queue.release(capture.id);
+            return;
+        }
+      }
+    }
+  }
+
+  Future<void> retry(String id) async {
+    await _queue.retry(id);
+    await run();
+  }
+}

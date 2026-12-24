@@ -1,0 +1,369 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+import '../../../core/providers.dart';
+import '../../../core/settings/app_settings.dart';
+import '../../../database/app_database.dart';
+import '../../items/domain/item_draft.dart';
+import '../../items/domain/item_time.dart';
+import '../data/ai_client.dart';
+import '../data/capture_reader.dart';
+import '../data/connection.dart';
+import '../data/speech_channel.dart';
+import '../domain/capture_action.dart';
+import '../domain/capture_saver.dart';
+import '../domain/local_parser.dart';
+import '../domain/voice_consent.dart';
+import '../domain/waiting_captures.dart';
+
+final speechProvider = Provider((ref) => const SpeechChannel());
+final captureReaderProvider = Provider((ref) => const CaptureReader());
+final connectionProvider = Provider((ref) => const Connection());
+
+final captureSaverProvider = Provider((ref) => CaptureSaver(
+      ref.watch(databaseProvider),
+      ref.watch(itemServiceProvider),
+      ref.watch(workspaceServiceProvider),
+    ));
+
+final waitingCapturesProvider = Provider((ref) {
+  final db = ref.watch(databaseProvider);
+  final reader = ref.watch(captureReaderProvider);
+  return WaitingCaptures(
+    db.offlineQueueDao,
+    ref.watch(captureSaverProvider),
+    read: (text, spokenAt) async => reader.read(
+      text,
+      spokenAt: spokenAt,
+      workspaces: [for (final w in await db.workspaceDao.getAll()) w.name],
+    ),
+    isOnline: () async =>
+        !await CaptureReader.usesAi() ||
+        await ref.read(connectionProvider).isOnline(),
+  );
+});
+
+/// Asks Android for the microphone. A provider, so that tests can answer.
+final microphoneProvider = Provider<Future<bool> Function()>(
+    (ref) => () async => (await Permission.microphone.request()).isGranted);
+
+/// Kept apart from the state, because it changes many times a second.
+final microphoneLevelProvider = StateProvider.autoDispose<double>((ref) => 0);
+
+/// Where a capture stands.
+sealed class CaptureState {
+  const CaptureState();
+}
+
+/// Nothing is going on: the user can speak or type. [problem] says why the
+/// last attempt ended here.
+class CaptureReady extends CaptureState {
+  const CaptureReady({this.text = '', this.problem, this.needsConsent = false});
+
+  final String text;
+  final String? problem;
+
+  /// The user has to agree before the microphone may be used.
+  final bool needsConsent;
+}
+
+class CaptureListening extends CaptureState {
+  const CaptureListening(this.text);
+
+  /// The words so far.
+  final String text;
+}
+
+/// The words are being turned into an action.
+class CaptureReading extends CaptureState {
+  const CaptureReading(this.text);
+
+  final String text;
+}
+
+/// The user has to look before something is saved.
+class CaptureReview extends CaptureState {
+  const CaptureReview(this.text, this.understood);
+
+  final String text;
+  final Understanding understood;
+}
+
+class CaptureSaved extends CaptureState {
+  const CaptureSaved(this.saved);
+
+  final Saved saved;
+}
+
+/// There is no connection. AURA reads it later.
+class CaptureWaits extends CaptureState {
+  const CaptureWaits(this.text);
+
+  final String text;
+}
+
+final captureProvider =
+    NotifierProvider.autoDispose<CaptureController, CaptureState>(
+        CaptureController.new);
+
+/// One capture from the first word until it is saved.
+class CaptureController extends AutoDisposeNotifier<CaptureState> {
+  /// Goes up with every step, so that a late answer of an earlier one is
+  /// recognised and ignored.
+  int _turn = 0;
+  StreamSubscription<SpeechEvent>? _speech;
+  Timer? _patience;
+  AiRequest? _request;
+  bool _isDisposed = false;
+
+  /// What the user is typing and has not sent.
+  String draft = '';
+
+  @override
+  CaptureState build() {
+    _isDisposed = false;
+    final speech = ref.watch(speechProvider);
+    ref.onDispose(() {
+      _isDisposed = true;
+      _stopEverything(speech);
+    });
+    return const CaptureReady();
+  }
+
+  void _stopEverything(SpeechChannel speech) {
+    _turn++;
+    _patience?.cancel();
+    _request?.cancel();
+    if (_speech != null) {
+      _speech?.cancel();
+      _speech = null;
+      speech.cancel().ignore();
+    }
+  }
+
+  bool _isCurrent(int turn) => !_isDisposed && turn == _turn;
+
+  // ── Speaking ──────────────────────────────────────────────────────────────
+
+  Future<void> listen() async {
+    final speech = ref.read(speechProvider);
+    _stopEverything(speech);
+    final turn = _turn;
+    if (!await VoiceConsent.isGiven()) {
+      if (_isCurrent(turn)) state = const CaptureReady(needsConsent: true);
+      return;
+    }
+    if (!await ref.read(microphoneProvider)()) {
+      if (_isCurrent(turn)) {
+        _fail('AURA may not use the microphone. You can type instead, or '
+            'allow it in the settings of the phone.');
+      }
+      return;
+    }
+    if (!_isCurrent(turn)) return;
+    state = const CaptureListening('');
+    _speech = speech.events.where((e) => e.session == turn).listen(_onSpeech,
+        onError: (_) => _onSpeechFailed(SpeechProblem.other));
+    try {
+      await speech.start(turn, locale: ref.read(settingsProvider).voiceLocale);
+    } catch (_) {
+      if (_isCurrent(turn)) _onSpeechFailed(SpeechProblem.unavailable);
+    }
+  }
+
+  Future<void> agreeAndListen() async {
+    await VoiceConsent.set(true);
+    await listen();
+  }
+
+  /// The user has finished speaking.
+  Future<void> stopListening() async {
+    if (state is! CaptureListening) return;
+    final turn = _turn;
+    // Some speech services never answer. Then the words so far have to do.
+    _patience?.cancel();
+    _patience = Timer(const Duration(seconds: 4), () {
+      if (_isCurrent(turn)) _onHeard(_wordsSoFar);
+    });
+    try {
+      await ref.read(speechProvider).stop();
+    } catch (_) {
+      if (_isCurrent(turn)) _onHeard(_wordsSoFar);
+    }
+  }
+
+  String get _wordsSoFar => switch (state) {
+        CaptureListening(:final text) => text,
+        _ => '',
+      };
+
+  void _onSpeech(SpeechEvent event) {
+    switch (event) {
+      case SpeechLevel(:final level):
+        ref.read(microphoneLevelProvider.notifier).state = level;
+      case SpeechPartial(:final text):
+        if (text.isNotEmpty) state = CaptureListening(text);
+      case SpeechResult(:final text):
+        _onHeard(text.isEmpty ? _wordsSoFar : text);
+      case SpeechFailure(:final problem):
+        // The words so far are better than an error.
+        _wordsSoFar.isEmpty ? _onSpeechFailed(problem) : _onHeard(_wordsSoFar);
+    }
+  }
+
+  void _onHeard(String text) {
+    if (text.trim().isEmpty) {
+      return _onSpeechFailed(SpeechProblem.nothingHeard);
+    }
+    unawaited(submit(text));
+  }
+
+  void _onSpeechFailed(SpeechProblem problem) => _fail(switch (problem) {
+        SpeechProblem.nothingHeard => 'Nothing was heard. Try again, or type.',
+        SpeechProblem.noPermission =>
+          'The speech service of this phone may not use the microphone.',
+        SpeechProblem.noConnection =>
+          'The speech service of this phone needs a connection. You can type '
+              'instead.',
+        SpeechProblem.unavailable =>
+          'This phone has no speech service. You can type instead.',
+        SpeechProblem.language =>
+          'The speech service does not know the language you chose. You can '
+              'change it in Settings.',
+        SpeechProblem.other => 'That did not work. Try again, or type.',
+      });
+
+  void _fail(String problem, {String text = ''}) {
+    _stopEverything(ref.read(speechProvider));
+    state = CaptureReady(text: text, problem: problem);
+  }
+
+  // ── Understanding ─────────────────────────────────────────────────────────
+
+  /// Sorts a capture that waited for a connection. The user always sees it
+  /// before it is saved.
+  Future<void> sort(OfflineQueue capture) {
+    _waiting = capture;
+    return submit(capture.content);
+  }
+
+  /// The waiting capture that this is about. It goes when something is saved.
+  OfflineQueue? _waiting;
+
+  /// Works out what [text] asks for. Saves it if nothing had to be guessed.
+  Future<void> submit(String text) async {
+    final words = text.trim();
+    if (words.isEmpty || state is CaptureReading) return;
+    _stopEverything(ref.read(speechProvider));
+    final turn = _turn;
+    final request = _request = AiRequest();
+    final waiting = _waiting;
+    final now = waiting == null
+        ? DateTime.now()
+        : DateTime.fromMillisecondsSinceEpoch(waiting.createdAt);
+    state = CaptureReading(words);
+
+    final workspaces = [
+      for (final w in await ref.read(databaseProvider).workspaceDao.getAll())
+        w.name,
+    ];
+    if (!_isCurrent(turn)) return;
+    Understanding onPhone() =>
+        parseLocally(words, now: now, workspaces: workspaces);
+
+    final saver = ref.read(captureSaverProvider);
+    Understanding understood;
+    try {
+      final canSend = !await CaptureReader.usesAi() ||
+          await ref.read(connectionProvider).isOnline();
+      if (!_isCurrent(turn)) return;
+      if (canSend) {
+        understood = await ref.read(captureReaderProvider).read(words,
+            spokenAt: now, workspaces: workspaces, request: request);
+      } else {
+        understood = onPhone();
+        if (!_isPlain(understood) && waiting == null) {
+          await ref.read(waitingCapturesProvider).add(words, now);
+          if (_isCurrent(turn)) state = CaptureWaits(words);
+          return;
+        }
+      }
+    } on AiException catch (e) {
+      final local = onPhone();
+      understood = Understanding(local.action,
+          isSure: false,
+          notice: '${e.message} This was read without AI, so please check it.');
+    }
+    if (!_isCurrent(turn)) return;
+    try {
+      final saved =
+          waiting == null ? await saver.saveIfClear(understood) : null;
+      if (!_isCurrent(turn)) return;
+      state = saved == null
+          ? CaptureReview(words, understood)
+          : CaptureSaved(saved);
+    } catch (_) {
+      if (_isCurrent(turn)) {
+        _fail('It could not be saved. Please try again.', text: words);
+      }
+    }
+  }
+
+  /// Whether the phone found a time or a note by itself. Anything else may be
+  /// more than it seems, for example in another language.
+  static bool _isPlain(Understanding understood) =>
+      understood.isSure &&
+      switch (understood.action) {
+        CreateItem(:final draft) =>
+          draft.time != null || draft.type == ItemType.note,
+        _ => false,
+      };
+
+  // ── Deciding ──────────────────────────────────────────────────────────────
+
+  /// Runs what the user confirmed. A second tap while it runs does nothing.
+  Future<void> confirm(
+      Future<Saved> Function(CaptureSaver saver) action) async {
+    if (_isConfirming || state is! CaptureReview) return;
+    _isConfirming = true;
+    final turn = _turn;
+    final text = (state as CaptureReview).text;
+    try {
+      var saved = await action(ref.read(captureSaverProvider));
+      final waiting = _waiting;
+      if (waiting != null) {
+        saved = await ref.read(waitingCapturesProvider).settle(waiting, saved);
+      }
+      if (_isCurrent(turn)) state = CaptureSaved(saved);
+    } catch (_) {
+      if (_isCurrent(turn)) {
+        _fail('It could not be saved. Please try again.', text: text);
+      }
+    } finally {
+      _isConfirming = false;
+    }
+  }
+
+  bool _isConfirming = false;
+
+  /// Keeps the words as they are, when AURA cannot do what they ask.
+  Future<void> saveAsNote(String text) => confirm((saver) => saver
+      .saveItem(ItemDraft(type: ItemType.note, title: text, transcript: text)));
+
+  /// Back to the words, to change them or to say something else.
+  void edit(String text) {
+    _stopEverything(ref.read(speechProvider));
+    state = CaptureReady(text: text);
+  }
+
+  Future<void> undo(Saved saved) async {
+    await saved.undo();
+    if (!_isDisposed) state = const CaptureReady();
+  }
+}
+
+/// Captures that wait for a connection or for the user.
+final waitingListProvider = StreamProvider<List<OfflineQueue>>(
+    (ref) => ref.watch(databaseProvider).offlineQueueDao.waiting().watch());

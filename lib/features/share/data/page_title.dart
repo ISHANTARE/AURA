@@ -1,0 +1,100 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+/// Finds the title of a web page that was shared.
+class PageTitle {
+  const PageTitle({this.newClient = http.Client.new});
+
+  final http.Client Function() newClient;
+
+  /// The title is near the top, so the rest is not loaded.
+  static const int _maxBytes = 256 * 1024;
+  static const Duration _timeout = Duration(seconds: 8);
+
+  static final RegExp _link = RegExp(r'https?://\S+', caseSensitive: false);
+
+  /// The first web address in [text], or null.
+  static Uri? linkIn(String text) {
+    final link = _link.firstMatch(text)?[0];
+    return link == null
+        ? null
+        : Uri.tryParse(link.replaceFirst(RegExp(r'[)\]}>.,!?"”]+$'), ''));
+  }
+
+  /// The title, or null if the page has none or does not answer.
+  Future<String?> of(Uri link) async {
+    final client = newClient();
+    try {
+      return await _load(client, link).timeout(_timeout);
+    } catch (e) {
+      debugPrint('No page title: $e');
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<String?> _load(http.Client client, Uri link) async {
+    final response = await client.send(http.Request('GET', link)
+      ..headers['Accept'] = 'text/html'
+      ..headers['User-Agent'] = 'Mozilla/5.0 (Android) AURA');
+    final type = response.headers['content-type'] ?? '';
+    if (response.statusCode != 200 || !type.contains('html')) return null;
+    final bytes = <int>[];
+    await for (final chunk in response.stream) {
+      bytes.addAll(chunk);
+      if (bytes.length >= _maxBytes) break;
+    }
+    return titleIn(
+        utf8.decode(bytes.take(_maxBytes).toList(), allowMalformed: true));
+  }
+}
+
+/// The title that a page gives itself, for sharing if there is one.
+String? titleIn(String html) {
+  for (final tag in RegExp('<meta[^>]*>', caseSensitive: false)
+      .allMatches(html)
+      .map((m) => m[0]!)) {
+    if (RegExp(r'''property\s*=\s*["']og:title["']''', caseSensitive: false)
+        .hasMatch(tag)) {
+      final content = RegExp(r'''content\s*=\s*("([^"]*)"|'([^']*)')''',
+              caseSensitive: false)
+          .firstMatch(tag);
+      final title = _clean(content?[2] ?? content?[3]);
+      if (title != null) return title;
+    }
+  }
+  return _clean(RegExp(r'<title[^>]*>([^<]*)</title>', caseSensitive: false)
+      .firstMatch(html)?[1]);
+}
+
+String? _clean(String? text) {
+  if (text == null) return null;
+  const names = {
+    'amp': '&',
+    'lt': '<',
+    'gt': '>',
+    'quot': '"',
+    'apos': "'",
+    'nbsp': ' '
+  };
+  final plain = text
+      .replaceAllMapped(
+          RegExp(r'&(#x[0-9a-f]+|#\d+|\w+);', caseSensitive: false), (m) {
+        final name = m[1]!.toLowerCase();
+        final code = name.startsWith('#x')
+            ? int.tryParse(name.substring(2), radix: 16)
+            : name.startsWith('#')
+                ? int.tryParse(name.substring(1))
+                : null;
+        if (code != null && code > 0 && code <= 0x10FFFF) {
+          return String.fromCharCode(code);
+        }
+        return names[name] ?? m[0]!;
+      })
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return plain.isEmpty ? null : plain;
+}

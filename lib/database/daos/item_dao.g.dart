@@ -5,11 +5,10 @@ part of 'item_dao.dart';
 // ignore_for_file: type=lint
 mixin _$ItemDaoMixin on DatabaseAccessor<AppDatabase> {
   $WorkspacesTable get workspaces => attachedDatabase.workspaces;
-  $WorkspaceSectionsTable get workspaceSections =>
-      attachedDatabase.workspaceSections;
   $ItemsTable get items => attachedDatabase.items;
-  $RemindersScheduleTable get remindersSchedule =>
-      attachedDatabase.remindersSchedule;
+  $ItemRemindersTable get itemReminders => attachedDatabase.itemReminders;
+  $AttachmentsTable get attachments => attachedDatabase.attachments;
+  $DailyLogsTable get dailyLogs => attachedDatabase.dailyLogs;
   ItemDaoManager get managers => ItemDaoManager(this);
 }
 
@@ -18,12 +17,12 @@ class ItemDaoManager {
   ItemDaoManager(this._db);
   $$WorkspacesTableTableManager get workspaces =>
       $$WorkspacesTableTableManager(_db.attachedDatabase, _db.workspaces);
-  $$WorkspaceSectionsTableTableManager get workspaceSections =>
-      $$WorkspaceSectionsTableTableManager(
-          _db.attachedDatabase, _db.workspaceSections);
   $$ItemsTableTableManager get items =>
       $$ItemsTableTableManager(_db.attachedDatabase, _db.items);
-  $$RemindersScheduleTableTableManager get remindersSchedule =>
-      $$RemindersScheduleTableTableManager(
-          _db.attachedDatabase, _db.remindersSchedule);
+  $$ItemRemindersTableTableManager get itemReminders =>
+      $$ItemRemindersTableTableManager(_db.attachedDatabase, _db.itemReminders);
+  $$AttachmentsTableTableManager get attachments =>
+      $$AttachmentsTableTableManager(_db.attachedDatabase, _db.attachments);
+  $$DailyLogsTableTableManager get dailyLogs =>
+      $$DailyLogsTableTableManager(_db.attachedDatabase, _db.dailyLogs);
 }

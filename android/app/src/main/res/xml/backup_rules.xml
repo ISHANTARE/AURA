@@ -3,6 +3,6 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
-    <exclude domain="sharedpref" path="aura_alerts.xml" />
+    <exclude domain="device_sharedpref" path="aura_alerts.xml" />
     <exclude domain="root" path="app_flutter/shared_media" />
 </full-backup-content>

@@ -1,0 +1,141 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../../../database/app_database.dart';
+
+/// Why a file could not be imported, in words for the user.
+class BackupException implements Exception {
+  const BackupException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Everything the user saved as one readable JSON text. Files that were shared
+/// into AURA are not part of it, and neither are settings or API keys.
+class Backup {
+  Backup(this._db);
+
+  final AppDatabase _db;
+
+  static const int _format = 1;
+
+  Future<String> export() => _db.transaction(() async {
+        final items = await _db.itemDao.getAllActive();
+        final ids = {for (final i in items) i.id};
+        final workspaces = await (_db.select(_db.workspaces)
+              ..where((w) => w.deletedAt.isNull()))
+            .get();
+        final reminders = await _db.select(_db.itemReminders).get();
+        final logs = await _db.select(_db.dailyLogs).get();
+        final waiting = await _db.offlineQueueDao.waiting().get();
+        return const JsonEncoder.withIndent(' ').convert({
+          'app': 'AURA',
+          'format': _format,
+          'exportedAt': DateTime.now().toIso8601String(),
+          'workspaces': [for (final w in workspaces) w.toJson()],
+          'items': [for (final i in items) i.toJson()],
+          'reminders': [
+            for (final r in reminders)
+              if (ids.contains(r.itemId)) r.toJson(),
+          ],
+          'completedDays': [
+            for (final l in logs)
+              if (ids.contains(l.itemId)) l.toJson(),
+          ],
+          'waitingCaptures': [for (final c in waiting) c.toJson()],
+        });
+      });
+
+  /// Adds what is in [text]. Items that are here already stay as they are,
+  /// unless the backup has a newer version or they were deleted. Returns the
+  /// number of items in the backup.
+  Future<int> import(String text) async {
+    final data = _read(text);
+    List<T> rows<T>(String key, T Function(Map<String, dynamic>) read) => [
+          for (final row in data[key] as List? ?? const [])
+            read(row as Map<String, dynamic>),
+        ];
+    final List<Workspace> workspaces;
+    final List<Item> items;
+    final List<ItemReminder> reminders;
+    final List<DailyLog> logs;
+    final List<OfflineQueue> waiting;
+    try {
+      workspaces = rows('workspaces', Workspace.fromJson);
+      items = rows('items', Item.fromJson);
+      reminders = rows('reminders', ItemReminder.fromJson);
+      logs = rows('completedDays', DailyLog.fromJson);
+      waiting = rows('waitingCaptures', OfflineQueue.fromJson);
+    } catch (_) {
+      throw const BackupException(
+          'This backup is damaged. Nothing was changed.');
+    }
+
+    await _db.transaction(() async {
+      for (final w in workspaces) {
+        final here = await _db.workspaceDao.getById(w.id);
+        if (here == null ||
+            here.deletedAt != null ||
+            w.updatedAt > here.updatedAt) {
+          await _db
+              .into(_db.workspaces)
+              .insertOnConflictUpdate(w.toCompanion(false));
+        }
+      }
+      final known = {
+        for (final w in await _db.select(_db.workspaces).get()) w.id,
+      };
+      final written = <String>{};
+      for (final item in items) {
+        final here = await _db.itemDao.getById(item.id);
+        if (here != null &&
+            here.deletedAt == null &&
+            item.updatedAt <= here.updatedAt) {
+          continue;
+        }
+        final workspaceId = item.workspaceId;
+        await _db.into(_db.items).insertOnConflictUpdate(
+              item.toCompanion(false).copyWith(
+                    workspaceId:
+                        Value(known.contains(workspaceId) ? workspaceId : null),
+                  ),
+            );
+        written.add(item.id);
+      }
+      await (_db.delete(_db.itemReminders)
+            ..where((r) => r.itemId.isIn(written)))
+          .go();
+      await _db.batch((b) => b
+        ..insertAll(_db.itemReminders,
+            reminders.where((r) => written.contains(r.itemId)),
+            mode: InsertMode.insertOrReplace)
+        ..insertAll(
+            _db.dailyLogs, logs.where((l) => written.contains(l.itemId)),
+            mode: InsertMode.insertOrReplace)
+        ..insertAll(_db.offlineQueues, waiting,
+            mode: InsertMode.insertOrIgnore));
+    });
+    return items.length;
+  }
+
+  Map<String, Object?> _read(String text) {
+    Object? data;
+    try {
+      data = jsonDecode(text);
+    } on FormatException {
+      data = null;
+    }
+    if (data is! Map<String, Object?> || data['app'] != 'AURA') {
+      throw const BackupException('This is not a backup of AURA.');
+    }
+    if (data['format'] is! int || data['format']! as int > _format) {
+      throw const BackupException(
+          'This backup is from a newer version of AURA. Update the app first.');
+    }
+    return data;
+  }
+}

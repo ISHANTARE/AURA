@@ -1,0 +1,76 @@
+package com.aura.aura.alerts
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+
+/** Alerts that are due, and buttons on their notifications. */
+class AlertReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) = runAsync {
+        val scheduler = AlertScheduler(context)
+        when (intent.action) {
+            FIRE -> {
+                scheduler.fire(intent.data?.schemeSpecificPart.orEmpty())
+                scheduler.needsNewPlan()
+            }
+            CHECK_QUIET -> {
+                scheduler.checkQuietItems()
+                false
+            }
+            DONE -> {
+                val alert = alertIn(intent)
+                scheduler.done(alert.itemId!!, alert.dueAt)
+                true
+            }
+            SNOOZE -> {
+                scheduler.snooze(alertIn(intent), intent.getIntExtra(EXTRA_MINUTES, 10))
+                true
+            }
+            else -> false
+        }.also { planAgain -> if (planAgain) BackgroundWork.run(context) }
+    }
+
+    companion object {
+        const val FIRE = "com.aura.aura.FIRE"
+        const val DONE = "com.aura.aura.DONE"
+        const val SNOOZE = "com.aura.aura.SNOOZE"
+        const val CHECK_QUIET = "com.aura.aura.CHECK_QUIET"
+        const val EXTRA_ALERT = "alert"
+        const val EXTRA_MINUTES = "minutes"
+
+        fun alertIn(intent: Intent) =
+            Alert.fromJson(JSONObject(intent.getStringExtra(EXTRA_ALERT)!!))
+    }
+}
+
+/**
+ * Runs [work] away from the main thread. If it returns true, the receiver stays
+ * alive while [BackgroundWork] runs, for as long as Android allows.
+ */
+fun BroadcastReceiver.runAsync(work: () -> Boolean) {
+    val pending = goAsync()
+    AlertScheduler.worker.execute {
+        val planAgain = try {
+            work()
+        } catch (e: RuntimeException) {
+            android.util.Log.e("AlertReceiver", "Alert failed", e)
+            false
+        }
+        if (!planAgain) {
+            pending.finish()
+            return@execute
+        }
+        val main = Handler(Looper.getMainLooper())
+        var open = true
+        fun finish() {
+            if (open) pending.finish()
+            open = false
+        }
+        main.post { BackgroundWork.whenDone(::finish) }
+        main.postDelayed(::finish, 9_000)
+    }
+}

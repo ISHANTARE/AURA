@@ -1,0 +1,223 @@
+import '../../../core/time/time_text.dart';
+import '../../../database/app_database.dart';
+import '../../items/domain/item_time.dart';
+import 'alert.dart';
+
+/// What the user chose in Settings about notifications.
+class AlertPreferences {
+  const AlertPreferences({
+    this.briefingHour = 7,
+    this.briefing = true,
+    this.nudges = true,
+  });
+
+  final int briefingHour;
+  final bool briefing;
+  final bool nudges;
+}
+
+/// Works out every alert the phone should hold for the current items.
+///
+/// A pure function of its input: the same items and time always give the same
+/// alerts. Nothing else in the app decides when to notify.
+List<Alert> planAlerts({
+  required List<Item> items,
+  required Map<String, List<int>> reminders,
+  required DateTime now,
+  required TimeText text,
+  AlertPreferences preferences = const AlertPreferences(),
+}) {
+  final planner = _Planner(now, text);
+  final open = items.where((i) => i.isOpen).toList();
+  final alerts = [
+    for (final item in open) ...planner.forItem(item, reminders[item.id] ?? []),
+    if (preferences.briefing)
+      ...planner.briefings(open, preferences.briefingHour),
+    if (preferences.nudges) ...planner.nudges(open),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+  // Android allows 500 alarms per app.
+  return alerts.take(400).toList();
+}
+
+/// A task for a day without a time reminds in the morning.
+const int _allDayHour = 9;
+
+class _Planner {
+  _Planner(this.now, this.text);
+
+  final DateTime now;
+  final TimeText text;
+
+  Iterable<Alert> forItem(Item item, List<int> minutesBefore) sync* {
+    final snoozed = item.snoozedUntil;
+    if (snoozed != null) {
+      final at = DateTime.fromMillisecondsSinceEpoch(snoozed);
+      if (at.isAfter(now)) {
+        yield _alert(item, 'snooze', at, due: item.timeAt(now), snoozed: true);
+      }
+    }
+
+    final stored = item.storedTime;
+    if (stored == null || item.type == ItemType.note) return;
+    final first = item.isAllDay
+        ? DateTime(stored.year, stored.month, stored.day, _allDayHour)
+        : stored;
+    final rule = item.recurrence;
+    // An alarm rings at its time, whatever else was saved.
+    var leads = item.type == ItemType.alarm ? {0} : minutesBefore.toSet();
+    // "30 minutes before" something that is due in 20: remind when it is due.
+    if (rule == null &&
+        first.isAfter(now) &&
+        leads.isNotEmpty &&
+        leads
+            .every((m) => !first.subtract(Duration(minutes: m)).isAfter(now))) {
+      leads = {0};
+    }
+
+    for (final lead in leads) {
+      DateTime before(DateTime due) => DateTime(due.year, due.month, due.day,
+          due.hour, due.minute - lead, due.second, due.millisecond);
+
+      if (rule == null) {
+        if (before(first).isAfter(now)) {
+          yield _alert(item, '$lead', before(first), due: first);
+        }
+        continue;
+      }
+
+      var due = rule.firstFrom(first, time: first);
+      if (due.isBefore(now)) due = rule.firstFrom(now, time: first);
+      while (!before(due).isAfter(now)) {
+        due = rule.firstFrom(due.add(const Duration(minutes: 1)), time: first);
+      }
+      if (rule.dayOfMonth == null) {
+        // The same number of days earlier, Android repeats it by itself.
+        final daysEarlier = dayOf(due).difference(dayOf(before(due))).inHours;
+        yield _alert(
+          item,
+          '$lead',
+          before(due),
+          due: due,
+          repeatDays: {
+            for (final d in rule.weekdays)
+              (d - 1 - (daysEarlier / 24).round()) % 7 + 1,
+          },
+        );
+      } else {
+        // Months cannot be repeated by Android, so plan a few ahead.
+        for (var i = 0; i < 3; i++) {
+          yield _alert(item, '$lead.$i', before(due), due: due);
+          due = rule.firstFrom(due.add(const Duration(days: 1)), time: first);
+        }
+      }
+    }
+  }
+
+  Alert _alert(
+    Item item,
+    String key,
+    DateTime at, {
+    required DateTime? due,
+    Set<int> repeatDays = const {},
+    bool snoozed = false,
+  }) {
+    final isAlarm = item.type == ItemType.alarm;
+    return Alert(
+      id: '${item.id}/$key',
+      at: at,
+      kind: isAlarm ? AlertKind.alarm : AlertKind.reminder,
+      title: item.title,
+      body: isAlarm
+          ? (snoozed ? 'Snoozed alarm' : 'Alarm')
+          : _body(item, at, due),
+      route: isAlarm ? '/alarms' : '/item/${item.id}',
+      itemId: item.id,
+      dueAt: due,
+      repeatDays: repeatDays,
+      soundUri: item.soundUri,
+    );
+  }
+
+  /// Says when the item is due as seen from the moment the alert appears.
+  String _body(Item item, DateTime at, DateTime? due) {
+    final place = item.location;
+    final where = place == null || place.isEmpty ? '' : ' · $place';
+    if (due == null) return 'Reminder$where';
+    final isEvent = item.type == ItemType.event;
+    if (item.isAllDay) {
+      return '${isEvent ? '' : 'Due '}${text.day(due, now: at)}$where'
+          .replaceFirst('Due T', 'Due t');
+    }
+    if (due == at) return '${isEvent ? 'Starts now' : 'Due now'}$where';
+    final when = dayOf(due) == dayOf(at)
+        ? 'at ${text.time(due)}'
+        : text
+            .dayAndTime(due, now: at)
+            .replaceFirst('Tomorrow, ', 'tomorrow at ')
+            .replaceFirst('Yesterday, ', 'yesterday at ');
+    return '${isEvent ? 'Starts' : 'Due'} $when$where';
+  }
+
+  /// One summary for each of the next seven mornings that has something in it.
+  /// The text is written again whenever an item changes.
+  Iterable<Alert> briefings(List<Item> open, int hour) sync* {
+    final tasks = open.where((i) =>
+        !i.isSubtask && (i.type == ItemType.task || i.type == ItemType.event));
+    final today = DateTime(now.year, now.month, now.day, hour);
+    final start = today.isAfter(now) ? 0 : 1;
+    for (var i = start; i < start + 7; i++) {
+      final at = DateTime(now.year, now.month, now.day + i, hour);
+      final due = [
+        for (final item in tasks)
+          if (item.timeOn(at) case final time?) (item: item, time: time),
+      ]..sort((a, b) => a.item.isAllDay == b.item.isAllDay
+          ? a.time.compareTo(b.time)
+          : (a.item.isAllDay ? 1 : -1));
+      final late = tasks.where((t) => t.isOverdueAt(dayOf(at))).length;
+      if (due.isEmpty && late == 0) continue;
+      final next = due.firstOrNull;
+      yield Alert(
+        id: 'briefing/${at.year}-${at.month}-${at.day}',
+        at: at,
+        kind: AlertKind.briefing,
+        title: due.isEmpty
+            ? '$late overdue'
+            : '${due.length} today${late == 0 ? '' : ', $late overdue'}',
+        body: next == null
+            ? 'Take a moment to plan ${late == 1 ? 'it' : 'them'}.'
+            : next.item.isAllDay
+                ? 'First: ${next.item.title}'
+                : 'First: ${next.item.title}, ${text.time(next.time)}',
+        route: '/',
+      );
+    }
+  }
+
+  /// Important tasks without a date are easy to forget. After two quiet days,
+  /// mention one of them, at most every second afternoon.
+  Iterable<Alert> nudges(List<Item> open) sync* {
+    final waiting = open
+        .where((i) =>
+            i.type == ItemType.task &&
+            !i.isSubtask &&
+            i.storedTime == null &&
+            ItemPriority.parse(i.priority) == ItemPriority.high)
+        .toList()
+      ..sort((a, b) => a.updatedAt.compareTo(b.updatedAt));
+    for (var i = 0; i < waiting.length && i < 3; i++) {
+      final item = waiting[i];
+      final quiet = DateTime.fromMillisecondsSinceEpoch(item.updatedAt)
+          .add(const Duration(days: 2));
+      final from = quiet.isAfter(now) ? quiet : now;
+      yield Alert(
+        id: 'nudge/${item.id}',
+        at: DateTime(from.year, from.month, from.day + 1 + 2 * i, 17),
+        kind: AlertKind.nudge,
+        title: item.title,
+        body: 'Still open, and marked important. Give it a date?',
+        route: '/item/${item.id}',
+        itemId: item.id,
+      );
+    }
+  }
+}

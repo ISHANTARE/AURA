@@ -1,41 +1,65 @@
+import 'dart:async';
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/providers.dart';
 import 'core/security/secret_store.dart';
-import 'features/reminders/data/services/notification_service.dart';
-import 'features/reminders/domain/services/notification_actions.dart';
+import 'core/settings/app_settings.dart';
+import 'features/reminders/data/alerts_channel.dart';
+import 'features/share/presentation/share_screen.dart';
+import 'sheet_app.dart';
 
+/// Android starts one of these four, each in an engine of its own.
 Future<void> main() async {
+  await _run(const AuraApp());
+  await const SecretStore().migrateLegacyKey();
+}
+
+/// The capture sheet over other apps.
+@pragma('vm:entry-point')
+Future<void> captureMain() => _run(const SheetApp(home: CaptureOverlay()));
+
+/// The page behind "Share to AURA".
+@pragma('vm:entry-point')
+Future<void> shareMain() => _run(const SheetApp(home: ShareScreen()));
+
+/// Saves the buttons pressed on notifications and plans the next alerts, while
+/// the app is closed. There is no screen.
+@pragma('vm:entry-point')
+Future<void> backgroundMain() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Startup watchdog (REL-04) guards against hanging async services on cold launch
+  _catchErrors();
+  final container = ProviderContainer(overrides: [await _loadPrefs()]);
   try {
-    await Future.any([
-      Future.wait([
-        const SecretStore().migrateLegacyKey(),
-        NotificationService().initialize(onAction: onNotificationAction),
-      ]),
-      Future.delayed(const Duration(seconds: 8)),
-    ]);
-  } catch (e) {
-    debugPrint('Startup initialization watchdog: $e');
+    final alerts = container.read(alertSyncProvider);
+    await alerts.followTimeZone();
+    await alerts.applyActions(container.read(itemServiceProvider));
+    await alerts.run();
+  } finally {
+    await container.read(databaseProvider).close();
+    await AlertsChannel.channel.invokeMethod('backgroundDone');
   }
+}
 
-  // Defer permission request to post-frame so the plugin context is fully
-  // bound - prevents NullPointerException on Android 16 cold launch.
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    try {
-      await NotificationService().requestPermissions();
-    } catch (e) {
-      debugPrint('Notification permissions deferred: $e');
-    }
-  });
+Future<void> _run(Widget app) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  _catchErrors();
+  runApp(ProviderScope(overrides: [await _loadPrefs()], child: app));
+}
 
-  runApp(
-    // ProviderScope is the root of Riverpod state management
-    const ProviderScope(
-      child: AuraApp(),
-    ),
-  );
+Future<Override> _loadPrefs() async =>
+    prefsProvider.overrideWithValue(await SharedPreferences.getInstance());
+
+/// Errors that nothing else handled go to the log, and the app goes on.
+/// Nothing is sent anywhere.
+void _catchErrors() {
+  PlatformDispatcher.instance.onError = (error, stack) {
+    FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack, library: 'AURA'));
+    return true;
+  };
 }

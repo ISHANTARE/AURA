@@ -1,0 +1,112 @@
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/time/time_text.dart';
+import '../../../database/app_database.dart';
+import '../../items/domain/item_service.dart';
+import '../data/alerts_channel.dart';
+import 'alert_planner.dart';
+
+/// Keeps the alerts on the phone equal to what the items ask for.
+///
+/// It always sends the complete list, so a missed call is repaired by the
+/// next one.
+class AlertSync {
+  AlertSync(
+    this._db, {
+    AlertsChannel channel = const AlertsChannel(),
+    DateTime Function() now = DateTime.now,
+  })  : _channel = channel,
+        _now = now;
+
+  static const String keyBriefing = 'BRIEFING_ENABLED';
+  static const String keyBriefingHour = 'BRIEFING_HOUR';
+  static const String keyNudges = 'NUDGES_ENABLED';
+
+  /// Written by the app, because background work cannot see the setting.
+  static const String key24Hour = 'USE_24_HOUR';
+
+  final AppDatabase _db;
+  final AlertsChannel _channel;
+  final DateTime Function() _now;
+
+  Future<void> _last = Future.value();
+
+  /// Plans again and hands the result to Android. [closed] are items whose
+  /// notifications are no longer needed.
+  Future<void> run([Set<String> closed = const {}]) {
+    // One at a time, or an older plan could arrive last.
+    final next = _last.then((_) => _run(closed));
+    _last = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  Future<void> _run(Set<String> closed) async {
+    final prefs = await SharedPreferences.getInstance();
+    final alerts = planAlerts(
+      items: await _db.itemDao.getAllActive(),
+      reminders: await _db.itemDao.getAllReminders(),
+      now: _now(),
+      text: TimeText(use24Hour: prefs.getBool(key24Hour) ?? true),
+      preferences: AlertPreferences(
+        briefing: prefs.getBool(keyBriefing) ?? true,
+        briefingHour: prefs.getInt(keyBriefingHour) ?? 7,
+        nudges: prefs.getBool(keyNudges) ?? true,
+      ),
+    );
+    await _channel.replaceAll(alerts, closed: closed);
+  }
+
+  /// Saves what the user pressed on notifications.
+  Future<void> applyActions(ItemService items) async {
+    final actions = await _channel.pendingActions();
+    for (final action in actions) {
+      try {
+        switch (action.type) {
+          case 'done':
+            await items.complete(action.itemId, occurrence: action.dueAt);
+          case 'snooze':
+            await items.snooze(action.itemId, action.until ?? _now());
+        }
+      } catch (e) {
+        // The item was deleted in the meantime.
+        debugPrint('Notification button ignored: $e');
+      }
+    }
+    if (actions.isNotEmpty) {
+      await _channel.confirmActions(actions.map((a) => a.id));
+    }
+  }
+
+  /// After a journey, 7 o'clock should still mean 7 o'clock.
+  Future<void> followTimeZone() async {
+    final items = await _db.itemDao.getAllActive();
+    final columns = <(Item, String, int)>[
+      for (final item in items)
+        for (final (name, ms) in [
+          ('fire_at', item.fireAt),
+          ('deadline', item.deadline),
+          ('start_time', item.startTime),
+          ('end_time', item.endTime),
+        ])
+          if (ms != null) (item, name, ms),
+    ];
+    final moved = await _channel.followTimeZone(
+        [for (final c in columns) DateTime.fromMillisecondsSinceEpoch(c.$3)]);
+    if (moved == null) return;
+    await _db.transaction(() async {
+      for (final (i, (item, column, _)) in columns.indexed) {
+        await _db.customUpdate(
+          'UPDATE items SET $column = ? WHERE id = ?',
+          variables: [
+            Variable(moved[i].millisecondsSinceEpoch),
+            Variable(item.id),
+          ],
+          updates: {_db.items},
+        );
+      }
+    });
+    await run();
+  }
+}
