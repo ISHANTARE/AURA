@@ -16,10 +16,13 @@ import 'package:aura/core/constants/colors.dart';
 import 'package:aura/core/constants/typography.dart';
 import 'package:aura/core/router/app_router.dart';
 import 'package:aura/core/security/secret_store.dart';
+import 'package:aura/core/services/permission_rationale_service.dart';
+import 'package:aura/core/services/voice_consent.dart';
 import 'package:aura/core/theme/theme_provider.dart';
 import 'package:aura/core/providers/providers.dart';
 import 'package:aura/platform/overlay_channel.dart';
 import 'package:aura/features/reminders/data/services/notification_service.dart';
+import 'package:aura/features/settings/presentation/screens/privacy_policy_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -62,6 +65,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String _selectedAlarmSoundUri = '';
   String _selectedNotificationSoundTitle = 'System Default Notification';
   String _selectedNotificationSoundUri = '';
+  bool _voiceConsent = false;
   bool _obscureKey = true;
   bool _isLoading = true;
 
@@ -74,7 +78,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
     final apiKey = await SecretStore().readApiKey();
+    final voiceConsent = await VoiceConsent.isGiven();
     setState(() {
+      _voiceConsent = voiceConsent;
       _userNameController.text = prefs.getString('USER_NAME') ?? '';
       _apiKeyController.text = apiKey;
       _baseUrlController.text =
@@ -977,6 +983,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   error: (e, s) => const SizedBox.shrink(),
                 );
               },
+            ),
+            const SizedBox(height: 24),
+
+            const _SettingsSectionHeader(title: 'PRIVACY'),
+            const SizedBox(height: 12),
+
+            Material(
+              color: cardBg,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: borderColor, width: 2),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: Text('Voice and AI', style: AuraTypography.cardTitle.copyWith(color: textPrimary)),
+                    subtitle: Text(
+                      'Speech goes to your phone\'s speech service, and the text to your AI provider. When off, you can still type.',
+                      style: AuraTypography.bodySmall.copyWith(color: textSecondary),
+                    ),
+                    value: _voiceConsent,
+                    onChanged: (given) async {
+                      if (given) {
+                        given = await PermissionRationaleService.ensureVoiceConsent(context);
+                      } else {
+                        await VoiceConsent.set(false);
+                      }
+                      if (mounted) setState(() => _voiceConsent = given);
+                    },
+                  ),
+                  ListTile(
+                    title: Text('Privacy policy', style: AuraTypography.cardTitle.copyWith(color: textPrimary)),
+                    trailing: Icon(LucideIcons.chevronRight, color: textSecondary),
+                    onTap: () => PrivacyPolicyScreen.open(context),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 24),
 

@@ -39,6 +39,9 @@ http.Response _okIntent(Map<String, dynamic> intent) => http.Response(
       headers: {'content-type': 'application/json'},
     );
 
+/// Settings of a user who agreed to AI processing.
+const agreed = <String, Object>{'VOICE_CONSENT_GIVEN': true};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -68,7 +71,7 @@ void main() {
 
     /// Runs one capture with [saved] settings and returns the request sent.
     Future<http.Request> requestFor(Map<String, Object> saved) async {
-      SharedPreferences.setMockInitialValues(saved);
+      SharedPreferences.setMockInitialValues({...agreed, ...saved});
       mockSecureStorage(apiKey: 'test-key');
       late http.Request sent;
       await LlmApiDataSource(client: MockClient((request) async {
@@ -83,6 +86,19 @@ void main() {
 
     const geminiChat = 'https://generativelanguage.googleapis.com'
         '/v1beta/openai/chat/completions';
+
+    test('nothing is sent before the user agrees to it', () async {
+      SharedPreferences.setMockInitialValues({});
+      mockSecureStorage(apiKey: 'test-key');
+      final ds = LlmApiDataSource(
+          client: MockClient((_) async => fail('text was sent')));
+
+      final outcome = await ds.extractIntentWithMeta(transcript: 'buy milk');
+
+      expect(outcome.usedLocalFallback, isTrue);
+      expect(outcome.fallbackNotice, contains('Settings'));
+      expect(outcome.fallbackNotice, isNot(contains('error')));
+    });
 
     test('default address has no double slash', () async {
       expect((await requestFor({})).url.toString(), geminiChat);
@@ -131,7 +147,7 @@ void main() {
 
     test("Gemini's 400 for a wrong key is reported as a key problem",
         () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(agreed);
       mockSecureStorage(apiKey: 'bad-key');
       final ds = LlmApiDataSource(
         client: MockClient((_) async => http.Response(
@@ -148,7 +164,7 @@ void main() {
 
     test('401 → throws LlmApiException(auth), never silently falls back',
         () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(agreed);
       mockSecureStorage(apiKey: 'bad-key');
 
       final ds = LlmApiDataSource(
@@ -165,7 +181,7 @@ void main() {
     });
 
     test('404 → throws LlmApiException(modelNotFound)', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(agreed);
       mockSecureStorage(apiKey: 'k');
 
       final ds = LlmApiDataSource(
@@ -180,7 +196,7 @@ void main() {
     });
 
     test('500 → falls back to local parser with a visible notice', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(agreed);
       mockSecureStorage(apiKey: 'k');
 
       var calls = 0;
@@ -198,7 +214,7 @@ void main() {
     });
 
     test('success → parsed IntentResult with no fallback notice', () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues(agreed);
       mockSecureStorage(apiKey: 'k');
 
       String? capturedAuthHeader;
@@ -238,6 +254,7 @@ void main() {
 
     test('user prefs override defaults for base URL and model', () async {
       SharedPreferences.setMockInitialValues({
+        ...agreed,
         'LLM_BASE_URL': 'https://api.groq.com/openai/v1',
         'LLM_MODEL': 'openai/gpt-oss-20b',
       });

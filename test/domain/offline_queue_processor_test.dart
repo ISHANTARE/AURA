@@ -51,7 +51,7 @@ void main() {
   });
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'VOICE_CONSENT_GIVEN': true});
     db = AppDatabase.forTesting(NativeDatabase.memory());
     queueDao = OfflineQueueDao(db);
     workspaceDao = WorkspaceDao(db);

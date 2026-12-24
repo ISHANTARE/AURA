@@ -1,41 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'voice_consent.dart';
+
 /// Service providing user-friendly rationale dialogs before requesting runtime permissions.
 class PermissionRationaleService {
-  /// Request microphone permission with prior rationale dialog if needed.
-  static Future<bool> requestMicrophoneWithRationale(BuildContext context) async {
-    final status = await Permission.microphone.status;
-    if (status.isGranted) return true;
-
+  /// Explain where speech goes and ask for consent, unless already given.
+  ///
+  /// Only "Agree" counts as consent. Closing the dialog does not.
+  static Future<bool> ensureVoiceConsent(BuildContext context) async {
+    if (await VoiceConsent.isGiven()) return true;
     if (!context.mounted) return false;
 
-    if (status.isDenied) {
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Microphone Access Needed'),
-          content: const Text(
-            'AURA uses your microphone for voice commands, fast task capture, and alarms.\n\n'
-            'Audio is transcribed on-device and never saved or transmitted externally.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Not Now'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Continue'),
-            ),
-          ],
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Before you speak'),
+        content: const SingleChildScrollView(
+          child: Text(VoiceConsent.disclosure),
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Agree'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true) return false;
+    await VoiceConsent.set(true);
+    return true;
+  }
 
-      if (proceed != true) return false;
-      final result = await Permission.microphone.request();
-      return result.isGranted;
-    }
+  /// Ask for consent to voice processing, then request the microphone.
+  static Future<bool> requestMicrophoneWithRationale(BuildContext context) async {
+    if (!await ensureVoiceConsent(context)) return false;
+
+    final status = await Permission.microphone.status;
+    if (status.isGranted) return true;
+    if (!context.mounted) return false;
 
     if (status.isPermanentlyDenied) {
       await _showOpenSettingsDialog(

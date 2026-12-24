@@ -4,17 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aura/core/config/ai_providers.dart';
 import 'package:aura/core/providers/providers.dart';
+import 'package:aura/core/services/voice_consent.dart';
+import 'package:aura/features/settings/presentation/screens/privacy_policy_screen.dart';
 import 'package:aura/features/settings/presentation/screens/settings_screen.dart';
+
+import '../helpers/fonts.dart';
 
 void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-    GoogleFonts.config.allowRuntimeFetching = false;
   });
+
+  setUp(holdBackDownloadedFonts);
 
   Future<void> openSettings(
       WidgetTester tester, Map<String, Object> saved) async {
@@ -61,6 +65,50 @@ void main() {
         findsOneWidget);
     expect(find.textContaining('gemini-2.0'), findsNothing);
     expect(find.textContaining('Gemini 2.0'), findsNothing);
+    await closeSettings(tester);
+  });
+
+  testWidgets('consent to voice and AI processing can be withdrawn',
+      (tester) async {
+    await openSettings(tester, {'VOICE_CONSENT_GIVEN': true});
+
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Voice and AI'));
+    await tester.pumpAndSettle();
+
+    expect(await VoiceConsent.isGiven(), isFalse);
+    await closeSettings(tester);
+  });
+
+  testWidgets('switching voice and AI on shows the full explanation first',
+      (tester) async {
+    await openSettings(tester, {});
+    final toggle = find.widgetWithText(SwitchListTile, 'Voice and AI');
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text(VoiceConsent.disclosure), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(await VoiceConsent.isGiven(), isFalse);
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Agree'));
+    await tester.pumpAndSettle();
+    expect(await VoiceConsent.isGiven(), isTrue);
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    await closeSettings(tester);
+  });
+
+  testWidgets('links to the privacy policy', (tester) async {
+    await openSettings(tester, {});
+
+    await tester.tap(find.widgetWithText(ListTile, 'Privacy policy'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
     await closeSettings(tester);
   });
 

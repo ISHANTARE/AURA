@@ -3,6 +3,9 @@ import 'workspace_match_result.dart';
 
 enum CaptureStatus {
   idle,
+
+  /// Waiting for the user to agree to voice processing. The microphone is off.
+  consentNeeded,
   starting,
   listening,
   autoStopped,

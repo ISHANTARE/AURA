@@ -6,13 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:aura/core/providers/providers.dart';
 import 'package:aura/features/capture/domain/entities/capture_state.dart';
 import 'package:aura/features/capture/presentation/providers/capture_provider.dart';
 import 'package:aura/features/capture/presentation/screens/floating_capture_overlay_screen.dart';
 import 'package:aura/features/capture/presentation/widgets/voice_capture_overlay.dart';
+
+import '../helpers/fonts.dart';
 
 /// MainActivity builds this screen in a hidden, pre-warmed engine on every
 /// launch, so building it must never open the microphone. Only the native
@@ -62,8 +63,8 @@ void main() {
   setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
 
   setUp(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
-    SharedPreferences.setMockInitialValues({});
+    holdBackDownloadedFonts();
+    SharedPreferences.setMockInitialValues({'VOICE_CONSENT_GIVEN': true});
     speechCalls = [];
 
     final messenger =

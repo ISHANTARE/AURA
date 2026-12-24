@@ -1,17 +1,5 @@
 # AURA Privacy Policy
 
-> **Draft of 24 December 2026. Not ready to publish.** This note is for the project owner. Remove it before publishing.
->
-> The text describes how version 2.1.1 handles data. Before it goes public:
->
-> 1. **Fix K-03.** The microphone can currently start when the app is opened, so the first sentence of "Your voice" is not yet true.
-> 2. **Fix K-58, K-59 and K-131.** The API key can be stored unencrypted, sent to the wrong provider, or sent over an unprotected connection.
-> 3. **Add a contact email address** and an effective date.
-> 4. **Decide** how long deleted items are kept (K-88) and what Google backup may contain (K-42), then update those sections.
-> 5. Publish it as a web page and link it inside the app (K-08).
->
-> The issues are described in [docs/known-issues.md](docs/known-issues.md).
-
 **Effective date:** to be set
 
 AURA is a personal assistant app for Android by Ishan Tare. This policy explains what happens to your data when you use it.
@@ -37,13 +25,15 @@ The database is protected by Android, which keeps other apps out. It is not sepa
 
 ## Your voice
 
-AURA uses the microphone when you start a voice capture. The sound goes to the speech recognition service on your phone, which is usually Google's. **That service may send the recording over the internet** to turn it into text. Its provider's privacy policy applies.
+AURA asks for your agreement before your first voice capture. Until you agree, it does not use the microphone or send anything to an AI provider, and you can still type. You can change your mind in Settings, under Privacy.
+
+AURA uses the microphone only while you are making a voice capture. The sound goes to the speech recognition service on your phone, which is usually Google's. **That service may send the recording over the internet** to turn it into text. Its provider's privacy policy applies.
 
 AURA does not save sound recordings.
 
 ## AI processing
 
-If you have added an API key, AURA sends the following from your phone directly to the provider you chose, such as Google Gemini, Groq, OpenRouter or NVIDIA:
+If you have agreed and added an API key, AURA sends the following from your phone directly to the provider you chose, such as Google Gemini, Groq, OpenRouter or NVIDIA:
 
 - the text of what you said or typed,
 - the names of your workspaces,
@@ -51,7 +41,7 @@ If you have added an API key, AURA sends the following from your phone directly 
 
 It is used to work out what you want to save. The provider handles it under its own terms. **Some providers, including Google on its free tier, may use this text to improve their products, and people may read it.** Do not dictate anything you would not want them to see.
 
-If you have not added a key, the text is processed on your phone. If you are offline, it is stored on your phone and processed when you are connected again.
+If you have not agreed or not added a key, the text is processed on your phone. If you are offline, it is stored on your phone and processed when you are connected again.
 
 ## Sharing to AURA
 

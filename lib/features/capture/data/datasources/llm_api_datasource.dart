@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/config/ai_providers.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/security/secret_store.dart';
+import '../../../../core/services/voice_consent.dart';
 import '../../domain/entities/intent_result.dart';
 import '../../domain/services/local_intent_parser.dart';
 
@@ -219,6 +220,11 @@ OUTPUT SCHEMA:
         fallbackNotice: 'No API key set — using offline parser. '
             'Add a key in Settings → AI Engine for full AI parsing.',
       );
+    }
+
+    if (!await VoiceConsent.isGiven()) {
+      return _localFallback(transcript, userWorkspaces,
+          'AI is off, so this was read on your phone. Turn it on in Settings → Privacy.');
     }
 
     final userPrompt = _buildUserPrompt(transcript, userWorkspaces);

@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/constants/spacing.dart';
 import '../../../../core/constants/typography.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/services/voice_consent.dart';
+import '../../../settings/presentation/screens/privacy_policy_screen.dart';
 import '../../domain/entities/capture_state.dart';
 import '../providers/capture_provider.dart';
 import 'confirmation_box.dart';
@@ -155,6 +158,10 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
           top: false,
           child: Builder(
             builder: (context) {
+              if (captureState.status == CaptureStatus.consentNeeded) {
+                return _buildConsent();
+              }
+
               if (captureState.status == CaptureStatus.confirming) {
                 return ConfirmationBox(state: captureState);
               }
@@ -232,6 +239,53 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
         ),
       ),
     );
+  }
+
+  Widget _buildConsent() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Before you speak', style: AuraTypography.cardTitle),
+        const SizedBox(height: AuraSpacing.sm),
+        Flexible(
+          child: SingleChildScrollView(
+            child: Text(VoiceConsent.disclosure, style: AuraTypography.body),
+          ),
+        ),
+        TextButton(
+          onPressed: () => PrivacyPolicyScreen.open(context),
+          child: const Text('Privacy policy'),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: () =>
+                  ref.read(captureProvider.notifier).switchToTextInput(),
+              child: const Text('Not now'),
+            ),
+            const SizedBox(width: AuraSpacing.sm),
+            FilledButton(onPressed: _agree, child: const Text('Agree')),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _agree() async {
+    final notifier = ref.read(captureProvider.notifier);
+    await VoiceConsent.set(true);
+    // Android does not deliver permission results to the orb's activity, so
+    // only the sheet inside the app can ask for the microphone.
+    if (widget.autoStart) {
+      try {
+        await Permission.microphone.request();
+      } catch (e) {
+        debugPrint('Microphone request failed: $e');
+      }
+    }
+    if (mounted) await notifier.startCapture();
   }
 
   Widget _buildTopRow(CaptureState state) {
@@ -626,6 +680,7 @@ class _VoiceCaptureOverlayState extends ConsumerState<VoiceCaptureOverlay>
         return 'ERROR';
       case CaptureStatus.textInput:
         return 'TYPE INPUT';
+      case CaptureStatus.consentNeeded:
       case CaptureStatus.idle:
         return 'IDLE';
     }

@@ -13,6 +13,7 @@ import 'package:aura/core/constants/spacing.dart';
 import 'package:aura/core/constants/typography.dart';
 import 'package:aura/core/providers/providers.dart';
 import 'package:aura/core/router/app_router.dart';
+import 'package:aura/features/settings/presentation/screens/privacy_policy_screen.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
@@ -319,7 +320,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 await Permission.scheduleExactAlarm.request();
               },
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: () => PrivacyPolicyScreen.open(context),
+              child: const Text('Privacy policy'),
+            ),
+            const SizedBox(height: 12),
 
             SizedBox(
               width: double.infinity,

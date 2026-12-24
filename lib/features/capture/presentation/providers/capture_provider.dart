@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/providers/providers.dart';
 import '../../../../core/services/connectivity_service.dart';
+import '../../../../core/services/voice_consent.dart';
 import '../../../../platform/speech_channel.dart';
 import '../../data/datasources/llm_api_datasource.dart';
 import '../../domain/entities/capture_state.dart';
@@ -127,9 +128,14 @@ class CaptureNotifier extends StateNotifier<CaptureState> {
     // Optional user override; null ⇒ recognizer follows the device locale.
     final prefs = await SharedPreferences.getInstance();
     final localeId = prefs.getString(kVoiceLocalePrefKey);
+    final hasConsent = await VoiceConsent.isGiven();
 
     // Cancelled while we were preparing: the microphone must stay off.
     if (!mounted || state.status != CaptureStatus.starting) return;
+    if (!hasConsent) {
+      state = const CaptureState(status: CaptureStatus.consentNeeded);
+      return;
+    }
 
     final success = await _speechChannel.startListening(localeId: localeId);
     if (!mounted || state.status != CaptureStatus.starting) {

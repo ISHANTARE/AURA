@@ -58,6 +58,9 @@ void main() {
 
       // Should advance to slide 2 (Permissions for AURA)
       expect(find.text('Permissions for AURA'), findsOneWidget);
+
+      // The policy can be read before granting anything.
+      expect(find.text('Privacy policy'), findsOneWidget);
     });
   });
 }

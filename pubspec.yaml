@@ -69,3 +69,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+    # Shown inside the app: see privacy_policy_screen.dart.
+    - PRIVACY_POLICY.md
