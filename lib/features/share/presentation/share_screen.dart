@@ -45,6 +45,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   /// The text of a picture or the title of a page is still on its way.
   bool _isReading = false;
 
+  /// Ends when the pictures have been read.
+  Future<void> _pictures = Future.value();
+
   @override
   void initState() {
     super.initState();
@@ -72,14 +75,15 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
         notes: text,
       );
     });
-    await _readMore(content, text, link);
-    if (mounted) setState(() => _isReading = false);
-  }
-
-  Future<void> _readMore(SharedContent content, String text, Uri? link) async {
+    _pictures = _readPictures(content);
     if (link != null && content.subject.isEmpty && _isOnlyLink(text, link)) {
       _suggestTitle(await ref.read(pageTitleProvider).of(link));
     }
+    await _pictures;
+    if (mounted) setState(() => _isReading = false);
+  }
+
+  Future<void> _readPictures(SharedContent content) async {
     for (final file in content.files) {
       if (!file.mimeType.startsWith('image/')) continue;
       final words = await ref.read(imageTextProvider).read(file.path);
@@ -125,9 +129,11 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   Future<void> _fillIn() async {
     // The answer would overwrite what is typed while it is on its way.
     FocusScope.of(context).unfocus();
+    setState(() => _isBusy = true);
+    await _pictures;
+    if (!mounted) return;
     final before = _draft;
     final text = '${_draft.title}\n${_draft.notes ?? ''}'.trim();
-    setState(() => _isBusy = true);
     String? problem;
     try {
       final workspaces = await ref.read(databaseProvider).workspaceDao.getAll();
@@ -149,6 +155,8 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
           allDay: hasTime ? null : before.allDay,
           recurrence: hasTime ? null : before.recurrence,
           place: draft.place ?? before.place,
+          priority:
+              before.priority == ItemPriority.medium ? null : before.priority,
           reminders: draft.reminders ?? before.reminders,
         );
         _titleTouched = _isTouched = true;
@@ -171,8 +179,13 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   Future<void> _save() async {
     if (_isBusy) return;
-    if (_draft.missing case final missing?) return showDone(context, missing);
     setState(() => _isBusy = true);
+    await _pictures;
+    if (!mounted) return;
+    if (_draft.missing case final missing?) {
+      setState(() => _isBusy = false);
+      return showDone(context, missing);
+    }
     final files = AttachmentStore(ref.read(databaseProvider));
     final service = ref.read(itemServiceProvider);
     final item = await attempt(context, () async {
@@ -197,7 +210,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   Future<void> _close() async {
     if (_isTouched &&
         !await confirm(context,
-            title: 'Discard this ${_draft.type.label.toLowerCase()}?',
+            title: _draft.discardQuestion,
             text: 'It has not been saved yet.',
             action: 'Discard',
             cancel: 'Keep editing')) {

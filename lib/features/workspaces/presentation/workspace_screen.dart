@@ -73,6 +73,17 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
     await change;
   }
 
+  Future<void> _archive(Workspace w) {
+    final service = ref.read(workspaceServiceProvider);
+    final wasArchived = w.isArchived;
+    return changeWithUndo(context,
+        wasArchived ? '${w.name} is back' : '${w.name} is in the archive',
+        () async {
+      await service.setArchived(w.id, archived: !wasArchived);
+      return () => service.setArchived(w.id, archived: wasArchived);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final workspace = ref.watch(_workspaceProvider(id));
@@ -113,59 +124,27 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           ],
         ),
         actions: [
-          MenuAnchor(
-            builder: (context, menu, _) => IconButton(
-              tooltip: 'Add',
-              icon: const Icon(Icons.add),
-              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          ActionMenu(tooltip: 'Add', icon: Icons.add, actions: [
+            for (final type in [ItemType.task, ItemType.event, ItemType.note])
+              (
+                type.icon,
+                'New ${type.label.toLowerCase()}',
+                () => context.push('/new?type=${type.name}&workspace=$id'),
+              ),
+          ]),
+          ActionMenu(tooltip: 'More', icon: Icons.more_vert, actions: [
+            (
+              Icons.edit_outlined,
+              'Edit',
+              () => showWorkspaceEditor(context, workspace: w),
             ),
-            menuChildren: [
-              for (final type in [ItemType.task, ItemType.event, ItemType.note])
-                MenuItemButton(
-                  leadingIcon: Icon(type.icon),
-                  onPressed: () =>
-                      context.push('/new?type=${type.name}&workspace=$id'),
-                  child: Text('New ${type.label.toLowerCase()}'),
-                ),
-            ],
-          ),
-          MenuAnchor(
-            builder: (context, menu, _) => IconButton(
-              tooltip: 'More',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+            (
+              w.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+              w.isArchived ? 'Bring back' : 'Archive',
+              () => _archive(w),
             ),
-            menuChildren: [
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.edit_outlined),
-                onPressed: () => showWorkspaceEditor(context, workspace: w),
-                child: const Text('Edit'),
-              ),
-              MenuItemButton(
-                leadingIcon: Icon(w.isArchived
-                    ? Icons.unarchive_outlined
-                    : Icons.archive_outlined),
-                onPressed: () {
-                  final service = ref.read(workspaceServiceProvider);
-                  final wasArchived = w.isArchived;
-                  changeWithUndo(
-                      context,
-                      wasArchived
-                          ? '${w.name} is back'
-                          : '${w.name} is in the archive', () async {
-                    await service.setArchived(id, archived: !wasArchived);
-                    return () => service.setArchived(id, archived: wasArchived);
-                  });
-                },
-                child: Text(w.isArchived ? 'Bring back' : 'Archive'),
-              ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(w, count),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
+            (Icons.delete_outline, 'Delete', () => _delete(w, count)),
+          ]),
         ],
       ),
       body: Live(items, builder: (items) {

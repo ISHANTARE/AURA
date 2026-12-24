@@ -14,6 +14,7 @@ Future<String?> showWorkspaceEditor(BuildContext context,
         {Workspace? workspace}) =>
     showSheet<String>(
       context,
+      holdsWork: true,
       builder: (_) => _WorkspaceEditor(workspace: workspace),
     );
 
@@ -32,6 +33,14 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   late IconData _icon = widget.workspace?.icon ?? Icons.folder_outlined;
   String? _problem;
   bool _isSaving = false;
+
+  bool get _isChanged {
+    final (name, before) = (_name.text.trim(), widget.workspace);
+    if (before == null) return name.isNotEmpty;
+    return name != before.name ||
+        _color != before.colorHex ||
+        _icon != before.icon;
+  }
 
   @override
   void dispose() {
@@ -72,83 +81,93 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = colorFromHex(_color);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-          Gaps.l, 0, Gaps.l, Gaps.l + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              WorkspaceBadge(icon: _icon, color: color),
-              const SizedBox(width: Gaps.m),
-              Expanded(
-                child: Text(
-                    widget.workspace == null
-                        ? 'New workspace'
-                        : 'Edit workspace',
-                    style: theme.textTheme.titleLarge),
-              ),
-            ],
-          ),
-          const SizedBox(height: Gaps.l),
-          Named(
-            'Name',
-            child: TextField(
-              controller: _name,
-              autofocus: widget.workspace == null,
-              maxLength: 40,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                  hintText: 'Name',
-                  counterText: '',
-                  errorText: _problem,
-                  errorMaxLines: 3),
-              onChanged: (_) => setState(() => _problem = null),
+    return LeaveGuard(
+      isUnsaved: _isChanged,
+      onLeave: () => confirm(context,
+          title: widget.workspace == null
+              ? 'Discard this workspace?'
+              : 'Discard your changes?',
+          text: 'It has not been saved yet.',
+          action: 'Discard',
+          cancel: 'Keep editing'),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(Gaps.l, 0, Gaps.l,
+            Gaps.l + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                WorkspaceBadge(icon: _icon, color: color),
+                const SizedBox(width: Gaps.m),
+                Expanded(
+                  child: Text(
+                      widget.workspace == null
+                          ? 'New workspace'
+                          : 'Edit workspace',
+                      style: theme.textTheme.titleLarge),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: Gaps.l),
-          Text('Colour', style: theme.textTheme.labelMedium),
-          Wrap(
-            children: [
-              for (final MapEntry(key: hex, value: name)
-                  in workspaceColors.entries)
-                _Choice(
-                  label: 'Colour: $name',
-                  isSelected: hex == _color,
-                  onTap: () => setState(() => _color = hex),
-                  // The line keeps pale colours apart from a white sheet.
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: theme.colorScheme.outline),
+            const SizedBox(height: Gaps.l),
+            Named(
+              'Name',
+              child: TextField(
+                controller: _name,
+                autofocus: widget.workspace == null,
+                maxLength: 40,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                    hintText: 'Name',
+                    counterText: '',
+                    errorText: _problem,
+                    errorMaxLines: 3),
+                onChanged: (_) => setState(() => _problem = null),
+              ),
+            ),
+            const SizedBox(height: Gaps.l),
+            Text('Colour', style: theme.textTheme.labelMedium),
+            Wrap(
+              children: [
+                for (final MapEntry(key: hex, value: name)
+                    in workspaceColors.entries)
+                  _Choice(
+                    label: 'Colour: $name',
+                    isSelected: hex == _color,
+                    onTap: () => setState(() => _color = hex),
+                    // The line keeps pale colours apart from a white sheet.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: theme.colorScheme.outline),
+                      ),
+                      child: CircleAvatar(
+                          radius: 14, backgroundColor: colorFromHex(hex)),
                     ),
-                    child: CircleAvatar(
-                        radius: 14, backgroundColor: colorFromHex(hex)),
                   ),
-                ),
-            ],
-          ),
-          const SizedBox(height: Gaps.m),
-          Text('Icon', style: theme.textTheme.labelMedium),
-          Wrap(
-            children: [
-              for (final MapEntry(:key, :value) in workspaceIcons.entries)
-                _Choice(
-                  label: 'Icon: $key',
-                  isSelected: value == _icon,
-                  onTap: () => setState(() => _icon = value),
-                  child: Icon(value),
-                ),
-            ],
-          ),
-          const SizedBox(height: Gaps.l),
-          FilledButton(
-            onPressed: _name.text.trim().isEmpty ? null : _save,
-            child: Text(widget.workspace == null ? 'Create' : 'Save'),
-          ),
-        ],
+              ],
+            ),
+            const SizedBox(height: Gaps.m),
+            Text('Icon', style: theme.textTheme.labelMedium),
+            Wrap(
+              children: [
+                for (final MapEntry(:key, :value) in workspaceIcons.entries)
+                  _Choice(
+                    label: 'Icon: $key',
+                    isSelected: value == _icon,
+                    onTap: () => setState(() => _icon = value),
+                    child: Icon(value),
+                  ),
+              ],
+            ),
+            const SizedBox(height: Gaps.l),
+            FilledButton(
+              onPressed: _name.text.trim().isEmpty ? null : _save,
+              child: Text(widget.workspace == null ? 'Create' : 'Save'),
+            ),
+          ],
+        ),
       ),
     );
   }

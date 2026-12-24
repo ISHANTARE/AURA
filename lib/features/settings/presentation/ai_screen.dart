@@ -7,12 +7,12 @@ import '../../../core/config/ai_settings.dart';
 import '../../../core/navigation/leave_guard.dart';
 import '../../../core/security/secret_store.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/choice_sheet.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../capture/data/ai_client.dart';
 import '../../capture/domain/capture_consent.dart';
 import '../../capture/presentation/capture_controller.dart';
-import 'choice_sheet.dart';
 
 final secretStoreProvider = Provider((ref) => const SecretStore());
 

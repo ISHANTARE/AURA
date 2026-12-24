@@ -100,7 +100,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget _reminders() {
     final status = ref.watch(alertStatusProvider).valueOrNull;
     final alerts = ref.read(alertStatusProvider.notifier);
-    final isReady = status?.isReady ?? true;
+    final isReady =
+        status == null || status.notifications && status.exactAlarms;
     return _Page(
       step: 2,
       icon: Icons.notifications_outlined,

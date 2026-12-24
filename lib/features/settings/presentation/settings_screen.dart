@@ -15,6 +15,7 @@ import '../../../core/theme/accent.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/version.dart';
+import '../../../core/widgets/choice_sheet.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../capture/domain/capture_consent.dart';
@@ -24,7 +25,6 @@ import '../../reminders/data/alerts_channel.dart';
 import '../../reminders/presentation/alert_status.dart';
 import '../domain/app_reset.dart';
 import '../domain/backup.dart';
-import 'choice_sheet.dart';
 
 final orbProvider = Provider((ref) => const OrbChannel());
 

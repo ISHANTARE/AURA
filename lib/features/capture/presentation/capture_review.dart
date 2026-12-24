@@ -47,13 +47,26 @@ class CaptureReviewView extends ConsumerWidget {
         },
         const SizedBox(height: Gaps.s),
         TextButton(
-          onPressed: () => ref.read(captureProvider.notifier).edit(review.text),
+          onPressed: () async {
+            final capture = ref.read(captureProvider.notifier);
+            if (!ref.read(isCorrectedProvider) ||
+                await mayLoseCorrections(context)) {
+              capture.edit(review.text);
+            }
+          },
           child: const Text('Say it differently'),
         ),
       ],
     );
   }
 }
+
+/// Asks before corrections are thrown away.
+Future<bool> mayLoseCorrections(BuildContext context) => confirm(context,
+    title: 'Discard your changes?',
+    text: 'Only the words you said are kept.',
+    action: 'Discard',
+    cancel: 'Keep editing');
 
 class _Title extends StatelessWidget {
   const _Title(this.text);

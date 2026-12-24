@@ -145,7 +145,7 @@ void main() {
       phone.route = '/';
       await phone.call('aura/navigation', 'routeWaiting');
       await settle(tester);
-      expect(find.text('Discard this task?'), findsOneWidget);
+      expect(find.text('Discard “Half”?'), findsOneWidget);
       await tap(tester, 'Keep editing');
       expect(find.text('Half'), findsOneWidget);
       expect(await db.itemDao.getAllActive(), hasLength(1));
@@ -566,6 +566,25 @@ void main() {
     expect(find.text('On the day, 1 day before'), findsOneWidget);
     final id = (await parent(db)).id;
     expect(await db.itemDao.reminderMinutes(id).get(), [0, 1440]);
+    await closeApp(tester);
+  });
+
+  testWidgets('"Every month" keeps the chosen day in a short month',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      await ItemService(db,
+              onChanged: (_) async {}, now: () => DateTime(2026, 2, 10))
+          .create(ItemDraft(
+              type: ItemType.task,
+              title: 'Rent',
+              time: DateTime(2026, 2, 28, 9),
+              recurrence: Recurrence.monthly(31)));
+    });
+    await tap(tester, 'Rent');
+    await tap(tester, 'Repeat');
+    final choice = find.widgetWithText(ListTile, 'Every month on day 31',
+        skipOffstage: false);
+    expect(tester.widget<ListTile>(choice).selected, isTrue);
     await closeApp(tester);
   });
 

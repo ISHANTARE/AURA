@@ -67,10 +67,18 @@ class CapturePreparing extends CaptureState {
 /// Nothing is going on: the user can speak or type. [problem] says why the
 /// last attempt ended here.
 class CaptureReady extends CaptureState {
-  const CaptureReady({this.text = '', this.problem, this.needsConsent = false});
+  const CaptureReady({
+    this.text = '',
+    this.problem,
+    this.isRefused = false,
+    this.needsConsent = false,
+  });
 
   final String text;
   final String? problem;
+
+  /// Only the settings of the phone can allow the microphone now.
+  final bool isRefused;
 
   /// The user has to agree before the microphone may be used.
   final bool needsConsent;
@@ -180,8 +188,10 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     }
     if (!await ref.read(microphoneProvider)()) {
       if (_isCurrent(turn)) {
-        _fail('AURA may not use the microphone. You can type instead, or '
-            'allow it in the settings of the phone.');
+        _fail(
+            'AURA may not use the microphone. You can type instead, or '
+            'allow it in the settings of the phone.',
+            isRefused: true);
       }
       return;
     }
@@ -262,9 +272,9 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       });
 
   /// Back to the words, with a reason.
-  void _fail(String problem) {
+  void _fail(String problem, {bool isRefused = false}) {
     _stopEverything(ref.read(speechProvider));
-    state = CaptureReady(text: draft, problem: problem);
+    state = CaptureReady(text: draft, problem: problem, isRefused: isRefused);
   }
 
   // ── Understanding ─────────────────────────────────────────────────────────

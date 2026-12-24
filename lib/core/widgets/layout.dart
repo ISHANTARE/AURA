@@ -27,16 +27,86 @@ class Live<T> extends StatelessWidget {
 
 /// Opens a sheet from the bottom, above the tabs and the microphone, and clear
 /// of Android's own buttons.
-Future<T?> showSheet<T>(BuildContext context,
-        {required WidgetBuilder builder}) =>
+///
+/// A swipe closes it without asking a [PopScope]. So a sheet that [holdsWork]
+/// has a button to close it instead.
+Future<T?> showSheet<T>(
+  BuildContext context, {
+  bool holdsWork = false,
+  required WidgetBuilder builder,
+}) =>
     showModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) =>
-          SafeArea(top: false, child: Builder(builder: builder)),
+      enableDrag: !holdsWork,
+      showDragHandle: !holdsWork,
+      builder: (context) => SafeArea(
+        top: false,
+        child: holdsWork
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetCloseButton(),
+                  Flexible(child: Builder(builder: builder)),
+                ],
+              )
+            : Builder(builder: builder),
+      ),
     );
+
+/// Closes a sheet, unless something in it wants to ask first.
+class SheetCloseButton extends StatelessWidget {
+  const SheetCloseButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(top: Gaps.xs, right: Gaps.xs),
+          child: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+        ),
+      );
+}
+
+/// A button that opens a list of things to do. Back closes the list only.
+class ActionMenu extends StatelessWidget {
+  const ActionMenu({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.actions,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final List<(IconData, String, VoidCallback)> actions;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
+        tooltip: tooltip,
+        icon: Icon(icon),
+        position: PopupMenuPosition.under,
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+          for (final (icon, label, action) in actions)
+            PopupMenuItem(
+              value: action,
+              child: Row(children: [
+                Icon(icon),
+                const SizedBox(width: Gaps.m),
+                Flexible(child: Text(label)),
+              ]),
+            ),
+        ],
+      );
+}
 
 /// The heading of a group in a list.
 class SectionTitle extends StatelessWidget {

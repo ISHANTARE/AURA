@@ -52,6 +52,7 @@ class ItemTile extends ConsumerWidget {
         ? ref.watch(workspaceByIdProvider(item.workspaceId))
         : null;
     final details = [
+      if (item.isSubtask) 'Step',
       if (_time(context, ref) case final time?) time,
       if (item.location case final place? when place.isNotEmpty) place,
       if (workspace != null) workspace.name,
@@ -60,7 +61,8 @@ class ItemTile extends ConsumerWidget {
         !done && ItemPriority.parse(item.priority) == ItemPriority.high;
 
     return InkWell(
-      onTap: () => context.push('/item/${item.id}'),
+      // A step is seen and changed in its task.
+      onTap: () => context.push('/item/${item.parentId ?? item.id}'),
       onLongPress: () => showItemMenu(context, ref, item),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 60),
@@ -102,7 +104,11 @@ class ItemTile extends ConsumerWidget {
                         details,
                         semanticsLabel:
                             isLate && !done ? 'Late: $details' : null,
-                        maxLines: 1,
+                        // Large text would lose the hour.
+                        maxLines:
+                            MediaQuery.textScalerOf(context).scale(1) > 1.2
+                                ? 2
+                                : 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: isLate && !done ? colors.error : null),

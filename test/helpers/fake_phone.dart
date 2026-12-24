@@ -27,6 +27,9 @@ class FakePhone {
   /// What another app shared.
   Map<String, Object?> shared = {};
 
+  /// The page of AURA in the settings of the phone was opened.
+  bool openedAppSettings = false;
+
   /// The number of the last recording.
   int? lastSession;
 
@@ -47,6 +50,7 @@ class FakePhone {
         'flutter.baseflow.com/permissions/methods',
         (call) => switch (call.method) {
               'checkPermissionStatus' => microphoneIsAllowed ? 1 : 0,
+              'openAppSettings' => openedAppSettings = true,
               'requestPermissions' => {
                   for (final p in call.arguments as List)
                     p: microphoneIsAllowed ? 1 : 4,

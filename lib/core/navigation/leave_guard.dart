@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// A page that may hold something unsaved. It is closed with Back, and by a
-/// notification that leads somewhere else, only after [onLeave] agrees.
+/// A page or a sheet that may hold something unsaved. It is closed with Back,
+/// and by a notification that leads somewhere else, only after [onLeave]
+/// agrees.
 class LeaveGuard extends StatefulWidget {
   const LeaveGuard({
     super.key,
@@ -21,9 +22,18 @@ class LeaveGuard extends StatefulWidget {
 
   /// Asks every open page, the one in front first. Returns whether all of them
   /// may be closed.
-  static Future<bool> mayLeaveAll() async {
-    for (final page in _open.reversed.toList()) {
-      if (page.mounted && !await page._mayLeave()) return false;
+  static Future<bool> mayLeaveAll() => _ask((route) => true);
+
+  /// The same for the sheets on top of the page in front.
+  static Future<bool> mayLeaveSheets() => _ask((route) => route is! PageRoute);
+
+  static Future<bool> _ask(bool Function(Route<Object?> route) isMeant) async {
+    for (final guard in _open.reversed.toList()) {
+      if (!guard.mounted) continue;
+      final route = ModalRoute.of(guard.context);
+      // One that is on its way out has been asked.
+      if (route == null || !route.isActive || !isMeant(route)) continue;
+      if (!await guard._mayLeave()) return false;
     }
     return true;
   }

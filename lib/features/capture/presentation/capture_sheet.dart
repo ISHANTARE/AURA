@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/navigation/leave_guard.dart';
 import '../../../core/theme/app_theme.dart';
@@ -24,22 +25,23 @@ Future<void> showCaptureSheet(BuildContext context,
   Future<Undo?>? kept;
   final saved = await showSheet<Saved>(
     context,
+    holdsWork: true,
     builder: (_) => Consumer(
-      builder: (sheet, ref, _) => PopScope<Saved>(
-        canPop: !ref.watch(isCorrectedProvider),
-        onPopInvokedWithResult: (didPop, saved) async {
-          if (!didPop) {
-            if (await mayLoseCorrections(sheet) && sheet.mounted) {
-              closePage(sheet);
+      builder: (sheet, ref, _) => LeaveGuard(
+        isUnsaved: ref.watch(isCorrectedProvider),
+        onLeave: () => mayLoseCorrections(sheet),
+        child: PopScope<Saved>(
+          onPopInvokedWithResult: (didPop, saved) {
+            if (didPop && saved == null) {
+              kept = ref.read(captureProvider.notifier).leave();
             }
-          } else if (saved == null) {
-            kept = ref.read(captureProvider.notifier).leave();
-          }
-        },
-        child: CaptureSheet(
-          waiting: waiting,
-          onSaved: (saved) => Navigator.pop(sheet, saved),
-          onClose: () => Navigator.pop(sheet),
+          },
+          // A notification may have closed the sheet in the meantime.
+          child: CaptureSheet(
+            waiting: waiting,
+            onSaved: (saved) => closePage(sheet, saved),
+            onClose: () => closePage(sheet),
+          ),
         ),
       ),
     ),
@@ -54,13 +56,6 @@ Future<void> showCaptureSheet(BuildContext context,
   if (!context.mounted) return;
   showDone(context, savedMessage(context, saved), undo: saved.undo);
 }
-
-/// Asks before the sheet closes over a review that the user has corrected.
-Future<bool> mayLoseCorrections(BuildContext context) => confirm(context,
-    title: 'Discard your changes?',
-    text: 'Only the words you said are kept on Home.',
-    action: 'Discard',
-    cancel: 'Keep editing');
 
 /// "Saved: Buy milk, tomorrow at 17:00".
 String savedMessage(BuildContext context, Saved saved) {
@@ -218,6 +213,14 @@ class _ReadyState extends ConsumerState<_Ready> {
           Text(problem,
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: StatusColors.of(context).warning)),
+          if (widget.state.isRefused)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => attempt(context, openAppSettings),
+                child: const Text('Open settings'),
+              ),
+            ),
         ],
         const SizedBox(height: Gaps.l),
         Named('What should AURA remember?',
@@ -272,12 +275,24 @@ class _Listening extends ConsumerWidget {
       children: [
         const _Heading('Listening'),
         const SizedBox(height: Gaps.s),
-        Text(
-          text.isEmpty ? '“Call the dentist tomorrow at 10”' : text,
-          style: text.isEmpty
-              ? theme.textTheme.bodyLarge
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
-              : theme.textTheme.titleMedium,
+        ConstrainedBox(
+          // Many words scroll, so that the button below stays in sight.
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .35),
+          child: SingleChildScrollView(
+            // The latest are at the end.
+            reverse: true,
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(
+                text.isEmpty ? '“Call the dentist tomorrow at 10”' : text,
+                style: text.isEmpty
+                    ? theme.textTheme.bodyLarge
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+                    : theme.textTheme.titleMedium,
+              ),
+            ),
+          ),
         ),
         const SizedBox(height: Gaps.xl),
         Center(child: _Microphone(onTap: controller.stopListening)),

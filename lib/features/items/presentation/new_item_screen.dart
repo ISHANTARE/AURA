@@ -48,6 +48,9 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
   Future<bool>? _saving;
   bool _isSaved = false;
 
+  /// Saved, and only here because another page lies on top.
+  bool _isFinished = false;
+
   /// The note that was saved while the user was away from the app.
   Future<Item>? _kept;
 
@@ -60,6 +63,22 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
     _service = ref.read(itemServiceProvider);
     _waiting = ref.read(waitingCapturesProvider);
     _lifecycle = AppLifecycleListener(onHide: _keep, onShow: _isBack);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if ((ModalRoute.of(context)?.isCurrent ?? false) && _isFinished) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) closePage(context);
+      });
+    }
+  }
+
+  Future<void> _saveAndClose() async {
+    if (!await _save() || !mounted) return;
+    _isFinished = true;
+    closePage(context);
   }
 
   @override
@@ -142,7 +161,7 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
           // A note has no "Save" in most apps, so leaving it saves it.
           ? _save()
           : confirm(context,
-              title: 'Discard this ${_draft.type.label.toLowerCase()}?',
+              title: _draft.discardQuestion,
               text: 'It has not been saved yet.',
               action: 'Discard',
               cancel: 'Keep editing');
@@ -158,13 +177,7 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
               Padding(
                 padding: const EdgeInsets.only(right: Gaps.s),
                 child: TextButton(
-                  onPressed: _saving != null
-                      ? null
-                      : () async {
-                          if (await _save() && context.mounted) {
-                            closePage(context);
-                          }
-                        },
+                  onPressed: _saving != null ? null : _saveAndClose,
                   child: const Text('Save'),
                 ),
               ),

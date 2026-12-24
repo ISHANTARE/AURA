@@ -96,7 +96,7 @@ void main() {
     expect(find.byType(DatePickerDialog), findsOneWidget);
 
     await tapNotification(tester, '/alarms');
-    expect(find.text('Discard this task?'), findsOneWidget);
+    expect(find.text('Discard “Half a thought”?'), findsOneWidget);
     await tap(tester, 'Keep editing');
     expect(find.text('Half a thought'), findsOneWidget);
 

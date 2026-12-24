@@ -90,6 +90,7 @@ Future<void> openRoute(GoRouter router, String route) async {
   if (!isPage && !tabs.contains(route)) return;
   // A calendar, a menu or a sheet belongs to the page below it. Left open, it
   // would close the new page in its place.
+  if (!await LeaveGuard.mayLeaveSheets()) return;
   router.routerDelegate.navigatorKey.currentState
       ?.popUntil((r) => r is PageRoute);
   if (isPage) {

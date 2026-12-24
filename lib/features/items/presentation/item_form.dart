@@ -7,6 +7,7 @@ import '../../../core/providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
+import '../../../core/widgets/choice_sheet.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../workspaces/presentation/workspace_picker.dart';
@@ -76,9 +77,23 @@ class _ItemFormState extends ConsumerState<ItemForm> {
 
   // ── Changes ───────────────────────────────────────────────────────────────
 
+  /// A note has no time. This is what it had before it became one.
+  ItemDraft? _timed;
+
   Future<void> _setType(ItemType type) async {
-    final draft = _draft.copyWith(type: type);
-    if (type == ItemType.note) return _set(draft.copyWith(clearTime: true));
+    var draft = _draft.copyWith(type: type);
+    if (type == ItemType.note) {
+      _timed = _draft;
+      return _set(draft.copyWith(clearTime: true));
+    }
+    if (_timed case final timed? when _draft.type == ItemType.note) {
+      draft = draft.copyWith(
+          time: timed.time,
+          end: timed.end,
+          allDay: timed.allDay,
+          recurrence: timed.recurrence,
+          reminders: timed.reminders);
+    }
     if (type != ItemType.alarm || (draft.time != null && !draft.allDay)) {
       return _set(draft);
     }
@@ -187,6 +202,14 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     if (choice == null) return;
     _set(_draft.copyWith(
         workspaceId: choice.id, clearWorkspace: choice.id == null));
+  }
+
+  Future<void> _pickPriority() async {
+    final choice = await chooseOne(context,
+        title: 'Priority',
+        options: {for (final p in ItemPriority.values) p: p.label},
+        current: _draft.priority);
+    if (choice != null) _set(_draft.copyWith(priority: choice));
   }
 
   Future<void> _pickSound() async {
@@ -422,20 +445,11 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     );
   }
 
-  Widget _priorityRow() => MenuAnchor(
-        builder: (context, menu, _) => FormRow(
-          icon: Icons.flag_outlined,
-          label: 'Priority',
-          value: _draft.priority.label,
-          onTap: () => menu.isOpen ? menu.close() : menu.open(),
-        ),
-        menuChildren: [
-          for (final p in ItemPriority.values)
-            MenuItemButton(
-              onPressed: () => _set(_draft.copyWith(priority: p)),
-              child: Text(p.label),
-            ),
-        ],
+  Widget _priorityRow() => FormRow(
+        icon: Icons.flag_outlined,
+        label: 'Priority',
+        value: _draft.priority.label,
+        onTap: _pickPriority,
       );
 
   Widget _soundRow() => FutureBuilder(

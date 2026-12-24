@@ -212,56 +212,47 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     }
   }
 
+  Future<void> _skip() async {
+    await _saveNow();
+    if (!mounted) return;
+    await changeWithUndo(
+        context, 'Skipped', () => _service.skip(widget.item.id));
+  }
+
+  Future<void> _duplicate() async {
+    await _saveNow();
+    if (!mounted) return;
+    final copy =
+        await attempt(context, () => _service.duplicate(widget.item.id));
+    if (copy != null && mounted) context.pushReplacement('/item/${copy.id}');
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
     final type = item.type;
     final theme = Theme.of(context);
+    final now = ref.watch(nowProvider);
     final canFinish = type == ItemType.task || type == ItemType.event;
-    final alarmIsOn = item.nextRing(ref.watch(nowProvider)) != null;
+    final alarmIsOn = item.nextRing(now) != null;
     return Scaffold(
       appBar: AppBar(
         title: Text(type.label),
         actions: [
-          MenuAnchor(
-            builder: (context, menu, _) => IconButton(
-              tooltip: 'More',
-              icon: const Icon(Icons.more_vert),
-              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          ActionMenu(tooltip: 'More', icon: Icons.more_vert, actions: [
+            if (canFinish && item.isOpen && item.recurrence != null)
+              (
+                Icons.skip_next_outlined,
+                skipLabel(context, item, now: now),
+                _skip,
+              ),
+            (Icons.copy_outlined, 'Duplicate', _duplicate),
+            (
+              Icons.delete_outline,
+              'Delete',
+              () => _leaveAfter((item) => deleteItem(context, ref, item)),
             ),
-            menuChildren: [
-              if (canFinish && item.isOpen && item.recurrence != null)
-                MenuItemButton(
-                  leadingIcon: const Icon(Icons.skip_next_outlined),
-                  onPressed: () async {
-                    await _saveNow();
-                    if (!context.mounted) return;
-                    await changeWithUndo(
-                        context, 'Skipped', () => _service.skip(item.id));
-                  },
-                  child: const Text('Skip this time'),
-                ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.copy_outlined),
-                onPressed: () async {
-                  await _saveNow();
-                  if (!context.mounted) return;
-                  final copy =
-                      await attempt(context, () => _service.duplicate(item.id));
-                  if (copy != null && context.mounted) {
-                    context.pushReplacement('/item/${copy.id}');
-                  }
-                },
-                child: const Text('Duplicate'),
-              ),
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.delete_outline),
-                onPressed: () =>
-                    _leaveAfter((item) => deleteItem(context, ref, item)),
-                child: const Text('Delete'),
-              ),
-            ],
-          ),
+          ]),
         ],
       ),
       body: PageList(

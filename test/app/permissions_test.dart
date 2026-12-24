@@ -21,6 +21,16 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('the first start does not doubt what it shows as allowed',
+      (tester) async {
+    phone.alerts.status['background'] = false;
+    await openApp(tester, phone, const AuraApp(), prefs: {});
+    await tap(tester, 'Continue');
+    expect(find.text('Allowed'), findsNWidgets(2));
+    expect(find.text('Continue without'), findsNothing);
+    await closeApp(tester);
+  });
+
   testWidgets('the first alarm asks for the exact time, the second does not',
       (tester) async {
     phone.alerts.status['exactAlarms'] = false;

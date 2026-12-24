@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/time/time_text.dart';
-import 'features/capture/presentation/capture_controller.dart';
-import 'features/capture/presentation/capture_sheet.dart';
+import 'core/widgets/feedback.dart';
 import 'core/widgets/layout.dart';
+import 'features/capture/presentation/capture_controller.dart';
+import 'features/capture/presentation/capture_review.dart';
+import 'features/capture/presentation/capture_sheet.dart';
 import 'features/capture/domain/capture_saver.dart';
 
 /// The small app that opens over other apps, without the start-up work of the
@@ -219,8 +221,13 @@ class _SavedViewState extends State<_SavedView> {
                             ? null
                             : () async {
                                 setState(() => _isUndoing = true);
-                                await undo();
-                                widget.onClose();
+                                final isUndone =
+                                    await attempt(context, () async {
+                                  await undo();
+                                  return true;
+                                });
+                                if (isUndone ?? false) return widget.onClose();
+                                if (mounted) setState(() => _isUndoing = false);
                               },
                         child: const Text('Undo'),
                       ),

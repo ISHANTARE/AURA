@@ -18,26 +18,35 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/fake_phone.dart';
 import '../helpers/run_app.dart';
 
-class _NoText implements ImageText {
+class _Text implements ImageText {
+  _Text([this.delay = Duration.zero]);
+
+  final Duration delay;
+
   @override
-  Future<String> read(String path) async => 'Bill\nTotal 42';
+  Future<String> read(String path) =>
+      Future.delayed(delay, () => 'Bill\nTotal 42');
 }
 
 class _Reader implements CaptureReader {
   _Reader([this.delay = Duration.zero]);
 
   final Duration delay;
+  final asked = <String>[];
 
   @override
   Future<Understanding> read(String text,
-          {required DateTime spokenAt,
-          required List<String> workspaces,
-          AiRequest? request}) =>
-      Future.delayed(
-          delay,
-          () => const Understanding(
-              CreateItem(ItemDraft(type: ItemType.task, title: 'Pay the bill')),
-              isSure: true));
+      {required DateTime spokenAt,
+      required List<String> workspaces,
+      AiRequest? request}) {
+    asked.add(text);
+    return Future.delayed(
+        delay,
+        () => const Understanding(
+            CreateItem(ItemDraft(type: ItemType.task, title: 'Pay the bill')),
+            isSure: true));
+  }
+
   @override
   Never noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
@@ -76,6 +85,45 @@ void main() {
       expect(await db.itemDao.getAllActive(), isEmpty);
       expect(phone.calls.last, 'aura/capture close',
           reason: 'the microphone must stay off');
+      await closeApp(tester);
+    });
+
+    testWidgets('says so when Undo fails', (tester) async {
+      final db = await openApp(tester, phone, app, prefs: agreed);
+      await hear('Buy milk');
+      await settle(tester);
+      await tester.runAsync(db.close);
+      await tester.tap(find.text('Undo'));
+      await settle(tester);
+      tester.takeException();
+      expect(find.textContaining('did not work'), findsOneWidget);
+      final undo = tester
+          .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Undo'));
+      expect(undo.onPressed, isNotNull);
+      await closeApp(tester);
+    });
+
+    testWidgets('leads to the settings when the microphone is refused',
+        (tester) async {
+      phone.microphoneIsAllowed = false;
+      await openApp(tester, phone, app, prefs: agreed);
+      expect(find.textContaining('may not use the microphone'), findsOneWidget);
+      await tap(tester, 'Open settings');
+      expect(phone.openedAppSettings, isTrue);
+      await closeApp(tester);
+    });
+
+    testWidgets('"Finish speaking" stays in sight', (tester) async {
+      await openApp(tester, phone, app,
+          prefs: agreed, size: const Size(360, 640), textScale: 2);
+      await phone.speak({
+        'type': 'partial',
+        'session': phone.lastSession!,
+        'text': 'remember that the parking code is ' * 12,
+      });
+      await settle(tester);
+      expect(find.byIcon(Icons.stop_rounded).hitTestable(), findsOneWidget);
+      expect(find.text('Type instead').hitTestable(), findsOneWidget);
       await closeApp(tester);
     });
 
@@ -243,6 +291,15 @@ void main() {
     });
   });
 
+  /// Work on files needs real time, one step after the other.
+  Future<void> filesAreDone(WidgetTester tester) async {
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  }
+
   group('sharing', () {
     const app = SheetApp(
       home: ShareScreen(),
@@ -321,8 +378,11 @@ void main() {
         captureReaderProvider
             .overrideWithValue(_Reader(const Duration(seconds: 3))),
       ]);
+      await tap(tester, 'Task');
       await tap(tester, 'Workspace');
       await tap(tester, 'Money');
+      await tap(tester, 'Priority');
+      await tap(tester, 'High');
       await tap(tester, 'Fill in with AI');
       // Nothing can be changed that the answer would overwrite.
       await tester.tap(find.text('Event'), warnIfMissed: false);
@@ -334,7 +394,53 @@ void main() {
       final item = (await db.itemDao.getAllActive()).single;
       expect(item.type, ItemType.task);
       expect(item.workspaceId, isNotNull);
+      expect(item.priority, 'high');
       await closeApp(tester);
+    });
+
+    group('the text of a picture is still being read:', () {
+      const picture = {
+        'files': [
+          {'path': '/nowhere', 'name': 'bill.jpg', 'mimeType': 'image/jpeg'},
+        ],
+      };
+
+      testWidgets('the AI gets it', (tester) async {
+        phone.shared = picture;
+        final reader = _Reader();
+        await openApp(tester, phone, app, prefs: {
+          'CAPTURE_CONSENT_GIVEN': true,
+          'LLM_BASE_URL': 'http://127.0.0.1:11434/v1',
+        }, overrides: [
+          imageTextProvider
+              .overrideWithValue(_Text(const Duration(seconds: 3))),
+          captureReaderProvider.overrideWithValue(reader),
+        ]);
+        await tester.tap(find.text('Fill in with AI'));
+        await tester.pump();
+        expect(reader.asked, isEmpty);
+        await tester.pump(const Duration(seconds: 3));
+        await settle(tester);
+        expect(reader.asked.single, contains('Total 42'));
+        expect(find.textContaining('Total 42'), findsOneWidget);
+        await closeApp(tester);
+      });
+
+      testWidgets('"Save" waits for it', (tester) async {
+        phone.shared = picture;
+        await openApp(tester, phone, app, prefs: {}, overrides: [
+          imageTextProvider
+              .overrideWithValue(_Text(const Duration(seconds: 3))),
+        ]);
+        await tester.tap(find.text('Save'));
+        await filesAreDone(tester);
+        expect(find.textContaining('did not work'), findsNothing,
+            reason: 'nothing was saved yet');
+        await tester.pump(const Duration(seconds: 3));
+        expect(find.textContaining('Total 42'), findsOneWidget);
+        await closeApp(tester);
+        tester.takeException();
+      });
     });
 
     testWidgets('a note without a title gets its first line', (tester) async {
@@ -398,18 +504,15 @@ void main() {
         'skipped': 2,
       };
       final db = await openApp(tester, phone, app, prefs: {}, overrides: [
-        imageTextProvider.overrideWithValue(_NoText()),
+        imageTextProvider.overrideWithValue(_Text()),
       ]);
       expect(find.text('Bill'), findsOneWidget);
       expect(find.text('bill.jpg'), findsOneWidget);
       expect(find.textContaining('2 files are not included'), findsOneWidget);
 
       // The file is gone, so nothing may be saved, and the user can try again.
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Save'));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
-      await settle(tester);
+      await tester.tap(find.text('Save'));
+      await filesAreDone(tester);
       expect(tester.takeException(), isNotNull);
       expect(find.textContaining('did not work'), findsOneWidget);
       expect(await db.itemDao.getAllActive(), isEmpty);

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/layout.dart';
+import '../theme/app_theme.dart';
+import 'layout.dart';
 
 /// Lets the user pick one of [options]. Returns null if they go back, so a
 /// value of null has to be wrapped by the caller.

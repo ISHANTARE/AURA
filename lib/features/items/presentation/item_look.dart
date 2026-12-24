@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/time/time_text.dart';
 import '../../../database/app_database.dart';
+import '../domain/item_draft.dart';
 import '../domain/item_time.dart';
 
 extension ItemTypeLook on ItemType {
@@ -26,6 +27,17 @@ extension ItemPriorityLook on ItemPriority {
         ItemPriority.medium => 'Normal',
         ItemPriority.low => 'Low',
       };
+}
+
+extension DraftLook on ItemDraft {
+  /// Asked before it is thrown away. It names the item, because the page of
+  /// another one may be in front.
+  String get discardQuestion {
+    final name = title.trim();
+    return name.isEmpty
+        ? 'Discard this ${type.label.toLowerCase()}?'
+        : 'Discard “${name.characters.length > 40 ? '${name.characters.take(37)}…' : name}”?';
+  }
 }
 
 /// "At the time", "30 minutes before", "2 days before".

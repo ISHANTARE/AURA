@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/layout.dart';
 
 /// Chooses a day: seven days to tap, arrows for the weeks, and a calendar.
 class WeekStrip extends StatelessWidget {
@@ -42,38 +43,36 @@ class WeekStrip extends StatelessWidget {
             .format(selected);
     return Column(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => _pick(context),
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: Gaps.xs),
-                  ),
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.expand_more, size: 20),
-                  label: Text(title, overflow: TextOverflow.ellipsis),
-                ),
+        SpreadLine(
+          start: TextButton.icon(
+            onPressed: () => _pick(context),
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.onSurface,
+              padding: const EdgeInsets.symmetric(horizontal: Gaps.xs),
+            ),
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.expand_more, size: 20),
+            label: Text(title),
+          ),
+          end: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected != today)
+                TextButton(
+                    onPressed: () => onSelected(today),
+                    child: const Text('Today')),
+              IconButton(
+                tooltip: 'A week earlier',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => onSelected(_plus(selected, -7)),
               ),
-            ),
-            if (selected != today)
-              TextButton(
-                  onPressed: () => onSelected(today),
-                  child: const Text('Today')),
-            IconButton(
-              tooltip: 'A week earlier',
-              icon: const Icon(Icons.chevron_left),
-              onPressed: () => onSelected(_plus(selected, -7)),
-            ),
-            IconButton(
-              tooltip: 'A week later',
-              icon: const Icon(Icons.chevron_right),
-              onPressed: () => onSelected(_plus(selected, 7)),
-            ),
-          ],
+              IconButton(
+                tooltip: 'A week later',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => onSelected(_plus(selected, 7)),
+              ),
+            ],
+          ),
         ),
         Row(
           children: [

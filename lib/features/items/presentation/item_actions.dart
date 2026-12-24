@@ -51,6 +51,16 @@ Future<void> moveItemToWorkspace(
   );
 }
 
+/// "Skip today", "Skip Mon, 28 Dec": the time that goes if [item] is skipped.
+String skipLabel(BuildContext context, Item item, {required DateTime now}) {
+  final time = item.timeAt(now);
+  final day = time == null ? '' : context.timeText.day(time, now: now);
+  return switch (day) {
+    'Today' || 'Tomorrow' || 'Yesterday' => 'Skip ${day.toLowerCase()}',
+    _ => 'Skip $day',
+  };
+}
+
 /// What can be done with an item without opening it.
 Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
   final service = ref.read(itemServiceProvider);
@@ -96,7 +106,7 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
           if (canMove && item.recurrence != null)
             row(
                 Icons.skip_next_outlined,
-                'Skip this time',
+                skipLabel(context, item, now: now),
                 () => changeWithUndo(
                     context, 'Skipped', () => service.skip(item.id))),
           if (canMove && item.recurrence == null) ...[

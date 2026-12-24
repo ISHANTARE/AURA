@@ -39,14 +39,13 @@ class _RepeatSheetState extends State<_RepeatSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // "On the 31st" is on the 28th in February.
+    final day = widget.current?.dayOfMonth ?? widget.day.day;
     final options = <(String, Recurrence?)>[
       ('Never', null),
       ('Every day', Recurrence.daily),
       ('Weekdays', Recurrence.weekly([1, 2, 3, 4, 5])),
-      (
-        'Every month on day ${widget.day.day}',
-        Recurrence.monthly(widget.day.day)
-      ),
+      ('Every month on day $day', Recurrence.monthly(day)),
     ];
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(Gaps.l, 0, Gaps.l, Gaps.l),
