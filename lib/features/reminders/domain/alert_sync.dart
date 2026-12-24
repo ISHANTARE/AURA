@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/log.dart';
 import '../../../core/time/time_text.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_service.dart';
@@ -83,7 +83,7 @@ class AlertSync {
         saved.add(action.id);
       } catch (e) {
         // Kept, and tried again the next time.
-        debugPrint('A notification button could not be saved: $e');
+        logFailure('A notification button could not be saved', e);
       }
     }
     if (saved.isNotEmpty) await _channel.confirmActions(saved);

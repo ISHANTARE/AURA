@@ -33,10 +33,12 @@ class AlertReceiver : BroadcastReceiver() {
             }
             SNOOZE -> {
                 scheduler.snooze(alertIn(intent), intent.getIntExtra(EXTRA_MINUTES, 10))
+                AlarmRingService.changed()
                 true
             }
-            GIVE_UP -> {
-                scheduler.giveUp(alertIn(intent))
+            RANG -> {
+                AlertNotifier(context)
+                    .rangWithoutService(alertIn(intent), intent.getLongExtra(EXTRA_STARTED, 0))
                 false
             }
             else -> false
@@ -47,11 +49,14 @@ class AlertReceiver : BroadcastReceiver() {
         const val FIRE = "com.aura.aura.FIRE"
         const val DONE = "com.aura.aura.DONE"
         const val SNOOZE = "com.aura.aura.SNOOZE"
-        const val GIVE_UP = "com.aura.aura.GIVE_UP"
+        const val RANG = "com.aura.aura.RANG"
         const val CHECK = "com.aura.aura.CHECK"
         const val CHECK_QUIET = "com.aura.aura.CHECK_QUIET"
         const val EXTRA_ALERT = "alert"
         const val EXTRA_MINUTES = "minutes"
+
+        /** When it began to ring, by the clock that nobody can change. */
+        const val EXTRA_STARTED = "started"
 
         fun alertIn(intent: Intent) =
             Alert.fromJson(JSONObject(intent.getStringExtra(EXTRA_ALERT)!!))

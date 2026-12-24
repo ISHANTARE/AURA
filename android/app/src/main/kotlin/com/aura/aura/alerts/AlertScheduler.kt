@@ -117,17 +117,6 @@ class AlertScheduler(context: Context) {
         }
     }
 
-    /** An alarm that rings without the service has nobody to end it. */
-    fun giveUpAt(alert: Alert, at: Long) {
-        val intent = broadcastIntent(AlertReceiver.GIVE_UP, alert.id)
-            .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, broadcast(intent))
-    }
-
-    fun giveUp(alert: Alert) {
-        if (notifier.ringsWithoutService(alert)) notifier.showMissedAlarm(alert)
-    }
-
     /** Forgets everything, when the user deletes all data. */
     fun clear() = synchronized(lock) {
         store.alerts.forEach { cancel(it.id) }
@@ -136,6 +125,7 @@ class AlertScheduler(context: Context) {
         store.alerts = emptyList()
         store.actions = emptyList()
         store.quietItems = emptySet()
+        store.ringing = null
         AlarmRingService.stopAny(context)
         notifier.dismissAll()
     }

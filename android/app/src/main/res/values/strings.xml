@@ -17,6 +17,7 @@
     <string name="channel_alarms">Alarms</string>
     <string name="channel_alarms_text">Ringing alarms with Stop and Snooze</string>
     <string name="channel_alarms_backup">Alarms (backup)</string>
+    <string name="channel_alarms_backup_silent">Silent alarms (backup)</string>
     <string name="channel_alarms_backup_text">Used when Android does not allow the ringing screen</string>
     <string name="channel_briefing">Morning summary</string>
     <string name="channel_briefing_text">What the day holds, at the hour you chose</string>

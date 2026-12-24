@@ -57,6 +57,32 @@ void main() {
     }
   }
 
+  // For icons, and for lines that show where something can be tapped.
+  for (final accent in Accent.values) {
+    for (final brightness in Brightness.values) {
+      test('icons are visible: ${accent.label}, ${brightness.name}', () {
+        final theme = AppTheme.of(accent, brightness);
+        final colors = theme.colorScheme;
+        final weak = {
+          for (final surface in [
+            theme.scaffoldBackgroundColor,
+            colors.surfaceContainerLow,
+            colors.surfaceContainer,
+            colors.surfaceContainerHigh,
+          ])
+            for (final (name, color) in [
+              ('outline', colors.outline),
+              ('accent', colors.primary),
+              ('quiet', colors.onSurfaceVariant),
+            ])
+              if (contrast(color, surface) < 3)
+                '$name on $surface': contrast(color, surface),
+        };
+        expect(weak, isEmpty);
+      });
+    }
+  }
+
   test('names saved by older versions still work', () {
     expect(Accent.byLabel('Cyber Cyan'), Accent.cyan);
     expect(Accent.byLabel('Lime'), Accent.indigo);

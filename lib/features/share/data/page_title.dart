@@ -1,7 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
+import '../../../core/log.dart';
 
 /// Finds the title of a web page that was shared.
 class PageTitle {
@@ -29,7 +30,7 @@ class PageTitle {
     try {
       return await _load(client, link).timeout(_timeout);
     } catch (e) {
-      debugPrint('No page title: $e');
+      logFailure('No page title', e);
       return null;
     } finally {
       client.close();

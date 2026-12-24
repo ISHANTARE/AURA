@@ -54,7 +54,6 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        multiDexEnabled = true
     }
 
     packaging {
@@ -92,6 +91,9 @@ android {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
+    testImplementation("junit:junit:4.13.2")
+    // Android's own version does nothing outside a phone.
+    testImplementation("org.json:json:20240303")
 }
 
 flutter {

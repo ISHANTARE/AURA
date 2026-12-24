@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
@@ -56,8 +57,21 @@ class AlarmRingService : Service() {
         lastStart = startId
         val alert = intent?.getStringExtra(AlertReceiver.EXTRA_ALERT)
             ?.let { Alert.fromJson(JSONObject(it)) }
+        val ringsFor = SystemClock.elapsedRealtime() -
+            (intent?.getLongExtra(AlertReceiver.EXTRA_STARTED, 0) ?: 0)
         when (intent?.action) {
-            RING -> if (alert != null) ring(alert)
+            RING -> when {
+                alert == null -> Unit
+                flags and START_FLAG_REDELIVERY == 0 -> ring(alert)
+                // Android ended AURA while it rang. The alarm may have been
+                // deleted since then, or be long over.
+                AlertStore(this).ringing != alert.itemId -> stopRinging()
+                ringsFor > RING_FOR -> {
+                    AlertNotifier(this).showMissedAlarm(alert)
+                    stopRinging()
+                }
+                else -> ring(alert)
+            }
             SNOOZE -> {
                 (alert ?: ringing)?.let { snoozed ->
                     val context = applicationContext
@@ -100,13 +114,14 @@ class AlarmRingService : Service() {
             }
         } catch (e: RuntimeException) {
             Log.w(TAG, "Android refused the ringing service", e)
-            ringWithoutService(this, alert)
+            AlertNotifier(this).ringWithoutService(alert)
             stopRinging()
             return
         }
         // Without a notification there is no button either, only AURA itself.
         val ringFor = if (AlertNotifier(this).canShowAlarms()) RING_FOR else RING_UNSEEN_FOR
         ringing = alert
+        AlertStore(this).ringing = alert.itemId
         onChange?.invoke()
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:alarm")
@@ -175,6 +190,7 @@ class AlarmRingService : Service() {
     private fun stopRinging() {
         silence()
         ringing = null
+        AlertStore(this).ringing = null
         onChange?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
         // Stays if the next alarm is about to start.
@@ -193,7 +209,7 @@ class AlarmRingService : Service() {
         const val SNOOZE = "com.aura.aura.ALARM_SNOOZE"
         const val STOP = "com.aura.aura.ALARM_STOP"
         const val SNOOZE_MINUTES = 10
-        private const val RING_FOR = 10 * 60_000L
+        const val RING_FOR = 10 * 60_000L
         private const val RING_UNSEEN_FOR = 60_000L
         private const val START_TIME = 30_000L
 
@@ -205,15 +221,20 @@ class AlarmRingService : Service() {
         var ringing: Alert? = null
             private set
 
-        /** Set by [AlarmActivity] while it is open. */
+        /** Set by [AlarmActivity] while it is open. Called on the main thread. */
         var onChange: (() -> Unit)? = null
+
+        /** Something else than this service rang and has ended. */
+        fun changed() {
+            Handler(Looper.getMainLooper()).post { onChange?.invoke() }
+        }
 
         fun ring(context: Context, alert: Alert) {
             // The phone must not fall asleep before the service has started.
             context.getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:alarm-start")
                 .acquire(START_TIME)
-            if (!start(context, alert)) ringWithoutService(context, alert)
+            if (!start(context, alert)) AlertNotifier(context).ringWithoutService(alert)
         }
 
         private fun start(context: Context, alert: Alert): Boolean {
@@ -232,13 +253,10 @@ class AlarmRingService : Service() {
             }
         }
 
-        private fun ringWithoutService(context: Context, alert: Alert) {
-            AlertNotifier(context).ringWithoutService(alert, RING_FOR + 60_000)
-            AlertScheduler(context).giveUpAt(alert, System.currentTimeMillis() + RING_FOR)
-        }
-
         fun stopIfRingingFor(context: Context, items: Set<String>) {
-            if (ringing?.itemId in items) stopAny(context)
+            val store = AlertStore(context)
+            if (store.ringing in items) store.ringing = null
+            if (ringing?.itemId in items) stopAny(context) else changed()
         }
 
         fun stopAny(context: Context) {
@@ -260,5 +278,6 @@ class AlarmRingService : Service() {
                 // Android tells pending intents apart by action and data.
                 .setData(Uri.fromParts("alert", alert.id, null))
                 .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
+                .putExtra(AlertReceiver.EXTRA_STARTED, SystemClock.elapsedRealtime())
     }
 }

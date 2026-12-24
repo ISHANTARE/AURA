@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/log.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_time.dart';
@@ -13,8 +14,18 @@ const _askedExactKey = 'EXACT_ALARMS_ASKED';
 /// Asks for what [item] needs to come on time, when the user first saves
 /// something like it, because then the reason is clear. After a no, Home
 /// explains it instead of asking again.
+///
+/// The item is saved already, so a question that fails must not stop anything.
 Future<void> askForReminders(BuildContext context, Item item) async {
   if (!item.reminderMayCome) return;
+  try {
+    await _ask(context, item);
+  } catch (e) {
+    logFailure('Could not ask for reminders', e);
+  }
+}
+
+Future<void> _ask(BuildContext context, Item item) async {
   final prefs = await SharedPreferences.getInstance();
   if (!(prefs.getBool(_askedKey) ?? false) &&
       !await Permission.notification.isGranted) {

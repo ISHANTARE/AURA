@@ -1,5 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+
+import '../../../core/log.dart';
 
 /// Reads the text in a picture. This happens on the phone.
 class ImageText {
@@ -13,7 +14,7 @@ class ImageText {
       return result.text.trim();
     } catch (e) {
       // A picture without readable text is still worth keeping.
-      debugPrint('No text read: $e');
+      logFailure('No text read', e);
       return '';
     } finally {
       await recognizer.close();

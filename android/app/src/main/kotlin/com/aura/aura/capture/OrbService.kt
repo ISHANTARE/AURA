@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -225,6 +226,9 @@ class OrbService : Service() {
 
         /** Shows the button if the user wants it. Returns whether that is allowed. */
         fun restore(context: Context): Boolean {
+            // An update may be installed before the first unlock, and until then
+            // the settings cannot be read.
+            if (!context.getSystemService(UserManager::class.java).isUserUnlocked) return false
             if (!OrbStore(context).isOn || !Settings.canDrawOverlays(context)) return false
             return try {
                 ContextCompat.startForegroundService(

@@ -60,3 +60,8 @@ jobs:
         run: flutter build appbundle --release
         env:
           AURA_ALLOW_DEBUG_SIGNING: 'true'
+
+      # After the build, which creates the Gradle wrapper and local.properties.
+      - name: Test the Kotlin code
+        run: ./gradlew :app:testDebugUnitTest
+        working-directory: android

@@ -1,5 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/log.dart';
 
 /// Whether the user agreed to have their words processed outside AURA.
 ///
@@ -27,7 +28,7 @@ class CaptureConsent {
       // The answer may have been given in another of the app's engines.
       await prefs.reload();
     } catch (e) {
-      debugPrint('CaptureConsent: using cached answer: $e');
+      logFailure('CaptureConsent: using cached answer', e);
     }
     return prefs.getBool(_key) ?? false;
   }

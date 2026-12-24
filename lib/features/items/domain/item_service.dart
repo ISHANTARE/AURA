@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/log.dart';
 import '../../../database/app_database.dart';
 import 'item_draft.dart';
 import 'item_time.dart';
@@ -473,7 +474,7 @@ class ItemService {
       await _onChanged(closed.toSet());
     } catch (e, stack) {
       // The item is saved. The next sync tries again.
-      debugPrint('Alerts could not be updated: $e\n$stack');
+      logFailure('Alerts could not be updated', e, stack);
     }
   }
 

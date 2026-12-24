@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/ai_providers.dart';
+import '../log.dart';
 
 /// The phone could not store a secret safely.
 class SecretStoreException implements Exception {
@@ -44,7 +45,8 @@ class SecretStore {
   Future<String> readApiKey(String baseUrl) async {
     try {
       return await _storage.read(key: _slot(baseUrl)) ?? '';
-    } catch (_) {
+    } catch (e) {
+      logFailure('The API key could not be read', e);
       return '';
     }
   }
@@ -81,7 +83,8 @@ class SecretStore {
     try {
       final secure = await _storage.read(key: _legacySecureKey);
       if (secure != null && secure.isNotEmpty) old = secure;
-    } catch (_) {
+    } catch (e) {
+      logFailure('The old API key could not be read', e);
       return; // Try again at the next start.
     }
     if (old != null && old.isNotEmpty) {

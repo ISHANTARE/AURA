@@ -56,7 +56,8 @@ class SoundChannel(private val activity: AuraActivity, messenger: BinaryMessenge
         true
     } catch (e: IOException) {
         false
-    } catch (e: SecurityException) {
+    } catch (e: RuntimeException) {
+        // Not allowed, or an address that this phone does not understand.
         false
     }
 
@@ -65,7 +66,7 @@ class SoundChannel(private val activity: AuraActivity, messenger: BinaryMessenge
         val uri = sound?.let(Uri::parse)
             ?: RingtoneManager.getActualDefaultRingtoneUri(activity, RingtoneManager.TYPE_ALARM)
         RingtoneManager.getRingtone(activity, uri)?.getTitle(activity)
-    } catch (e: SecurityException) {
+    } catch (e: RuntimeException) {
         null
     }
 }

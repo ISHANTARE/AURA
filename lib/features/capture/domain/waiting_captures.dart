@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/log.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_service.dart';
 import '../data/ai_client.dart';
@@ -107,7 +107,7 @@ class WaitingCaptures {
         }
       } catch (e) {
         // Counted, so that it cannot block the others for ever.
-        debugPrint('A waiting capture could not be read: $e');
+        logFailure('A waiting capture could not be read', e);
         await _queue.recordFailure(capture);
         return;
       }

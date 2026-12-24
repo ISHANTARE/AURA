@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/log.dart';
 import '../../../core/providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../database/app_database.dart';
@@ -191,7 +192,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
         onError: (_) => _onSpeechFailed(SpeechProblem.other));
     try {
       await speech.start(turn, locale: ref.read(settingsProvider).voiceLocale);
-    } catch (_) {
+    } catch (e) {
+      logFailure('Speech did not start', e);
       if (_isCurrent(turn)) _onSpeechFailed(SpeechProblem.unavailable);
     }
   }
@@ -212,7 +214,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
     });
     try {
       await ref.read(speechProvider).stop();
-    } catch (_) {
+    } catch (e) {
+      logFailure('Speech did not stop', e);
       if (_isCurrent(turn)) _onHeard('');
     }
   }
@@ -333,7 +336,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       understood = Understanding(local.action,
           isSure: false,
           notice: '${e.message} This was read without AI, so please check it.');
-    } catch (_) {
+    } catch (e) {
+      logFailure('Reading failed', e);
       understood = Understanding(onPhone().action,
           isSure: false, notice: 'Please check this before it is saved.');
     }
@@ -353,7 +357,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
           ? CaptureReview(words, understood)
           : CaptureSaved(saved);
       if (saved != null) show().ignore();
-    } catch (_) {
+    } catch (e) {
+      logFailure('Saving failed', e);
       if (_isCurrent(turn)) _fail('It could not be saved. Please try again.');
     } finally {
       _isSaving = false;
@@ -410,7 +415,8 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
         saved = await ref.read(waitingCapturesProvider).settle(waiting, saved);
       }
       if (_isCurrent(turn)) state = CaptureSaved(saved);
-    } catch (_) {
+    } catch (e) {
+      logFailure('Saving failed', e);
       if (_isCurrent(turn)) _fail('It could not be saved. Please try again.');
     } finally {
       _isSaving = false;

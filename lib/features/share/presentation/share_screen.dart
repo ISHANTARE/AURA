@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/log.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
@@ -160,7 +161,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     } on AiException catch (e) {
       problem = e.message;
     } catch (e) {
-      debugPrint('Filling in failed: $e');
+      logFailure('Filling in failed', e);
       problem = 'That did not work. Please try again.';
     }
     if (!mounted) return;

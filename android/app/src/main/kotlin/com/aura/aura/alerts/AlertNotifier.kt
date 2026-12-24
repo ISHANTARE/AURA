@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.core.app.NotificationCompat
 import com.aura.aura.MainActivity
@@ -91,49 +92,76 @@ class AlertNotifier(private val context: Context) {
     }
 
     /** The notification of a ringing alarm. On a locked phone it opens full screen. */
-    fun ringing(
+    fun ringing(alert: Alert): Notification = ringing(
+        alert,
+        ALARMS,
+        stop = AlarmRingService.pendingIntent(context, AlarmRingService.STOP, alert),
+        snooze = AlarmRingService.pendingIntent(context, AlarmRingService.SNOOZE, alert),
+    ).build()
+
+    private fun ringing(
         alert: Alert,
-        channel: String = ALARMS,
-        endAfter: Long = 0,
-    ): Notification =
+        channel: String,
+        stop: PendingIntent,
+        snooze: PendingIntent,
+    ): NotificationCompat.Builder =
         base(channel, alert)
-            .setTimeoutAfter(endAfter)
             .setContentText(context.getString(R.string.alarm_ringing))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             // On Android 14 and later it can be swiped away. That means Stop.
-            .setDeleteIntent(
-                AlarmRingService.pendingIntent(context, AlarmRingService.STOP, alert),
-            )
+            .setDeleteIntent(stop)
             .setContentIntent(AlarmActivity.pendingIntent(context, alert))
             .setFullScreenIntent(AlarmActivity.pendingIntent(context, alert), true)
-            .addAction(
-                0,
-                context.getString(R.string.action_snooze),
-                AlarmRingService.pendingIntent(context, AlarmRingService.SNOOZE, alert),
-            )
-            .addAction(
-                0,
-                context.getString(R.string.action_stop),
-                AlarmRingService.pendingIntent(context, AlarmRingService.STOP, alert),
-            )
-            .build()
+            .addAction(0, context.getString(R.string.action_snooze), snooze)
+            .addAction(0, context.getString(R.string.action_stop), stop)
 
     /**
-     * If Android refuses the ringing service, the notification itself rings. It
-     * ends after [ringFor] milliseconds even if nothing else does.
+     * If Android refuses the ringing service, the notification itself rings.
+     * Android removes it in the end, and then says so like after a swipe. Its
+     * buttons do not need the service either.
      */
-    fun ringWithoutService(alert: Alert, ringFor: Long) {
-        val notification = ringing(alert, ALARMS_BACKUP, ringFor)
+    fun ringWithoutService(alert: Alert) {
+        val isSilent = alert.soundUri == ""
+        if (isSilent) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    ALARMS_BACKUP_SILENT,
+                    context.getString(R.string.channel_alarms_backup_silent),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = context.getString(R.string.channel_alarms_backup_text)
+                    setSound(null, null)
+                    enableVibration(true)
+                },
+            )
+        }
+        val notification = ringing(
+            alert,
+            if (isSilent) ALARMS_BACKUP_SILENT else ALARMS_BACKUP,
+            stop = broadcast(alert, AlertReceiver.RANG),
+            snooze = button(alert, AlarmRingService.SNOOZE_MINUTES),
+        ).setTimeoutAfter(AlarmRingService.RING_FOR).build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         manager.notify(tagOf(alert), ID, notification)
     }
 
     /** Whether [alert] rings through [ringWithoutService] now. */
     fun ringsWithoutService(alert: Alert): Boolean = manager.activeNotifications.any {
-        it.tag == tagOf(alert) && it.notification.channelId == ALARMS_BACKUP
+        it.tag == tagOf(alert) &&
+            it.notification.channelId in setOf(ALARMS_BACKUP, ALARMS_BACKUP_SILENT)
+    }
+
+    /** The user stopped [alert], or nobody did for as long as it rings. */
+    fun rangWithoutService(alert: Alert, startedAt: Long) {
+        if (SystemClock.elapsedRealtime() - startedAt < AlarmRingService.RING_FOR) {
+            dismiss(alert)
+        } else {
+            showMissedAlarm(alert)
+        }
+        AlarmRingService.changed()
     }
 
     /** Whether the user would see a ringing alarm, and could stop it. */
@@ -210,15 +238,22 @@ class AlertNotifier(private val context: Context) {
     )
 
     /** "Done" for 0 minutes, else "Snooze". */
-    private fun button(alert: Alert, minutes: Int): PendingIntent =
+    private fun button(alert: Alert, minutes: Int): PendingIntent = broadcast(
+        alert,
+        if (minutes == 0) AlertReceiver.DONE else AlertReceiver.SNOOZE,
+        minutes,
+    )
+
+    private fun broadcast(alert: Alert, action: String, minutes: Int = 0): PendingIntent =
         PendingIntent.getBroadcast(
             context,
             minutes,
             Intent(context, AlertReceiver::class.java)
-                .setAction(if (minutes == 0) AlertReceiver.DONE else AlertReceiver.SNOOZE)
+                .setAction(action)
                 .setData(Uri.fromParts("alert", alert.id, null))
                 .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
                 .putExtra(AlertReceiver.EXTRA_MINUTES, minutes)
+                .putExtra(AlertReceiver.EXTRA_STARTED, SystemClock.elapsedRealtime())
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -227,6 +262,7 @@ class AlertNotifier(private val context: Context) {
         const val REMINDERS = "reminders"
         const val ALARMS = "alarms"
         private const val ALARMS_BACKUP = "alarms_backup"
+        private const val ALARMS_BACKUP_SILENT = "alarms_backup_silent"
         private const val BRIEFING = "briefing"
         private const val NUDGES = "nudges"
         const val ORB = "aura_overlay_channel"
