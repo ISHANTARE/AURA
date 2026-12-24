@@ -27,9 +27,6 @@
 .pub/
 /build/
 
-# Generated Drift/Riverpod Code Files
-*.g.dart
-
 # Symbolication & Obfuscation
 app.*.symbols
 app.*.map.json
