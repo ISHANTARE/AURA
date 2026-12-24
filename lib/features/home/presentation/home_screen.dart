@@ -38,8 +38,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     setState(() => _day = isToday ? null : dayOf(day));
   }
 
+  /// At midnight a chosen "tomorrow" becomes today.
+  void _followClock(DateTime now) {
+    if (_day == dayOf(now)) setState(() => _day = null);
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(nowProvider, (_, now) => _followClock(now));
     final now = ref.watch(nowProvider);
     final day = _day ?? dayOf(now);
     final name = ref.watch(settingsProvider).userName;

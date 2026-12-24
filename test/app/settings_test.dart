@@ -89,7 +89,7 @@ void main() {
     expect(await db.itemDao.getAllActive(), isEmpty);
     expect(await const SecretStore().readApiKey('https://a.org'), isEmpty);
     expect(phone.orbIsOn, isFalse);
-    expect(phone.alerts.alerts, isEmpty);
+    expect(phone.alerts.isCleared, isTrue);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('onboarding_complete') ?? false, isFalse);
     expect(find.text('Say it, and AURA remembers'), findsOneWidget);
@@ -159,6 +159,40 @@ void main() {
     expect(find.text('Discard your changes?'), findsOneWidget);
     await tap(tester, 'Discard');
     expect(find.text('Save and test'), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('a key stays with its server when the address changes',
+      (tester) async {
+    final reader = _Reader();
+    await open(tester, reader: reader);
+    await tap(tester, 'AI service');
+    await tap(tester, 'Service');
+    await tap(tester, 'Another service');
+    Finder field(int i) => find.byType(TextField).at(i);
+    String key() => tester.widget<TextField>(field(2)).controller!.text;
+    await tester.enterText(field(0), 'https://first.example/v1');
+    await tester.enterText(field(1), 'some-model');
+    await tester.enterText(field(2), 'first-key');
+    await tap(tester, 'Save and test');
+    expect(reader.tested!.apiKey, 'first-key');
+
+    await tester.enterText(field(0), 'https://second.example/v1');
+    await settle(tester);
+    expect(key(), isEmpty);
+    await tester.enterText(field(0), 'https://first.example/v2');
+    await settle(tester);
+    expect(key(), 'first-key');
+
+    // A key that was typed for the new address is not taken away.
+    await tester.enterText(field(0), 'https://second.exampl/v1');
+    await settle(tester);
+    await tester.enterText(field(2), 'second-key');
+    await tester.enterText(field(0), 'https://second.example/v1');
+    await settle(tester);
+    expect(key(), 'second-key');
+    await tap(tester, 'Save and test');
+    expect(reader.tested!.apiKey, 'second-key');
     await closeApp(tester);
   });
 

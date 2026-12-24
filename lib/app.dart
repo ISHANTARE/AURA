@@ -85,7 +85,7 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
   Future<void> _openWaitingRoute() async {
     final route = await _navigation.invokeMethod<String>('takeRoute');
     if (route != null && ref.read(settingsProvider).onboardingDone) {
-      openRoute(_router, route);
+      await openRoute(_router, route);
     }
   }
 

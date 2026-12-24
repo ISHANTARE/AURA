@@ -132,40 +132,42 @@ class _You extends ConsumerWidget {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(Gaps.l, Gaps.m, Gaps.s, Gaps.s),
-        child: Row(
-          children: [
-            Expanded(
-                child: Text('Colour',
-                    style: Theme.of(context).textTheme.bodyLarge)),
-            for (final accent in Accent.values)
-              Semantics(
-                button: true,
-                selected: accent == settings.accent,
-                label: accent.label,
-                child: InkResponse(
-                  radius: 24,
-                  onTap: () async {
-                    await notifier.setAccent(accent);
-                    await ref.read(orbProvider).setColor(accent.onDark);
-                  },
-                  child: SizedBox.square(
-                    dimension: 44,
-                    child: Center(
-                      child: CircleAvatar(
-                        radius: 13,
-                        backgroundColor:
-                            isDark ? accent.onDark : accent.onLight,
-                        child: accent == settings.accent
-                            ? Icon(Icons.check,
-                                size: 18,
-                                color: Theme.of(context).colorScheme.onPrimary)
-                            : null,
+        child: SpreadLine(
+          start: Text('Colour', style: Theme.of(context).textTheme.bodyLarge),
+          end: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final accent in Accent.values)
+                Semantics(
+                  button: true,
+                  selected: accent == settings.accent,
+                  label: accent.label,
+                  child: InkResponse(
+                    radius: 24,
+                    onTap: () async {
+                      await notifier.setAccent(accent);
+                      await ref.read(orbProvider).setColor(accent.onDark);
+                    },
+                    child: SizedBox.square(
+                      dimension: 48,
+                      child: Center(
+                        child: CircleAvatar(
+                          radius: 13,
+                          backgroundColor:
+                              isDark ? accent.onDark : accent.onLight,
+                          child: accent == settings.accent
+                              ? Icon(Icons.check,
+                                  size: 18,
+                                  color:
+                                      Theme.of(context).colorScheme.onPrimary)
+                              : null,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     ]);

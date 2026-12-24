@@ -34,6 +34,9 @@ class _AiScreenState extends ConsumerState<AiScreen> {
   bool _isBusy = false;
   bool _isDirty = false;
 
+  /// The key as it is stored for the current address.
+  String _storedKey = '';
+
   /// What the last check found.
   ({bool worked, String text})? _result;
 
@@ -58,7 +61,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
       _providerId = AiProvider.byId(settings.providerId)?.id ?? _custom;
       _address.text = settings.baseUrl;
       _model.text = settings.model;
-      _key.text = settings.apiKey;
+      _key.text = _storedKey = settings.apiKey;
     });
   }
 
@@ -86,16 +89,30 @@ class _AiScreenState extends ConsumerState<AiScreen> {
     if (id == null || id == _providerId) return;
     final provider = AiProvider.byId(id);
     final address = provider?.baseUrl ?? '';
-    // The key belongs to a server, so another server means another key.
-    final key = address.isEmpty
-        ? ''
-        : await ref.read(secretStoreProvider).readApiKey(address);
+    final key = await _keyOf(address);
     if (!mounted) return;
     _providerId = id;
     _address.text = address;
     _model.text = provider?.defaultModel ?? '';
-    _key.text = key;
+    _key.text = _storedKey = key;
     _changed();
+  }
+
+  /// The key belongs to a server, so another server means another key.
+  Future<String> _keyOf(String address) async => address.trim().isEmpty
+      ? ''
+      : await ref.read(secretStoreProvider).readApiKey(address);
+
+  Future<void> _addressChanged() async {
+    _changed();
+    // A key that was typed just now is meant for this address.
+    if (_key.text != _storedKey) return;
+    final address = _address.text;
+    final key = await _keyOf(address);
+    if (!mounted || _address.text != address || _key.text != _storedKey) {
+      return;
+    }
+    setState(() => _key.text = _storedKey = key);
   }
 
   Future<void> _chooseModel() async {
@@ -137,6 +154,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
       if (mounted) setState(() => _result = (worked: false, text: '$e'));
       return false;
     }
+    _storedKey = settings.apiKey;
     if (mounted) setState(() => _isDirty = false);
     return true;
   }
@@ -243,7 +261,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                     autocorrect: false,
                     decoration: const InputDecoration(
                         hintText: 'https://example.com/v1'),
-                    onChanged: (_) => _changed(),
+                    onChanged: (_) => _addressChanged(),
                   ),
                 ],
                 const SectionTitle('Model'),

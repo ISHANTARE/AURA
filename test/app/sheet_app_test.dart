@@ -153,6 +153,39 @@ void main() {
       await closeApp(tester);
     });
 
+    testWidgets('leaving asks first if something was changed', (tester) async {
+      phone.shared = {'text': 'One line'};
+      await openApp(tester, phone, app, prefs: {});
+      await tester.enterText(find.byType(TextField).first, 'Mine');
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(phone.calls, isNot(contains('aura/share close')));
+      await tap(tester, 'Keep editing');
+      expect(find.text('Mine'), findsOneWidget);
+      await tap(tester, find.byTooltip('Discard'));
+      await tap(tester, find.widgetWithText(FilledButton, 'Discard'));
+      expect(phone.calls.last, 'aura/share close');
+      await closeApp(tester);
+    });
+
+    testWidgets('leaving is simple if nothing was changed', (tester) async {
+      phone.shared = {'text': 'One line'};
+      await openApp(tester, phone, app, prefs: {});
+      await tap(tester, find.byTooltip('Discard'));
+      expect(phone.calls.last, 'aura/share close');
+      await closeApp(tester);
+    });
+
+    testWidgets('a long first line is not cut inside an emoji', (tester) async {
+      phone.shared = {'text': '${'a' * 76}👍🏽 and much more text'};
+      final db = await openApp(tester, phone, app, prefs: {});
+      await tap(tester, 'Save');
+      expect(
+          (await db.itemDao.getAllActive()).single.title, '${'a' * 76}👍🏽…');
+      await closeApp(tester);
+    });
+
     testWidgets('a picture is kept with its text', (tester) async {
       phone.shared = {
         'files': [

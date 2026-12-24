@@ -30,6 +30,7 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   late final _name = TextEditingController(text: widget.workspace?.name);
   late String _color = widget.workspace?.colorHex ?? workspaceColors.first;
   late IconData _icon = widget.workspace?.icon ?? Icons.folder_outlined;
+  String? _problem;
 
   @override
   void dispose() {
@@ -43,6 +44,13 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
         workspaceIcons.entries.firstWhere((e) => e.value == _icon).key;
     final id = await attempt(context, () async {
       final existing = widget.workspace;
+      final namesake = await service.named(_name.text);
+      if (namesake != null && namesake.id != existing?.id) {
+        setState(() => _problem = namesake.isArchived
+            ? 'A workspace with this name is in the archive.'
+            : 'You already have a workspace with this name.');
+        return null;
+      }
       if (existing == null) {
         final created = await service.create(_name.text,
             colorHex: _color, iconKey: iconKey);
@@ -85,9 +93,12 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
             autofocus: widget.workspace == null,
             maxLength: 40,
             textCapitalization: TextCapitalization.sentences,
-            decoration:
-                const InputDecoration(hintText: 'Name', counterText: ''),
-            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+                hintText: 'Name',
+                counterText: '',
+                errorText: _problem,
+                errorMaxLines: 3),
+            onChanged: (_) => setState(() => _problem = null),
           ),
           const SizedBox(height: Gaps.l),
           Text('Colour', style: theme.textTheme.labelMedium),

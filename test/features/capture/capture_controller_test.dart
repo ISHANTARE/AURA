@@ -286,8 +286,7 @@ void main() {
   test('"cancel" is a task if nothing has that name', () async {
     await start();
     const text = 'cancel the gym membership tomorrow';
-    const heard = Understanding(
-        DeleteByName(DeleteKind.item, 'gym membership'),
+    const heard = Understanding(DeleteByName(DeleteKind.item, 'gym membership'),
         isSure: false);
     unawaited(controller().submit(text));
     reader.answer(text, heard);

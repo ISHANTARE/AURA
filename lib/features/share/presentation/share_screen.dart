@@ -13,6 +13,7 @@ import '../../items/data/attachment_store.dart';
 import '../../items/domain/item_draft.dart';
 import '../../items/domain/item_time.dart';
 import '../../items/presentation/item_form.dart';
+import '../../items/presentation/item_look.dart';
 import '../../items/presentation/item_screen.dart' show fileIcon;
 import '../../reminders/presentation/notification_question.dart';
 import '../data/image_text.dart';
@@ -36,6 +37,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   SharedContent? _content;
   ItemDraft _draft = const ItemDraft(type: ItemType.note, title: '');
   bool _titleTouched = false;
+  bool _isTouched = false;
   bool _usesAi = false;
   bool _isBusy = false;
 
@@ -92,7 +94,10 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   String _short(String text) {
     final line = text.split('\n').first.trim();
-    return line.length <= 80 ? line : '${line.substring(0, 77).trim()}…';
+    final letters = line.characters;
+    return letters.length <= 80
+        ? line
+        : '${letters.take(77).toString().trim()}…';
   }
 
   /// Better than a file name or an address, but not than what the user typed.
@@ -103,6 +108,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   void _change(ItemDraft draft) => setState(() {
         if (draft.title != _draft.title) _titleTouched = true;
+        _isTouched = true;
         _draft = draft;
       });
 
@@ -123,7 +129,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
         if (!mounted) return;
         _draft =
             draft.copyWith(notes: _draft.notes, workspaceId: workspace?.id);
-        _titleTouched = true;
+        _titleTouched = _isTouched = true;
       } else {
         problem = 'The AI found nothing to plan in it.';
       }
@@ -162,16 +168,35 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     await ref.read(shareChannelProvider).close();
   }
 
+  Future<void> _close() async {
+    if (_isTouched &&
+        !await confirm(context,
+            title: 'Discard this ${_draft.type.label.toLowerCase()}?',
+            text: 'It has not been saved yet.',
+            action: 'Discard',
+            cancel: 'Keep editing')) {
+      return;
+    }
+    await ref.read(shareChannelProvider).close();
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+        canPop: !_isTouched,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _close();
+        },
+        child: _page(context),
+      );
+
+  Widget _page(BuildContext context) {
     final content = _content;
-    final close = ref.read(shareChannelProvider).close;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
             tooltip: 'Discard',
             icon: const Icon(Icons.close),
-            onPressed: close),
+            onPressed: _close),
         title: const Text('Save to AURA'),
         actions: [
           if (content != null && !content.isEmpty)
@@ -197,7 +222,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                       ? 'AURA can keep up to 10 files of 50 MB each.'
                       : 'The other app did not hand anything over.',
                   action: OutlinedButton(
-                      onPressed: close, child: const Text('Close')),
+                      onPressed: _close, child: const Text('Close')),
                 )
               : PageList(children: [
                   const SizedBox(height: Gaps.s),

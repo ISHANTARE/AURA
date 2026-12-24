@@ -40,6 +40,14 @@ class ItemTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final done = isDone ?? item.isDone;
+    // Doing a day in the future would leave out the days before it.
+    final latest = [dayOf(ref.watch(nowProvider)), item.storedTime]
+        .nonNulls
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    final isTooEarly = !done &&
+        item.isRecurring &&
+        day != null &&
+        dayOf(day!).isAfter(dayOf(latest));
     final type = item.type;
     final workspace = showWorkspace
         ? ref.watch(workspaceByIdProvider(item.workspaceId))
@@ -64,8 +72,10 @@ class ItemTile extends ConsumerWidget {
                 value: done,
                 shape: const CircleBorder(),
                 semanticLabel: 'Done: ${item.title}',
-                onChanged: (_) =>
-                    toggleDone(context, ref, item, isDone: done, day: day),
+                onChanged: isTooEarly
+                    ? null
+                    : (_) =>
+                        toggleDone(context, ref, item, isDone: done, day: day),
               )
             else
               SizedBox.square(

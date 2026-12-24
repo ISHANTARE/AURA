@@ -71,6 +71,44 @@ class ItemDraft {
   Set<int> get effectiveReminders =>
       time == null || type == ItemType.note ? const {} : reminders ?? const {0};
 
+  /// The same item at another time of day.
+  ///
+  /// It stays on the day that the user chose. If the clock chose the day, as
+  /// for an alarm at 7:00, it is the next day on which the new time comes.
+  ItemDraft at({
+    required int hour,
+    required int minute,
+    required DateTime now,
+  }) {
+    final current = time;
+    final day = current ?? now;
+    final onDay = DateTime(day.year, day.month, day.day, hour, minute);
+    if (type != ItemType.alarm) {
+      return movedTo(current == null ? nextTimeLike(onDay, now) : onDay,
+          allDay: false);
+    }
+    if (recurrence case final rule?) {
+      return movedTo(rule.firstFrom(now, time: onDay), allDay: false);
+    }
+    final isChosen = current != null &&
+        dayOf(current).isAfter(dayOf(now)) &&
+        (allDay || dayOf(current) != dayOf(nextTimeLike(current, now)));
+    return movedTo(isChosen ? onDay : nextTimeLike(onDay, now), allDay: false);
+  }
+
+  /// Moves the start and keeps the length of an event.
+  ItemDraft movedTo(DateTime time, {required bool allDay}) {
+    final (start, end) = (this.time, this.end);
+    return copyWith(
+      time: time,
+      allDay: allDay,
+      end: start == null || end == null || allDay
+          ? null
+          : time.add(end.difference(start)),
+      clearEnd: allDay,
+    );
+  }
+
   ItemDraft copyWith({
     ItemType? type,
     String? title,

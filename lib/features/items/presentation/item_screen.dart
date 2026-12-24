@@ -53,9 +53,13 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(_itemProvider(widget.id));
-    // Deleting an item closes this page. Until it is gone, it stays as it was.
-    final value = _last = saved.valueOrNull ?? _last;
-    if (value == null && saved.hasValue) {
+    if (saved.valueOrNull case final value?) _last = value;
+    // Deleting an item closes this page. While it slides away, it stays as it
+    // was.
+    final isInFront = ModalRoute.of(context)?.isCurrent ?? true;
+    final isGone = saved.hasValue && saved.value == null;
+    final value = isGone && isInFront ? null : _last;
+    if (value == null && isGone) {
       return Scaffold(
         appBar: AppBar(),
         body: const Notice(
@@ -87,6 +91,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   late ItemDraft _draft = _saved;
   late final ItemService _service;
   late final AppLifecycleListener _lifecycle;
+  final _steps = GlobalKey<_StepsState>();
   Timer? _timer;
 
   ItemDraft get _saved =>
@@ -103,7 +108,10 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   void didUpdateWidget(_ItemEditor old) {
     super.didUpdateWidget(old);
     // Follow changes made elsewhere, unless the user is just typing.
-    if (_timer == null) _draft = _saved;
+    if (_timer != null) return;
+    // A name that was just removed is about to be typed anew.
+    final isNameless = _draft.title.trim().isEmpty;
+    _draft = isNameless ? _saved.copyWith(title: _draft.title) : _saved;
   }
 
   @override
@@ -114,18 +122,33 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   }
 
   void _change(ItemDraft draft) {
+    final before = _draft;
     setState(() => _draft = draft);
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 600), _saveNow);
+    if (draft.type != before.type) unawaited(_changeType(before));
   }
 
-  /// Without a time, an alarm cannot be saved. The old one stays until then.
-  bool get _isComplete => _draft.type != ItemType.alarm || _draft.time != null;
+  /// Another type can do without the date, the repetition or the steps, so
+  /// there is a way back.
+  Future<void> _changeType(ItemDraft before) async {
+    final id = widget.item.id;
+    final label = _draft.type.label.toLowerCase();
+    final hidesSteps = before.type == ItemType.task &&
+        (ref.read(_stepsProvider(id)).valueOrNull ?? const []).isNotEmpty;
+    await _saveNow();
+    if (!mounted) return;
+    showDone(
+      context,
+      'Now ${label.startsWith(RegExp('[aeiou]')) ? 'an' : 'a'} $label.'
+      '${hidesSteps ? ' Its steps are hidden until it is a task again.' : ''}',
+      undo: () => _service.edit(id, before),
+    );
+  }
 
   Future<void> _saveNow() async {
     if (_timer == null) return;
     _timer!.cancel();
-    if (!_isComplete) return;
     _timer = null;
     try {
       await _service.edit(widget.item.id, _draft);
@@ -136,6 +159,9 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
 
   Future<void> _leaveAfter(Future<void> Function() action) async {
     await _saveNow();
+    if (_steps.currentState case final steps? when mounted) {
+      await attempt(context, steps.addTyped);
+    }
     if (!mounted) return;
     unawaited(action());
     context.pop();
@@ -210,7 +236,8 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
             const SizedBox(height: Gaps.m),
           ],
           ItemForm(draft: _draft, onChanged: _change),
-          if (type == ItemType.task && !item.isSubtask) _Steps(item: item),
+          if (type == ItemType.task && !item.isSubtask)
+            _Steps(key: _steps, item: item),
           _Attachments(itemId: item.id),
           if (item.aiTranscript case final said? when said != item.title) ...[
             const SectionTitle('You said'),
@@ -267,7 +294,7 @@ class _DoneCount extends ConsumerWidget {
 
 /// The parts of a task, each with its own checkbox.
 class _Steps extends ConsumerStatefulWidget {
-  const _Steps({required this.item});
+  const _Steps({super.key, required this.item});
 
   final Item item;
 
@@ -278,27 +305,43 @@ class _Steps extends ConsumerStatefulWidget {
 class _StepsState extends ConsumerState<_Steps> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
+  late final ItemService _service;
+
+  @override
+  void initState() {
+    super.initState();
+    _service = ref.read(itemServiceProvider);
+  }
 
   @override
   void dispose() {
+    // Leaving the page is as good as pressing "Add".
+    addTyped().ignore();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  Future<void> _add() async {
+  Future<void> addTyped() async {
     final title = _controller.text.trim();
     if (title.isEmpty) return;
     _controller.clear();
+    try {
+      await _service.create(ItemDraft(
+        type: ItemType.task,
+        title: title,
+        parentId: widget.item.id,
+        workspaceId: widget.item.workspaceId,
+      ));
+    } catch (_) {
+      if (mounted) _controller.text = title;
+      rethrow;
+    }
+  }
+
+  Future<void> _add() async {
     _focus.requestFocus();
-    await attempt(
-        context,
-        () => ref.read(itemServiceProvider).create(ItemDraft(
-              type: ItemType.task,
-              title: title,
-              parentId: widget.item.id,
-              workspaceId: widget.item.workspaceId,
-            )));
+    await attempt(context, addTyped);
   }
 
   Future<void> _rename(Item step) async {

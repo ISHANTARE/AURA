@@ -70,27 +70,15 @@ class _ItemFormState extends ConsumerState<ItemForm> {
 
   // ── Changes ───────────────────────────────────────────────────────────────
 
-  void _setType(ItemType type) {
-    var draft = _draft.copyWith(type: type);
-    if (type == ItemType.note) draft = draft.copyWith(clearTime: true);
-    if (type == ItemType.alarm && (draft.time == null || draft.allDay)) {
-      draft = draft.copyWith(clearTime: true);
+  Future<void> _setType(ItemType type) async {
+    final draft = _draft.copyWith(type: type);
+    if (type == ItemType.note) return _set(draft.copyWith(clearTime: true));
+    if (type != ItemType.alarm || (draft.time != null && !draft.allDay)) {
+      return _set(draft);
     }
-    _set(draft);
-  }
-
-  /// Moves the start and keeps the length of an event.
-  ItemDraft _movedTo(DateTime time, {required bool allDay}) {
-    final start = _draft.time;
-    final end = _draft.end;
-    return _draft.copyWith(
-      time: time,
-      allDay: allDay,
-      end: start == null || end == null || allDay
-          ? null
-          : time.add(end.difference(start)),
-      clearEnd: allDay,
-    );
+    // An alarm without a time could not be saved.
+    final timed = await _askTime(draft);
+    if (timed != null) _set(timed);
   }
 
   Future<void> _pickDate() async {
@@ -105,7 +93,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     );
     if (day == null) return;
     final time = current ?? endOfDay(day);
-    var draft = _movedTo(
+    var draft = _draft.movedTo(
       DateTime(day.year, day.month, day.day, time.hour, time.minute),
       allDay: current == null || _draft.allDay,
     );
@@ -121,21 +109,23 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Future<void> _pickTime() async {
+    final draft = await _askTime(_draft);
+    if (draft != null) _set(draft);
+  }
+
+  /// [draft] at the time that the user chooses, or null if they choose none.
+  Future<ItemDraft?> _askTime(ItemDraft draft) async {
     final now = ref.read(nowProvider);
-    final current = _draft.allDay ? null : _draft.time;
+    final current = draft.allDay ? null : draft.time;
     final picked = await showTimePicker(
       context: context,
       initialTime: current == null
           ? TimeOfDay(hour: (now.hour + 1) % 24, minute: 0)
           : TimeOfDay.fromDateTime(current),
     );
-    if (picked == null) return;
-    final day = _draft.time ?? now;
-    var time =
-        DateTime(day.year, day.month, day.day, picked.hour, picked.minute);
-    final hasDay = _draft.time != null && _draft.type != ItemType.alarm;
-    if (!hasDay && !time.isAfter(now)) time = nextTimeLike(time, now);
-    _set(_movedTo(time, allDay: false));
+    if (picked == null || !mounted) return null;
+    return draft.at(
+        hour: picked.hour, minute: picked.minute, now: ref.read(nowProvider));
   }
 
   Future<void> _pickEnd() async {
@@ -154,19 +144,24 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Future<void> _pickRepeat() async {
+    var draft = _draft;
+    if (draft.type == ItemType.alarm && draft.time == null) {
+      final timed = await _askTime(draft);
+      if (timed == null) return;
+      _set(draft = timed);
+      if (!mounted) return;
+    }
     final now = ref.read(nowProvider);
-    final day = _draft.time ?? now;
-    final choice =
-        await showRepeatSheet(context, current: _draft.recurrence, day: day);
+    final choice = await showRepeatSheet(context,
+        current: draft.recurrence, day: draft.time ?? now);
     if (choice == null) return;
     final rule = choice.recurrence;
-    if (rule == null) return _set(_draft.copyWith(clearRecurrence: true));
-    final time = _draft.time ?? endOfDay(now);
-    _set(_draft.copyWith(
+    if (rule == null) return _set(draft.copyWith(clearRecurrence: true));
+    final time = draft.time ?? endOfDay(now);
+    _set(draft.copyWith(
       recurrence: rule,
       time: rule.firstFrom(dayOf(time), time: time),
-      allDay: _draft.time == null || _draft.allDay,
-      clearEnd: false,
+      allDay: draft.time == null || draft.allDay,
     ));
   }
 
@@ -210,7 +205,12 @@ class _ItemFormState extends ConsumerState<ItemForm> {
             showSelectedIcon: false,
             segments: [
               for (final t in ItemType.values)
-                ButtonSegment(value: t, label: Text(t.label, maxLines: 1)),
+                ButtonSegment(
+                  value: t,
+                  // Large text would cut the words off.
+                  label: FittedBox(
+                      fit: BoxFit.scaleDown, child: Text(t.label, maxLines: 1)),
+                ),
             ],
             selected: {type},
             onSelectionChanged: (s) => _setType(s.single),
@@ -304,7 +304,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
         onTap: _pickTime,
         onClear: time == null || _draft.allDay
             ? null
-            : () => _set(_movedTo(endOfDay(time), allDay: true)),
+            : () => _set(_draft.movedTo(endOfDay(time), allDay: true)),
       ),
       if (_draft.type == ItemType.event && time != null && !_draft.allDay)
         FormRow(

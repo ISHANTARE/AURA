@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -79,15 +81,23 @@ GoRouter createRouter({required bool onboardingDone}) => GoRouter(
     );
 
 /// Opens a screen that a notification, the tile or the floating button asked
-/// for. Tabs replace each other, other screens open on top.
-void openRoute(GoRouter router, String route) {
+/// for. A page on which something is not saved yet stays open.
+Future<void> openRoute(GoRouter router, String route) async {
   const tabs = {'/', '/alarms', '/workspaces', '/notes'};
   if (tabs.contains(route)) {
-    router.go(route);
+    final navigator = router.routerDelegate.navigatorKey.currentState;
+    Route<void>? top;
+    navigator?.popUntil((r) {
+      top = r;
+      return true;
+    });
+    if (top?.popDisposition == RoutePopDisposition.doNotPop) {
+      await navigator?.maybePop(); // It asks the user.
+    } else {
+      router.go(route);
+    }
   } else if (route == '/settings' ||
       RegExp(r'^/item/[\w-]+$').hasMatch(route)) {
-    router
-      ..go('/')
-      ..push(route);
+    if (router.state.uri.path != route) unawaited(router.push(route));
   }
 }
