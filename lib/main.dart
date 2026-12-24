@@ -1,28 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/security/secret_store.dart';
-import 'core/services/notification_service.dart';
+import 'features/reminders/data/services/notification_service.dart';
 import 'features/reminders/domain/services/notification_actions.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load environment variables from .env file (dev convenience only;
-  // production builds carry no .env and use defaults / user settings).
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {
-    // If .env is missing, app runs using fallback or defaults
-  }
-
   // Startup watchdog (REL-04) guards against hanging async services on cold launch
   try {
     await Future.any([
       Future.wait([
-        SecretStore().migrateLegacyKey(),
+        const SecretStore().migrateLegacyKey(),
         NotificationService().initialize(onAction: onNotificationAction),
       ]),
       Future.delayed(const Duration(seconds: 8)),
