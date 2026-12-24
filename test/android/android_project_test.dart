@@ -77,6 +77,22 @@ void main() {
     }
   });
 
+  test('a hardware keyboard does not lay a shade over the app', () {
+    final styles = [
+      for (final folder in ['values', 'values-v31'])
+        File('$main/res/$folder/styles.xml').readAsStringSync(),
+    ].join();
+    for (final name in ['LaunchTheme', 'NormalTheme', 'SheetTheme']) {
+      final themes =
+          RegExp('<style name="$name" parent="(.*?)"').allMatches(styles);
+      expect(themes, isNotEmpty);
+      for (final theme in themes) {
+        expect(theme[1], '@style/FlutterTheme');
+      }
+    }
+    expect(styles, contains('"android:defaultFocusHighlightEnabled">false<'));
+  });
+
   test('backups leave out the API keys', () {
     for (final rules in ['data_extraction_rules', 'backup_rules']) {
       expect(manifest, contains('"@xml/$rules"'));

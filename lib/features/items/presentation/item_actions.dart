@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 import '../../workspaces/presentation/workspace_picker.dart';
 import '../domain/item_time.dart';
@@ -56,10 +57,8 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
   Future<void> moveTo(DateTime day, String label) => changeWithUndo(
       context, 'Moved to $label', () => service.moveToDay(item.id, day));
 
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  return showSheet<void>(
+    context,
     builder: (sheet) {
       Widget row(IconData icon, String label, Future<void> Function() action,
               {bool isDangerous = false}) =>

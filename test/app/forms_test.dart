@@ -1,5 +1,4 @@
 import 'package:aura/app.dart';
-import 'package:aura/core/providers.dart';
 import 'package:aura/core/time/clock.dart';
 import 'package:aura/database/app_database.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
@@ -9,7 +8,6 @@ import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:aura/features/items/presentation/item_tile.dart';
 import 'package:aura/features/workspaces/domain/workspace_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_phone.dart';
@@ -330,6 +328,27 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Today, 26'), findsOneWidget,
         reason: 'today was chosen, so it moves on');
+    await closeApp(tester);
+  });
+
+  testWidgets('a sheet covers the microphone and the tabs', (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      await ItemService(db, onChanged: (_) async {})
+          .create(const ItemDraft(type: ItemType.task, title: 'Milk'));
+    });
+    void expectCovered() {
+      expect(find.byTooltip('Tell AURA').hitTestable(), findsNothing);
+      expect(find.text('Alarms').hitTestable(), findsNothing);
+    }
+
+    await tester.longPress(find.text('Milk'));
+    await settle(tester);
+    expect(find.text('Duplicate'), findsOneWidget);
+    expectCovered();
+    await back(tester);
+    await tap(tester, 'Workspaces');
+    await tap(tester, find.byIcon(Icons.add).last);
+    expectCovered();
     await closeApp(tester);
   });
 

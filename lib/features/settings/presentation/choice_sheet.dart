@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/layout.dart';
 
 /// Lets the user pick one of [options]. Returns null if they go back, so a
 /// value of null has to be wrapped by the caller.
@@ -10,10 +11,8 @@ Future<T?> chooseOne<T extends Object>(
   required Map<T, String> options,
   required T? current,
 }) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showSheet<T>(
+      context,
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

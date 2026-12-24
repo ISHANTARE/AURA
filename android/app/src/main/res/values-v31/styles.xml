@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12 and later draw the start screen themselves. -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="LaunchTheme" parent="@style/FlutterTheme">
         <item name="android:windowBackground">@color/splash_bg</item>
         <item name="android:statusBarColor">@color/splash_bg</item>
         <item name="android:navigationBarColor">@color/splash_bg</item>

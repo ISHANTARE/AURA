@@ -4,16 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 import 'workspace_look.dart';
 
 /// Creates a workspace, or changes [workspace]. Returns its ID.
 Future<String?> showWorkspaceEditor(BuildContext context,
         {Workspace? workspace}) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showSheet<String>(
+      context,
       builder: (_) => _WorkspaceEditor(workspace: workspace),
     );
 

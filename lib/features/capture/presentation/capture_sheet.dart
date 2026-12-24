@@ -22,10 +22,8 @@ import 'capture_review.dart';
 Future<void> showCaptureSheet(BuildContext context,
     {OfflineQueue? waiting}) async {
   Future<Undo?>? kept;
-  final saved = await showModalBottomSheet<Saved>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final saved = await showSheet<Saved>(
+    context,
     builder: (_) => Consumer(
       builder: (sheet, ref, _) => PopScope<Saved>(
         onPopInvokedWithResult: (didPop, saved) {

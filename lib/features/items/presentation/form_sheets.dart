@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/layout.dart';
 import '../domain/recurrence.dart';
 import 'item_look.dart';
 
@@ -13,10 +14,8 @@ Future<RepeatChoice?> showRepeatSheet(
   required Recurrence? current,
   required DateTime day,
 }) =>
-    showModalBottomSheet<RepeatChoice>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showSheet<RepeatChoice>(
+      context,
       builder: (_) => _RepeatSheet(current: current, day: day),
     );
 
@@ -107,10 +106,8 @@ Future<Set<int>?> showReminderSheet(
   required Set<int> current,
   required bool allDay,
 }) =>
-    showModalBottomSheet<Set<int>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showSheet<Set<int>>(
+      context,
       builder: (_) => _ReminderSheet(current: current, allDay: allDay),
     );
 

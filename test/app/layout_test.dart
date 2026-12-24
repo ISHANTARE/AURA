@@ -133,5 +133,41 @@ void main() {
       await back();
       await closeApp(tester);
     });
+
+    testWidgets('the first start and the sheets fit: $name', (tester) async {
+      phone.alerts.status = {
+        for (final key in phone.alerts.status.keys) key: false,
+      };
+      await openApp(tester, phone, const AuraApp(),
+          size: size, textScale: scale, prefs: {'THEME_MODE': mode});
+      Future<void> scroll() async {
+        await tester.dragFrom(
+            tester.getCenter(find.byType(MaterialApp)), const Offset(0, -2000));
+        await settle(tester);
+      }
+
+      for (var page = 0; page < 2; page++) {
+        await scroll();
+        await tap(tester, find.byType(FilledButton));
+      }
+      await scroll();
+      await tap(tester, 'I only want to type');
+      expect(find.byTooltip('Tell AURA'), findsOneWidget);
+
+      // Every kind of item with everything filled in.
+      await tap(tester, Icons.add);
+      for (final type in ['Event', 'Alarm']) {
+        await tap(tester, type);
+        if (type == 'Alarm') await tap(tester, 'OK');
+        await tester.enterText(
+            find.byType(TextField).first, 'A name that is rather long');
+        await tap(tester, type == 'Alarm' ? 'Tap to change' : 'Date');
+        await tap(tester, 'OK');
+        await tap(tester, 'Repeat');
+        await scroll();
+        await tap(tester, 'Weekdays');
+      }
+      await closeApp(tester);
+    });
   }
 }

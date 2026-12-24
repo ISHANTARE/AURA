@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/layout.dart';
 import 'workspace_editor.dart';
 import 'workspace_look.dart';
 
@@ -13,10 +14,8 @@ Future<WorkspaceChoice?> showWorkspacePicker(
   BuildContext context,
   String? current,
 ) =>
-    showModalBottomSheet<WorkspaceChoice>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
+    showSheet<WorkspaceChoice>(
+      context,
       builder: (_) => _WorkspacePicker(current: current),
     );
 

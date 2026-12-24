@@ -24,6 +24,17 @@ class Live<T> extends StatelessWidget {
       };
 }
 
+/// Opens a sheet from the bottom, above the tabs and the microphone.
+Future<T?> showSheet<T>(BuildContext context,
+        {required WidgetBuilder builder}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: builder,
+    );
+
 /// The heading of a group in a list.
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.trailing});
