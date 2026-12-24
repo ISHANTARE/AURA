@@ -234,4 +234,18 @@ void main() {
     semantics.dispose();
     await closeApp(tester);
   });
+
+  testWidgets('the privacy policy can be read without a connection',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, 'Privacy policy');
+    await tester.scrollUntilVisible(
+        find.text('Microphone: Speaking to AURA'), 200,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.textContaining('**'), findsNothing);
+    expect(find.textContaining('|'), findsNothing);
+    expect(find.text('Permission: Why'), findsNothing);
+    await closeApp(tester);
+  });
 }

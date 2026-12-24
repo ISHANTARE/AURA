@@ -28,15 +28,20 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
                   icon: Icons.error_outline,
                   title: 'The policy could not be opened')
               : PageList(children: [
-                  for (final line in (snapshot.data ?? '').split('\n'))
+                  for (final line in (snapshot.data ?? '')
+                      .replaceAll(_tableHead, '')
+                      .split('\n'))
                     if (_block(context, line.trim()) case final block?) block,
                 ]),
         ),
       );
 
+  /// Each row reads well without the names of the columns.
+  static final RegExp _tableHead = RegExp(r'^\|.*\n\|---.*$', multiLine: true);
+
   /// Covers just the Markdown that the policy uses.
   static Widget? _block(BuildContext context, String line) {
-    if (line.isEmpty || line.startsWith('|---')) return null;
+    if (line.isEmpty) return null;
     final styles = Theme.of(context).textTheme;
     if (line.startsWith('#')) {
       return Padding(

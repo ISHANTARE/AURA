@@ -86,6 +86,12 @@ void main() {
         contains('R.raw.alarm'));
   });
 
+  test('phones that Flutter cannot run on are not offered the app', () {
+    // ML Kit brings a library for them, and Google Play goes by that.
+    expect(File('android/app/build.gradle.kts').readAsStringSync(),
+        contains('"lib/x86/**"'));
+  });
+
   test('a hardware keyboard does not lay a shade over the app', () {
     final styles = [
       for (final folder in ['values', 'values-v31'])

@@ -57,6 +57,12 @@ android {
         multiDexEnabled = true
     }
 
+    packaging {
+        // ML Kit brings a library for 32-bit x86, which Flutter does not support.
+        // With it, Google Play would offer AURA to phones where it cannot start.
+        jniLibs.excludes += "lib/x86/**"
+    }
+
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {
