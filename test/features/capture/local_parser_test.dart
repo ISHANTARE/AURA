@@ -219,6 +219,8 @@ void main() {
         'walk the dog every evening at 6:30':
             'Walk the dog | 24.12. 18:30 | daily',
         'gym every Monday to Friday at 6':
+            'Gym | 24.12. 18:00 | DAYS:1,2,3,4,5 ?',
+        'gym every Monday to Friday at 6 pm':
             'Gym | 24.12. 18:00 | DAYS:1,2,3,4,5',
         'gym monday to friday at 7 am': 'Gym | 25.12. 07:00 | DAYS:1,2,3,4,5',
         'call mum on Mondays': 'Call mum | 28.12. | DAYS:1',
@@ -249,7 +251,7 @@ void main() {
         'add 1/2 cup of sugar to the list': 'Add 1/2 cup of sugar to the list',
         "prepare for tomorrow's exam": "Prepare for tomorrow's exam ?",
         "finish Friday's homework": "Finish Friday's homework ?",
-        'look at 5 houses': 'Look houses | 24.12. 17:00 ?',
+        'look at 5 houses': 'Look at 5 houses ?',
       });
     });
 
@@ -300,6 +302,179 @@ void main() {
         'call at 5 tomorrow and ask about the fee':
             'Call and ask about the fee | 25.12. 17:00',
       });
+    });
+
+    test('numbers that are no time', () {
+      expectAll({
+        'take 2 tablets every morning': 'Take 2 tablets | 25.12. 09:00 | daily',
+        'take 2 tablets every night': 'Take 2 tablets | 24.12. 20:00 | daily',
+        'remind me to take 2 tablets at 8 in the morning':
+            'Take 2 tablets | 25.12. 08:00',
+        'take 1 tablet at night': 'Take 1 tablet | 24.12. 20:00',
+        'buy 2 kg rice tomorrow evening': 'Buy 2 kg rice | 25.12. 18:00',
+        'call 3 people tonight': 'Call 3 people | 24.12. 20:00',
+        'read 10 pages tonight': 'Read 10 pages | 24.12. 20:00',
+        'read chapter 12 tomorrow': 'Read chapter 12 | 25.12.',
+        'read chapters 3 to 5 tomorrow': 'Read chapters 3 to 5 | 25.12.',
+        'meeting in room 5 tomorrow morning':
+            'event: Meeting in room 5 | 25.12. 09:00',
+        'class 10 exam on Monday morning':
+            'event: Class 10 exam | 28.12. 09:00',
+        'book a table for 4 at 8 pm': 'Book a table for 4 | 24.12. 20:00',
+        'meet Raj at 5 star hotel tomorrow':
+            'Meet Raj at 5 star hotel | 25.12.',
+        'pay 500 to the plumber tomorrow': 'Pay 500 to the plumber | 25.12.',
+        'check the files one by one': 'Check the files one by one',
+        'buy a hat for the sun': 'Buy a hat for the sun',
+      });
+    });
+
+    test('more ways to say a day', () {
+      expectAll({
+        'party on 31st at 9 pm': 'event: Party | 31.12. 21:00',
+        'exam on 10th at 10 am': 'event: Exam | 10.1. 10:00',
+        'pay electricity bill by 10th': 'Pay electricity bill | 10.1.',
+        'pay electricity bill before the 10th': 'Pay electricity bill | 10.1.',
+        'exam on 15/1 at 10 am': 'event: Exam | 15.1. 10:00',
+        'exam on 15/01/27 at 10 am': 'event: Exam | 15.1. 10:00',
+        'exam on 5/1 at 10 am': 'event: Exam | 5.1. 10:00 ?',
+        'call mom day after at 5 pm': 'Call mom | 26.12. 17:00 ?',
+        'meeting day after tomorrow morning 10:30':
+            'event: Meeting | 26.12. 10:30',
+        'call mom tmrw at 5 pm': 'Call mom | 25.12. 17:00',
+        'call mom tommorow at 5 pm': 'Call mom | 25.12. 17:00',
+        'call mom tommorrow at 5 pm': 'Call mom | 25.12. 17:00',
+        'pay rent every 15th': 'Pay rent | 15.1. | MONTHLY:15',
+        'pay rent every 1st of the month': 'Pay rent | 1.1. | MONTHLY:1',
+        'pay rent on 5th of every month': 'Pay rent | 5.1. | MONTHLY:5',
+        'team call every monday morning': 'Team call | 28.12. 09:00 | DAYS:1',
+        'yoga every saturday and sunday morning':
+            'Yoga | 26.12. 09:00 | DAYS:6,7',
+        'walk every day morning': 'Walk | 25.12. 09:00 | daily',
+        'exam on 5 january morning': 'event: Exam | 5.1. 09:00',
+        'submit the weekly report on Friday':
+            'Submit the weekly report | 25.12.',
+        'submit assignment on 3rd January 5:30pm':
+            'Submit assignment | 3.1. 17:30',
+      });
+    });
+
+    test('more ways to say a time', () {
+      expectAll({
+        'call mom at 530': 'Call mom | 24.12. 17:30',
+        'call mom at 5 30': 'Call mom | 24.12. 17:30',
+        'call mom at 5.30': 'Call mom | 24.12. 17:30',
+        'call at 7 in morning': 'Call | 25.12. 07:00',
+        'call at 11 in night tomorrow': 'Call | 25.12. 23:00',
+        'call dad 2 hours from now': 'Call dad | 24.12. 14:00',
+        'submit report within 2 hours': 'Submit report | 24.12. 14:00',
+        'submit form before 5': 'Submit form | 24.12. 17:00',
+        'call mom after 5': 'Call mom | 24.12. 17:00',
+        'call mom by five': 'Call mom | 24.12. 17:00',
+        'call mom at five o clock': 'Call mom | 24.12. 17:00',
+        'tomorrow evening 5 o clock call mom': 'Call mom | 25.12. 17:00',
+        'dinner tomorrow at 8': 'Dinner | 25.12. 20:00',
+        'party on saturday at 8': 'event: Party | 26.12. 20:00',
+        'movie on friday at 9:30': 'Movie | 25.12. 21:30',
+        'breakfast with Asha tomorrow at 8':
+            'Breakfast with Asha | 25.12. 08:00',
+        'fix the smoke alarm in the kitchen tomorrow at 5':
+            'Fix the smoke alarm in the kitchen | 25.12. 17:00',
+        'set alarm for 6 30': 'alarm: Alarm | 25.12. 06:30',
+        'wake me up at 6 15 tomorrow': 'alarm: Alarm | 25.12. 06:15',
+        'wake me up at 5 in evening': 'alarm: Alarm | 24.12. 17:00',
+        'set my alarm to 7': 'alarm: Alarm | 25.12. 07:00',
+        'keep an alarm for 7 am': 'alarm: Alarm | 25.12. 07:00',
+        'set a timer for 10 minutes': 'alarm: Timer | 24.12. 12:10',
+      });
+    });
+
+    test('asks about everything that could mean something else', () {
+      final wrong = [
+        for (final text in [
+          'take medicine at 8 am and 8 pm',
+          'wake me up at 6 am and 7 am',
+          'wake me up tomorrow at 6 and 7',
+          'remind me to call mom at 5 and dad at 6',
+          'call mom at 10 to 5',
+          'call mom at 7 tomorrow',
+          'gym tomorrow at 6',
+          'flight tomorrow at 6:30',
+          'take medicine every day at 8',
+          'wake me up at 5 45',
+          'meeting tomorrow 5',
+          'meeting tomorrow 5.30',
+          'meeting tomorrow 10 to 11',
+          'exam on 10 at 10 am',
+          'submit report by EOD',
+          'submit report by the end of the day',
+          'call mom after lunch',
+          'take medicine twice a day',
+          'take medicine 3 times a day',
+          'pay the fee in January',
+          'party every friday night at 12',
+          'exam on Monday and Tuesday at 10 am',
+          'workshop on saturday and sunday',
+          'trip from friday to sunday',
+          'I am on leave from monday to friday',
+          'go for a daily walk at 6 pm',
+          'jog early morning tomorrow',
+          'call mom at 5 buy milk',
+          'meet at 10 in the afternoon',
+        ])
+          if (read(text).isSure) '$text\n    got    ${short(text)}',
+      ];
+      expect(wrong, isEmpty, reason: wrong.join('\n'));
+    });
+
+    test('keeps the likely reading of an unsure sentence', () {
+      expectAll({
+        'meeting tomorrow 5': 'event: Meeting | 25.12. 17:00 ?',
+        'meeting tomorrow 5.30': 'event: Meeting | 25.12. 17:30 ?',
+        'meeting tomorrow 10 to 11': 'event: Meeting | 25.12. 10:00-11:00 ?',
+        'take medicine at 8 am and 8 pm':
+            'Take medicine and 8 pm | 25.12. 08:00 ?',
+        'exam on Monday and Tuesday at 10 am':
+            'event: Exam | 28.12. 10:00 | DAYS:1,2 ?',
+      });
+    });
+
+    test('small words that belong to a time go with it', () {
+      expectAll({
+        'book tickets at 8 am sharp tomorrow': 'Book tickets | 25.12. 08:00',
+        'electricity bill is due on 15th': 'Electricity bill | 15.1.',
+        'project deadline is 5 january': 'Project deadline | 5.1.',
+        'sync with the team at 4ish': 'Sync with the team | 24.12. 16:00',
+        'add buy eggs to my list': 'Buy eggs',
+        'class at 8 tomorrow': 'event: Class | 25.12. 08:00 ?',
+        'conference from 10 to 12 january': 'event: Conference | 10.1. ?',
+        'trip 10-12 january': 'Trip | 10.1. ?',
+        'buy a ticket for the 7 pm show':
+            'Buy a ticket for the show | 24.12. 19:00 ?',
+        'call mom 7': 'Call mom 7 ?',
+        "party on new year's eve": "Party on new year's eve ?",
+        'watch Rocky 4': 'Watch Rocky 4',
+      });
+    });
+
+    test('an alarm said at night is for that night', () {
+      expectAll({
+        'wake me up at 3': 'alarm: Alarm | 25.12. 03:00',
+        'wake me up at 3:30': 'alarm: Alarm | 25.12. 03:30',
+        'set alarm for 12:30': 'alarm: Alarm | 25.12. 00:30',
+        'wake me up at 6': 'alarm: Alarm | 25.12. 06:00',
+      }, at: DateTime(2026, 12, 24, 22, 30));
+      expectAll({
+        'wake me up at 3': 'alarm: Alarm | 24.12. 15:00',
+      });
+    });
+
+    test('early in the morning, "at 7" is this morning', () {
+      expectAll({
+        'call mom at 7': 'Call mom | 24.12. 07:00',
+        'call mom at 5 pm': 'Call mom | 24.12. 17:00',
+        'call mom at 2': 'Call mom | 24.12. 14:00',
+      }, at: DateTime(2026, 12, 24, 5));
     });
 
     test('in the evening, "today at 8" is still ahead', () {
@@ -368,6 +543,15 @@ void main() {
       final long = item('note that ${'😀' * 80}');
       expect(long.title.runes.length, lessThan(70));
       expect(long.title.runes.where((r) => r >= 0xD800 && r < 0xE000), isEmpty);
+    });
+
+    test('is quick with everyday sentences', () {
+      read('call mom at 5 pm');
+      final watch = Stopwatch()..start();
+      for (var i = 0; i < 100; i++) {
+        read('call person number $i on friday at 5 pm');
+      }
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     });
 
     test('is quick with any text', () {
