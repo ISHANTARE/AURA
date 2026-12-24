@@ -486,6 +486,14 @@ void main() {
       }, at: DateTime(2026, 12, 24, 19));
     });
 
+    test('during the night, "at night" can be now', () {
+      expectAll({
+        'take out the trash at night': 'Take out the trash | 25.12. 20:00 ?',
+        'take out the trash in the morning':
+            'Take out the trash | 25.12. 09:00',
+      }, at: DateTime(2026, 12, 24, 21));
+    });
+
     test('events and how long they take', () {
       expectAll({
         'meeting with Priya on friday from 3 to 4 pm':
@@ -543,6 +551,166 @@ void main() {
       final long = item('note that ${'😀' * 80}');
       expect(long.title.runes.length, lessThan(70));
       expect(long.title.runes.where((r) => r >= 0xD800 && r < 0xE000), isEmpty);
+    });
+
+    test('where a repetition ends is not where it starts', () {
+      expectAll({
+        'take antibiotics every day at 9 am until 5 January':
+            'Take antibiotics until 5 January | 25.12. 09:00 | daily ?',
+        'class every Monday until 30 April at 10':
+            'event: Class until 30 April | 28.12. 10:00 | DAYS:1 ?',
+        'take vitamins every day at 9 am for 5 days':
+            'Take vitamins for 5 days | 25.12. 09:00 | daily ?',
+        'take vitamins for two weeks every day at 9 am':
+            'Take vitamins for two weeks | 25.12. 09:00 | daily ?',
+        'take pills every single day at 9 pm':
+            'Take pills | 24.12. 21:00 | daily',
+        'gym every day starting Monday at 7 am': 'Gym | 28.12. 07:00 | daily',
+        'work until 5 pm': 'Work | 24.12. 17:00 ?',
+      });
+    });
+
+    test('days that are left out', () {
+      expectAll({
+        'gym every day except Sunday at 7 am':
+            'Gym | 25.12. 07:00 | DAYS:1,2,3,4,5,6',
+        'wake me up at 6:30 every day except Sunday':
+            'alarm: Alarm | 25.12. 06:30 | DAYS:1,2,3,4,5,6',
+        'gym every day at 7 am except on weekends':
+            'Gym | 25.12. 07:00 | DAYS:1,2,3,4,5',
+        'yoga daily at 7 am but not on Fridays':
+            'Yoga | 26.12. 07:00 | DAYS:1,2,3,4,6,7',
+        'gym on weekdays except Monday and Friday at 7 am':
+            'Gym | 29.12. 07:00 | DAYS:2,3,4',
+        'send everything except the report on Friday':
+            'Send everything except the report | 25.12.',
+      });
+    });
+
+    test('just after midnight, "tomorrow" may be the coming morning', () {
+      expectAll({
+        'wake me up tomorrow at 7': 'alarm: Alarm | 25.12. 07:00 ?',
+        'wake me up at 7': 'alarm: Alarm | 24.12. 07:00',
+        'call mom tonight at 9': 'Call mom | 24.12. 21:00 ?',
+      }, at: DateTime(2026, 12, 24, 0, 30));
+    });
+
+    test('getting up', () {
+      expectAll({
+        'I have to wake up at 5 tomorrow': 'alarm: Alarm | 25.12. 05:00',
+        'need to wake up at 5 tomorrow': 'alarm: Alarm | 25.12. 05:00',
+        'get up at 5 tomorrow': 'alarm: Alarm | 25.12. 05:00',
+        'wake up mom at 6 am': 'Wake up mom | 25.12. 06:00',
+        "don't wake me up at 6 am": "Don't wake me up | 25.12. 06:00 ?",
+        'turn off the alarm at 7 am': 'Turn off the alarm | 25.12. 07:00 ?',
+        'move my dentist appointment to 5 pm':
+            'Move my dentist appointment | 24.12. 17:00 ?',
+        'move the sofa at 5 pm': 'Move the sofa | 24.12. 17:00',
+      });
+    });
+
+    test('short names of days', () {
+      expectAll({
+        'dentist mon 10am': 'Dentist | 28.12. 10:00',
+        'movie fri 5pm': 'Movie | 25.12. 17:00',
+        'dentist tue at 4 pm': 'Dentist | 29.12. 16:00',
+        'gym sat': 'Gym | 26.12. ?',
+        'study for SAT': 'Study for SAT ?',
+        'sit in the sun': 'Sit in the sun',
+      });
+    });
+
+    test('a word such as "dinner" decides only if it is what happens', () {
+      expectAll({
+        'dinner with Asha tomorrow at 9': 'Dinner with Asha | 25.12. 21:00',
+        'dinner tomorrow at 10': 'Dinner | 25.12. 22:00 ?',
+        'buy dinner ingredients at 11 tomorrow':
+            'Buy dinner ingredients | 25.12. 11:00 ?',
+        'book movie tickets at 10 tomorrow':
+            'Book movie tickets | 25.12. 10:00 ?',
+        'party planning meeting at 10 tomorrow':
+            'event: Party planning meeting | 25.12. 10:00 ?',
+        'flight at 5 tomorrow': 'event: Flight | 25.12. 17:00 ?',
+      });
+      expectAll({
+        'exam at 9': 'event: Exam | 24.12. 21:00 ?',
+      }, at: DateTime(2026, 12, 24, 20));
+    });
+
+    test('timers and spans of time', () {
+      expectAll({
+        'set a 10 minute timer': 'alarm: Timer | 24.12. 12:10',
+        'timer for 5 minutes': 'alarm: Timer | 24.12. 12:05',
+        'set a timer for 1 hour 30 minutes': 'alarm: Timer | 24.12. 13:30',
+        'start a timer for half an hour': 'alarm: Timer | 24.12. 12:30',
+        'call mom in 1.5 hours': 'Call mom | 24.12. 13:30',
+        'call mom in 2 and a half hours': 'Call mom | 24.12. 14:30',
+        'call mom in forty minutes': 'Call mom | 24.12. 12:40',
+        'call mom in twenty five minutes': 'Call mom | 24.12. 12:25',
+        'call mom in a couple of hours': 'Call mom in a couple of hours ?',
+        'call mom in 10-15 minutes': 'Call mom in 10-15 minutes ?',
+        'call mom in a few days': 'Call mom in a few days ?',
+        'read for 20 minutes tonight': 'Read for 20 minutes | 24.12. 20:00',
+      });
+    });
+
+    test('days in words', () {
+      expectAll({
+        'meeting on the second of April at 4 pm': 'event: Meeting | 2.4. 16:00',
+        'party on the twenty first of January at 8 pm':
+            'event: Party | 21.1. 20:00',
+        'pay rent on the first': 'Pay rent | 1.1.',
+        'check if the first may work': 'Check if the first may work',
+        'submit form 2027-02-05': 'Submit form | 5.2.',
+        'call Bob two weeks from Monday': 'Call Bob | 11.1.',
+        'call Bob a week from tomorrow at 5 pm': 'Call Bob | 1.1. 17:00',
+        'finish slides the day before Tuesday': 'Finish slides | 28.12.',
+        'call mom the day after tomorrow at 5': 'Call mom | 26.12. 17:00',
+        'call mom later today': 'Call mom | 24.12.',
+        'finish slides 2 days before Tuesday': 'Finish slides | 27.12.',
+        'leave at twenty five past six': 'Leave | 24.12. 18:25',
+      });
+    });
+
+    test('asks if a word about time is left over', () {
+      final wrong = [
+        for (final text in [
+          'call mom christmas eve at 8 pm',
+          'party on halloween',
+          'send photos from last Sunday',
+          'write down what I did yesterday',
+          'water the plants every three days at 8 am',
+          'water the plants every two days',
+          'meeting 2 to 3',
+          'office 9 to 6',
+          'lunch 12 to 1',
+          'call Bob the week after next',
+          'take the pills for 5 days at 9 am',
+          'call mom 20 minutes before the match',
+          'call the landlord mid January',
+          'set the kitchen timer',
+          'pay the fee before the last week of March',
+          'call mom at 5 or 6',
+          'call mom between 5 and 6',
+          'call mom at 5 pm or 6 pm',
+          'call mom not before 5 pm',
+          'pills at 8, 12 and 6',
+          'leave at 10 to 5 pm',
+          'class 9 to 11 tomorrow',
+          'meeting 10 to 11 with Raj tomorrow',
+          'puja on Dussehra at 10 am',
+          'wish Raj on 20 January at midnight',
+          'be home by half 7',
+          'early tomorrow call the bank',
+          'buy a gift for Friday night dinner',
+          'print slides for tomorrow meeting',
+          'tomorrow is a holiday',
+          'tomorrow at 5 pm',
+          'tonight',
+        ])
+          if (read(text).isSure) '$text\n    got    ${short(text)}',
+      ];
+      expect(wrong, isEmpty, reason: wrong.join('\n'));
     });
 
     test('is quick with everyday sentences', () {

@@ -16,9 +16,7 @@ const _parts = '(?:early |late )?(morning|afternoon|evening|night)';
 const _months = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|'
     'july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|'
     'dec(?:ember)?';
-const _numbers = {
-  'a': 1,
-  'an': 1,
+const _ones = {
   'one': 1,
   'two': 2,
   'three': 3,
@@ -28,17 +26,50 @@ const _numbers = {
   'seven': 7,
   'eight': 8,
   'nine': 9,
+};
+const _numbers = {
+  'a': 1,
+  'an': 1,
+  ..._ones,
   'ten': 10,
   'eleven': 11,
   'twelve': 12,
+  'thirteen': 13,
+  'fourteen': 14,
   'fifteen': 15,
+  'sixteen': 16,
+  'seventeen': 17,
+  'eighteen': 18,
+  'nineteen': 19,
   'twenty': 20,
   'thirty': 30,
-  'forty five': 45,
-  'forty-five': 45,
+  'forty': 40,
+  'fifty': 50,
+  'sixty': 60,
+  'ninety': 90,
 };
-final _words = _numbers.keys.join('|');
-final _count = '(\\d{1,3}|$_words)';
+const _ordinals = [
+  'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', //
+  'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth',
+  'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth',
+  'nineteenth', 'twentieth', 'twenty first', 'twenty second', 'twenty third',
+  'twenty fourth', 'twenty fifth', 'twenty sixth', 'twenty seventh',
+  'twenty eighth', 'twenty ninth', 'thirtieth', 'thirty first',
+];
+
+/// "Twenty first" before "first", so that the longer one is found.
+final _ordinalWords =
+    _ordinals.reversed.map((o) => o.replaceFirst(' ', '[ -]')).join('|');
+final _countWords = '(?:\\d{1,3}|(?:twenty|thirty|forty|fifty)[ -]'
+    '(?:${_ones.keys.join('|')})|${_numbers.keys.toList().reversed.join('|')})';
+final _count = '($_countWords)';
+const _minuteUnits = '(?:min(?:ute)?s?)';
+const _hourUnits = '(?:hours?|hrs?)';
+
+/// "Half an hour", "1.5 hours", "two and a half hours", "1 hour 20 minutes".
+final _span = '(?:half an hour|(?:\\d{1,2}\\.\\d|$_countWords)(?: and a half)? '
+    '(?:$_minuteUnits|$_hourUnits)\\b'
+    '(?: and a half\\b|(?: and)? $_countWords $_minuteUnits\\b)?)';
 const _hour =
     '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
 const _half = r"([ap])\.? ?m\b\.?";
@@ -61,14 +92,46 @@ const _pause =
 
 /// "Chapter 12", "room 5", "Rs. 50": a number that belongs to its word.
 final _labelled = caseless('(?:\\b(?:room|gate|platform|flat|floor|chapter|'
-    'class|grade|page|unit|lesson|question|part|section|block|sector|version|'
+    'page|unit|lesson|question|part|section|block|sector|version|'
     'bus|train|flight|route|no|number|level|phase|table|seat|ward|line|exercise|'
     'problem|season|episode|ticket|order|invoice|semester|batch|item|day|week)'
     's?\\.?|\\b(?:table for|party of|group of|team of)|\\b(?:rs|inr|usd)\\.?|'
-    '[₹\$€£#]) ?\\d+\\b(?:(?:,? and |, ?| to |-)\\d+\\b)*(?!:)');
+    '[₹\$€£#]) ?\\d+\\b(?:(?:,? and |, ?| to |-)\\d+\\b)*(?!:)|'
+    // "Class 9 to 11" is more likely a time.
+    '\\b(?:class|grade) \\d+\\b(?!:)');
 
 int _number(String word) =>
-    int.tryParse(word) ?? _numbers[word.toLowerCase()] ?? 0;
+    int.tryParse(word) ??
+    word
+        .toLowerCase()
+        .split(RegExp('[ -]'))
+        .fold(0, (sum, part) => sum + (_numbers[part] ?? 0));
+
+/// "5", "5th" or "fifth".
+int _dayOfMonth(String word) {
+  final digits = RegExp(r'^\d+').stringMatch(word);
+  return digits != null
+      ? int.parse(digits)
+      : _ordinals.indexOf(word.toLowerCase().replaceAll('-', ' ')) + 1;
+}
+
+/// How long a [_span] is. Null for "10 minutes and a half".
+Duration? _length(String span) {
+  if (span.toLowerCase().startsWith('half')) {
+    return const Duration(minutes: 30);
+  }
+  final m = caseless('^(\\d+\\.\\d|$_countWords)( and a half)? (m|h)[a-z]*'
+          '(?:( and a half)|(?: and)? $_count m)?')
+      .firstMatch(span)!;
+  final hasHalf = m[2] != null || m[4] != null;
+  final isMinutes = m[3]!.toLowerCase() == 'm';
+  if (isMinutes && (hasHalf || m[5] != null)) return null;
+  final count = double.tryParse(m[1]!) ?? _number(m[1]!);
+  return Duration(
+      minutes: ((count + (hasHalf ? 0.5 : 0)) * (isMinutes ? 1 : 60)).round() +
+          _number(m[5] ?? '0'));
+}
+
 int _weekday(String name) =>
     'montuewedthufrisatsun'.indexOf(name.toLowerCase().substring(0, 3)) ~/ 3 +
     1;
@@ -110,13 +173,29 @@ class SpokenTime {
   bool hasClock = false;
   bool _isGuess = false;
 
+  /// Whether the user has to look at it.
+  ///
+  /// The reader does not know what it did not understand. So it is sure only
+  /// if nothing is left that could be about time.
   bool get isUnclear {
     if (_isGuess) return true;
-    final left = rest.replaceAll(_labelled, 'x');
+    var left = rest.replaceAll(_labelled, 'x');
+    if (recurrence == null) {
+      // "Read for 20 minutes" says how long, not when.
+      left = left.replaceAll(
+          hasClock ? _howLong : caseless('${_howLong.pattern}|$_howManyDays'),
+          'x');
+    }
     return _unread.hasMatch(left) ||
         time != null && _loose.hasMatch(left) ||
         _appointment.hasMatch(left);
   }
+
+  static final _howLong =
+      caseless('\\bfor (?:about |around |at least )?$_span\\b');
+  static final _howManyDays =
+      '\\bfor (?:about |around |at least )?$_countWords '
+      '(?:days?|nights?|weeks?|months?|years?)\\b';
 
   /// Spellings that dictation and hasty typing produce.
   static String _tidy(String text) => text
@@ -145,30 +224,57 @@ class SpokenTime {
 
   bool _says(String pattern) => caseless(pattern).hasMatch(text);
 
-  /// Words about time that nothing could read.
-  static final _unread = caseless('\\b(?:'
-      '(?:every|each) (?:\\d+|other|second|third|few|alternate|hour|day|week|'
-      'month|year|$_parts|$_anyDay)|'
-      // "The weekly report" is a name, "a daily walk" is a habit.
-      '(?<!\\b(?:the|this|my|our|your) )(?:daily|weekly|monthly|yearly|annually)|'
-      '(?:once|twice|thrice|times) (?:a|an|every|per|in)|'
-      'alternate days?|fortnight(?:ly)?|tomorrow|today|tonight|$_dayNames|'
-      "\\d{1,2} ?(?:$_half|o'clock)|\\d{1,2}[:.]\\d{2}|half past|"
-      'quarter (?:to|past)|noon|midnight|weekend|'
-      '(?:next|this|coming) (?:week|month|year)|'
-      '(?:end|start|beginning|middle) of|eod|eow|from now|'
-      '\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:$_months)|(?:$_months) \\d{1,2}|'
-      '(?:in|by|before|until|till|from|since|next) (?:$_months)|'
-      '(?:in|after|within) $_count (?:minutes?|hours?|days?|weeks?|months?)|'
-      '(?:on|by|before|due|until|till|from) (?:the )?\\d{1,2}'
-      '(?:st|nd|rd|th|/\\d+)?|'
-      '(?:at|after|around|within) $_hour(?! star)|'
-      '(?:in|at|during|by|before|after|until|till) (?:the )?$_parts|'
-      '(?:before|after|around) (?:lunch|dinner|breakfast|work|office|school|'
-      'college|sunset|sunrise)|'
-      "(?:on|by|before|after|until|till|this|next) (?:new year|christmas|diwali|"
-      'holi|eid|easter)'
-      ')\\b|\\d(?:st|nd|rd|th)$_end');
+  /// Words that are about time wherever they stand.
+  static final _unread = () {
+    const unit = '(?:minutes?|mins?|hours?|hrs?|days?|nights?|weeks?|months?|'
+        'years?|fortnights?)';
+    const holiday = "(?:christmas|x-?mas|new year'?s?|diwali|holi|eid|easter|"
+        "thanksgiving|halloween|valentine'?s?|navratri|rakhi|pongal|onam|"
+        '(?:republic|independence|boxing|labou?r) day|dussehra|dasara|'
+        'durga puja|ganesh chaturthi|raksha bandhan|janmashtami|karva chauth|'
+        'sankranti|lohri|baisakhi|ugadi|ramadan|ramzan|muharram)';
+    return caseless([
+      // Repetition. "The weekly report" is a name, "a daily walk" a habit.
+      '\\b(?:every|each) (?:\\d+|other|few|alternate|$_countWords|'
+          '$_ordinalWords|(?:\\w+ )?$unit|$_parts|$_anyDay|$_months)\\b',
+      '(?<!\\b(?:the|this|my|our|your) )'
+          '\\b(?:daily|weekly|monthly|yearly|annually)\\b',
+      '\\b(?:once|twice|thrice|times) (?:a|an|every|per|in)\\b',
+      '\\b(?:alternate days?|fortnight(?:ly)?|except (?:for |on )?$_anyDay)\\b',
+      // Days
+      '\\b(?:yesterday|today|tomorrow|tonight|weekends?|$_dayNames)\\b',
+      '(?<!\\b(?:the|an?|my|he|she|it|we|they|i) )\\b(?:$_shortDays)$_end',
+      '\\b(?:last|past|previous|next|this|coming|mid|early|late)[ -]'
+          '(?:$unit|$_parts|$_months)\\b',
+      '\\b(?:end|start|beginning|middle) of\\b|\\b(?:eod|eow|eom)\\b',
+      '\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:$_months)\\b',
+      '\\b(?:$_months) (?:\\d{1,2}|$_ordinalWords)\\b',
+      '\\b(?:in|by|before|until|till|from|since|of) (?:$_months)\\b',
+      '\\b(?:on|by|before|due|until|till|from) (?:the )?'
+          '(?:\\d{1,2}(?:st|nd|rd|th|/\\d+)?|(?:$_ordinalWords)$_end)\\b',
+      '\\d(?:st|nd|rd|th)$_end',
+      '\\b\\d{4}-\\d{1,2}-\\d{1,2}\\b',
+      '\\b$holiday(?: (?:eve|day|$_parts))?$_end',
+      '\\b(?:on|by|before|after|until|till) $holiday\\b',
+      // Spans
+      '(?:\\d|\\b(?:$_countWords|half|couple of|few|several|many))[ -]?$unit\\b',
+      '\\b$unit (?:before|after|from|ago|later|earlier|in advance)\\b',
+      '\\b(?:set|start)\\b.{0,30}\\btimer\\b|\\btimer (?:for|of)\\b',
+      '\\b(?:until|till|from now|onwards)\\b',
+      // Times
+      "\\b\\d{1,2} ?(?:$_half|o'clock)|\\b\\d{1,2}[:.]\\d{2}\\b",
+      '\\b(?:half|quarter|$_countWords) (?:past|to) $_hour\\b(?! ?$_units)$_end',
+      '\\b(?:noon|midday|midnight)\\b|\\bhalf $_hour\\b',
+      '\\b\\d{1,2} ?(?:-|–|to|or) ?\\d{1,2}'
+          '(?:$_end| (?:with|at|in|on|for)\\b)',
+      '\\b(?:at|after|around|within) $_hour\\b(?! star)',
+      '\\b(?:in|at|during|by|before|after) (?:the )?$_parts\\b',
+      '\\b(?:before|after|around) (?:lunch|dinner|breakfast|work|office|school|'
+          'college|sunset|sunrise)\\b',
+      // A word that led to something and now leads nowhere.
+      '\\b(?:not|last|except|than|or|between|since|mid|early|late)\\s*$gap',
+    ].join('|'));
+  }();
 
   /// Numbers and parts of the day that lead nowhere, next to a known time.
   static final _loose = caseless('\\b(?:$_hour|$_parts)$_end');
@@ -183,6 +289,8 @@ class SpokenTime {
   void readAll() {
     String? part;
     var rule = _repetition((p) => part = p);
+    if (rule != null) rule = _withoutExceptions(rule);
+    if (rule != null) _readLimit();
     final moment = _moment();
     var day = moment == null ? _day() : null;
     part ??= _part();
@@ -194,6 +302,16 @@ class SpokenTime {
     final clock =
         moment == null ? range?.$1 ?? _clock(part, day: day, rule: rule) : null;
     if (_isRepetitionAssumed && clock == null) _isGuess = true;
+    // "Until 5" says when something ends, not when it is.
+    if (range == null && _says(r'\b(?:until|till|til)\b')) _isGuess = true;
+    // Does midnight on Friday begin the day or end it?
+    if (clock != null && clock.isNextDay && part == null && day != null) {
+      _isGuess = true;
+    }
+    // "Every day before the 5th" ends there.
+    if (rule != null && day != null && _says('\\b(?:by|before) ')) {
+      _isGuess = true;
+    }
 
     recurrence = rule;
     hasClock = moment != null || clock != null;
@@ -230,7 +348,7 @@ class SpokenTime {
       onPart(part);
       return Recurrence.daily;
     }
-    if (take('\\b(?:every ?day|each day|daily$_pause)\\b')) {
+    if (take('\\b(?:every ?(?:single )?day|each day|daily$_pause)\\b')) {
       return Recurrence.daily;
     }
     if (take(r'\b(?:(?:on |every )(?:weekdays?|working days?)|weekdays)\b')) {
@@ -278,14 +396,61 @@ class SpokenTime {
         });
   }
 
+  /// "Every day except Sunday".
+  Recurrence? _withoutExceptions(Recurrence rule) {
+    const name = '(?:(?:$_dayNames|$_shortDays)s?|weekends?|weekdays?)';
+    final left = read(
+        '(?:,? ?)\\b(?:except|excluding|but not|not on|apart from|other than)'
+        '(?: for| on)?(?: the)? $name(?:(?:,? (?:and|or) |, ?| )$name)*\\b',
+        (m) {
+      final out = {
+        for (final day
+            in caseless('\\b(?:$name)\\b').allMatches(m[0]!).map((d) => d[0]!))
+          ...switch (day.toLowerCase()) {
+            'weekend' || 'weekends' => const [6, 7],
+            'weekday' || 'weekdays' => const [1, 2, 3, 4, 5],
+            _ => [_weekday(day)],
+          },
+      };
+      final days = rule == Recurrence.daily
+          ? const [1, 2, 3, 4, 5, 6, 7]
+          : rule.weekdays.toList();
+      return days.where((d) => !out.contains(d)).toList();
+    });
+    if (left == null) return rule;
+    if (left.isNotEmpty) return Recurrence.weekly(left);
+    _isGuess = true;
+    return rule;
+  }
+
+  /// "Until 5 January", "for 5 days". AURA repeats without an end, so the
+  /// words stay in the title and the user decides.
+  void _readLimit() {
+    const day = '(?:the )?(?:(?:next|this|end of) (?:the )?)*(?:'
+        '\\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:$_months)(?:,? 20\\d{2})?|'
+        '\\d{1,2}(?:st|nd|rd|th)|'
+        '(?:$_months)(?: \\d{1,2}(?:st|nd|rd|th)?)?(?:,? 20\\d{2})?|'
+        '$_anyDay|tomorrow|week|month|year)';
+    _limit = read(
+        '\\b(?:until|till|til|up ?to|through) $day\\b|'
+        '\\bfor (?:the )?(?:next )?$_countWords (?:days?|weeks?|months?|years?)\\b',
+        (m) => m[0]!);
+    if (_limit != null) _isGuess = true;
+  }
+
+  String? _limit;
+
+  /// What was not understood: the title.
+  String get leftover => _limit == null ? rest : '$rest $_limit';
+
   Recurrence? _monthly() {
     Recurrence? on(RegExpMatch m) {
-      final day = int.parse(m[1]!);
+      final day = _dayOfMonth(m[1]!);
       return day >= 1 && day <= 31 ? Recurrence.monthly(day) : null;
     }
 
     const month = '(?:every|each) month';
-    const number = r'(\d{1,2})(?:st|nd|rd|th)?';
+    final number = '(\\d{1,2}(?:st|nd|rd|th)?|$_ordinalWords)';
     return read('\\b(?:on )?(?:the )?last day of $month\\b',
             (_) => Recurrence.monthly(31)) ??
         read(
@@ -307,40 +472,51 @@ class SpokenTime {
 
   /// "In 20 minutes", "in an hour and a half", "2 hours from now".
   DateTime? _moment() {
-    if (take(r'\b(?:in|after) half an hour\b|\bhalf an hour from now\b')) {
-      return now.add(const Duration(minutes: 30));
+    DateTime? after(RegExpMatch m) {
+      final span = _length(m[1]!);
+      return span == null ? null : now.add(span);
     }
-    const units = '(min(?:ute)?s?|hours?|hrs?)';
-    DateTime plus(String count, String unit, [int minutes = 0]) => now.add(
-        Duration(
-            minutes:
-                _number(count) * (unit.toLowerCase().startsWith('m') ? 1 : 60) +
-                    minutes));
-    return read(
-            '\\b(?:in|after|within) $_count $units'
-            '(?: and (a half)|(?: and)? $_count min(?:ute)?s?)?\\b', (m) {
-          final isMinutes = m[2]!.toLowerCase().startsWith('m');
-          if (isMinutes && (m[3] != null || m[4] != null)) return null;
-          return plus(m[1]!, m[2]!, m[3] != null ? 30 : _number(m[4] ?? '0'));
-        }) ??
-        read('\\b$_count $units from now\\b', (m) => plus(m[1]!, m[2]!));
+
+    return read('\\b(?:in|after|within) ($_span)\\b', after) ??
+        read('\\b($_span) from now\\b', after);
   }
 
-  /// "Set a timer for 10 minutes".
+  /// "Set a timer for 10 minutes", "10 minute timer".
   bool readTimer() {
-    final span = read(
-        '\\b(?:set|start)(?: me)?(?: an?| the)? timer (?:for|of) $_count '
-        '(min(?:ute)?s?|hours?|hrs?)\\b',
-        (m) => Duration(
-            minutes: _number(m[1]!) *
-                (m[2]!.toLowerCase().startsWith('m') ? 1 : 60)));
+    const start = '(?:(?:set|start|put)(?: me)?(?: an?| the)? )?';
+    final span = read('\\b${start}timer (?:for |of )?($_span)\\b',
+            (m) => _length(m[1]!)) ??
+        read('\\b$start($_span) timer\\b', (m) => _length(m[1]!)) ??
+        // "A 10-minute timer"
+        read('\\b$start($_countWords)[ -](min(?:ute)?|hour) timer\\b',
+            (m) => _length('${m[1]} ${m[2]}'));
     if (span == null) return false;
     time = now.add(span);
     hasClock = true;
     return true;
   }
 
+  /// "Two weeks from Monday", "2 days before Friday".
   DateTime? _day() {
+    final distance = read(
+        '\\b(?:the )?(?:$_count )?(day|week)s? (from|after|before) '
+        '(?=(?:the |next |this |'
+        'coming )?(?:$_anyDay|tomorrow|today|\\d{1,2}(?:st|nd|rd|th)?(?: of)? '
+        '(?:$_months)|(?:$_months) \\d)\\b)',
+        (m) =>
+            _number(m[1] ?? 'one') *
+            (m[2]!.toLowerCase() == 'week' ? 7 : 1) *
+            (m[3]!.toLowerCase() == 'before' ? -1 : 1));
+    final day = _namedDay();
+    if (distance == null) return day;
+    if (day == null) {
+      _isGuess = true;
+      return null;
+    }
+    return DateTime(day.year, day.month, day.day + distance);
+  }
+
+  DateTime? _namedDay() {
     final later = read(
         '\\b(?:in|after|within) $_count (days?|weeks?|months?)\\b(?! \\w+ing\\b)'
         '|\\b$_count (days?|weeks?|months?) from now\\b', (m) {
@@ -354,10 +530,15 @@ class SpokenTime {
     if (later != null) return later;
 
     DateTime? on(String words, int days) =>
-        read("\\b(?:$_before|for |due )?$words\\b(?!'s)", (_) => _inDays(days));
+        read("\\b(?:$_before|for |due )?$words\\b(?!'s)", (m) {
+          // At half past midnight, "tomorrow" is often the coming morning.
+          if (days > 0 && _isAfterMidnight) _isGuess = true;
+          _checkIsWhole(m);
+          return _inDays(days);
+        });
     return on('(?:the )?day after tomorrow', 2) ??
         on('tomorrow', 1) ??
-        on('today', 0) ??
+        on('(?:later )?today', 0) ??
         read('\\b(?:the )?day after$_pause', (_) {
           _isGuess = true;
           return _inDays(2);
@@ -370,12 +551,28 @@ class SpokenTime {
         });
   }
 
+  bool get _isAfterMidnight => now.hour < 4;
+
   DateTime _inMonths(int months) {
     final last = DateTime(now.year, now.month + months + 1, 0);
     return now.day > last.day
         ? last
         : DateTime(now.year, now.month + months, now.day);
   }
+
+  /// "Slides for Friday" are for that day, "a gift for Friday dinner" is a
+  /// gift for a dinner.
+  void _checkIsWhole(RegExpMatch m) {
+    if (m[0]!.toLowerCase().startsWith('for ') &&
+        caseless('^(?: $_parts)? (?!(?:at|by|from|in|with|and|to)\\b)[a-z]')
+            .hasMatch(rest.substring(m.end))) {
+      _isGuess = true;
+    }
+  }
+
+  /// "Study for SAT"
+  bool _isAbbreviation(String? word) =>
+      word != null && word == word.toUpperCase() && text != text.toUpperCase();
 
   DateTime? _weekdayAhead() {
     DateTime ahead(String name, {bool isNext = false}) {
@@ -388,16 +585,27 @@ class SpokenTime {
 
     return read(
             '\\b(on|next|this|coming|by|due|before|for|until|till) '
-            "(?:(?:the )?($_dayNames)|($_shortDays))\\b(?!'s)",
-            (m) =>
-                ahead(m[2] ?? m[3]!, isNext: m[1]!.toLowerCase() == 'next')) ??
+            "(?:(?:the )?($_dayNames)|($_shortDays))\\b(?!'s)", (m) {
+          if (_isAbbreviation(m[3])) return null;
+          _checkIsWhole(m);
+          return ahead(m[2] ?? m[3]!, isNext: m[1]!.toLowerCase() == 'next');
+        }) ??
         // On its own only at an end of the sentence or next to a time, so
         // that "Black Friday sale" stays a title.
         read(
-            "(?<!black |good )\\b($_dayNames)\\b(?!'s)"
+            "(?<!black |good |last |past |previous )\\b($_dayNames)\\b(?!'s)"
             '(?=\\s*(?:\$|[,.$gap]|at\\b|by\\b|from\\b|\\d|$_parts\\b))'
             "|^($_dayNames)\\b(?!'s)",
-            (m) => ahead(m[1] ?? m[3]!));
+            (m) => ahead(m[1] ?? m[3]!)) ??
+        // "Dentist mon 10am"
+        read(
+            "(?<!\\b(?:the|an?|my|he|she|it|we|they|i|last) )\\b($_shortDays)\\b"
+            '(?=\\s*(?:(?:at )?\\d|$_parts\\b|(\$|[,.])))', (m) {
+          if (_isAbbreviation(m[1])) return null;
+          // "He got up and sat."
+          if (m[3] != null) _isGuess = true;
+          return ahead(m[1]!);
+        });
   }
 
   /// The next [day] of [month], or of any month.
@@ -421,7 +629,11 @@ class SpokenTime {
     const lead = '(?:$_before|on |due )?(?:the )?';
     const year = r'(?:,? (20\d{2}))?';
     const number = r'(\d{1,2})(?:st|nd|rd|th)?';
-    return read(
+    return read('\\b(?:$lead)(20\\d{2})-(\\d{1,2})-(\\d{1,2})\\b',
+            (m) => next(int.parse(m[3]!), int.parse(m[2]!), m[1])) ??
+        read('\\b$lead($_ordinalWords) of ($_months)$year\\b',
+            (m) => next(_dayOfMonth(m[1]!), _month(m[2]!), m[3])) ??
+        read(
             '\\b(?:from |between )?$number ?(?:-|–|to|till|until|and) ?'
             '\\d{1,2}(?:st|nd|rd|th)?(?: of)? ($_months)$year\\b', (m) {
           _isGuess = true; // AURA keeps one day, not a span of days.
@@ -441,9 +653,9 @@ class SpokenTime {
             '\\b(?:on|by|before|due|until|till) (\\d{1,2})/(\\d{1,2})\\b$_pause',
             (m) => _numeric(m[1]!, m[2]!, null, next)) ??
         read(
-            '\\b(?:on|by|before|due|due on|until|till) (?:the )?$_ordinal'
-            '$_pause',
-            (m) => _ahead(int.parse(m[1]!), null));
+            '\\b(?:on|by|before|due|due on|until|till) (?:the )?'
+            '(\\d{1,2}(?:st|nd|rd|th)|$_ordinalWords)$_pause',
+            (m) => _ahead(_dayOfMonth(m[1]!), null));
   }
 
   /// 5/4 is the 5th of April in India and the 4th of May in America.
@@ -467,6 +679,7 @@ class SpokenTime {
   String? _part() {
     if (take("\\b(?:for |by )?tonight\\b(?!'s)")) {
       _isToday = true;
+      if (_isAfterMidnight) _isGuess = true;
       return 'night';
     }
     String name(String words, String part) {
@@ -600,7 +813,12 @@ class SpokenTime {
 
     // A part of the day is no time for an alarm.
     if (isAlarm || part == null) return null;
-    if (_isVague) _isGuess = true;
+    // Late in the evening, "at night" can be now or tomorrow.
+    final isNow = part != 'morning' &&
+        day == null &&
+        rule == null &&
+        now.hour >= (part == 'afternoon' ? 15 : 18);
+    if (_isVague || isNow) _isGuess = true;
     return _exact(switch (part) {
       'morning' => 9,
       'afternoon' => 15,
@@ -614,11 +832,13 @@ class SpokenTime {
   (_Clock, _Clock)? _range(String? part) {
     const time = r'(\d{1,2})(?:[:.](\d{2}))?(?: ?([ap])\.? ?m\b\.?)?';
     return read(
-        '(?<![\\d:./-])(?:\\b(from |between ))?$time '
+        '(?<![\\d:./-])(?:\\b(from |between |at ))?$time '
         '?(-|–|to|till|until|and) ?$time(?![\\d/:-])(?! ?$_units)', (m) {
       final lead = m[1]?.trim().toLowerCase();
       // "At 8 am and 8 pm" are two times.
       if (m[5]!.toLowerCase() == 'and' && lead != 'between') return null;
+      // "At 10 to 5" is ten minutes before.
+      if (lead == 'at' && m[4] == null) _isGuess = true;
       final hasSign = m[4] != null || m[8] != null;
       final hasMinutes = m[3] != null && m[7] != null;
       if (!hasSign && !hasMinutes) {
@@ -669,25 +889,31 @@ class SpokenTime {
           switch (m[2]![0].toLowerCase()) { 'd' => 1440, 'h' => 60, _ => 1 });
 
   /// How long something takes: "for 2 hours".
-  Duration? readLength() => read(
-      '\\bfor $_count (min(?:ute)?s?|hours?|hrs?)\\b',
-      (m) => Duration(
-          minutes:
-              _number(m[1]!) * (m[2]!.toLowerCase().startsWith('m') ? 1 : 60)));
+  Duration? readLength() => read('\\bfor ($_span)\\b', (m) => _length(m[1]!));
 
   // ── Morning or evening ────────────────────────────────────────────────────
 
-  late final bool _isEvening =
-      _says(r'\b(?:dinner|supper|party|movie|film|concert|drinks|reception)\b');
+  /// Whether one of [words] is what happens, as in "dinner with Asha", and
+  /// not a part of something else, as in "dinner ingredients".
+  bool _isAbout(String words) =>
+      _says('\\b(?:$words)\\b(?=\\s*(?:\$|[,.;!?\\d]|'
+          '(?:with|at|on|in|for|by|from|to|and|this|next|after|before|is|near|'
+          'tomorrow|today|tonight|every|$_anyDay)\\b))');
+
+  static const _eveningWords =
+      'dinner|supper|party|movie|film|concert|drinks|reception';
+  late final bool _isEvening = _isAbout(_eveningWords);
   late final bool _isMorning =
-      !_isEvening && _says(r'\b(?:breakfast|jogging|sunrise|morning)\b');
+      !_isEvening && _isAbout('breakfast|jogging|sunrise|morning');
 
   late final bool _isWork = _says(
       r'\b(?:class|exam|lecture|school|college|office|interview|meeting)\b');
+  late final bool _isTravel = _says(r'\b(?:flight|train|bus|cab|taxi)\b');
 
-  /// People do things at 7 in the morning and at 7 in the evening.
+  /// People do things at 7 in the morning and at 7 in the evening, and travel
+  /// at any hour.
   bool _isOpen(int hour) =>
-      !_isEvening && !_isMorning && hour >= 6 && hour <= 8;
+      _isTravel || !_isEvening && !_isMorning && hour >= 6 && hour <= 8;
 
   _Clock _usual(_Clock clock) {
     final hour = clock.hour;
@@ -700,6 +926,10 @@ class SpokenTime {
                 : 9;
     final isMorning =
         hour >= earliest && hour <= 11 && (isAlarm || !_isEvening);
+    if (!isAlarm &&
+        (_isEvening ? hour >= 10 : isMorning && _says(_eveningWords))) {
+      _isGuess = true;
+    }
     return _exact(hour % 12 + (isMorning ? 0 : 12), clock.minute);
   }
 
@@ -713,14 +943,13 @@ class SpokenTime {
       return today.isAfter(now) ? today : on(now, clock.hour, 1);
     }
 
-    final usual = _usual(clock).hour;
     final (am, pm) = (clock.hour % 12, clock.hour % 12 + 12);
     if (repeats || day != null && day != dayOf(now)) {
       // An alarm at 2 can be for the night or for a nap.
       if (isAlarm ? clock.hour <= 3 || clock.hour == 12 : _isOpen(clock.hour)) {
         _isGuess = true;
       }
-      return on(day ?? now, usual);
+      return on(day ?? now, _usual(clock).hour);
     }
 
     final ahead = [
@@ -730,7 +959,7 @@ class SpokenTime {
               when t.isAfter(now) && _isLikely(clock.hour, t))
             t,
     ];
-    if (ahead.isEmpty) return on(now, usual);
+    if (ahead.isEmpty) return on(now, _usual(clock).hour);
     final first = ahead.first;
     if (isAlarm) {
       // In the afternoon, "wake me at 5" may be the end of a nap.
@@ -741,7 +970,7 @@ class SpokenTime {
           other.difference(now) < const Duration(hours: 6)) {
         _isGuess = true;
       }
-    } else if (first.hour >= 22 && !_isEvening ||
+    } else if (first.hour >= (_isWork ? 20 : 22) && !_isEvening ||
         _isOpen(clock.hour) && dayOf(first) != dayOf(now)) {
       _isGuess = true;
     }

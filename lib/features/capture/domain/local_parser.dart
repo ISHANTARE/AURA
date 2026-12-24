@@ -101,17 +101,29 @@ class _Parser {
   Understanding _taskEventOrAlarm() {
     final spoken = SpokenTime(text, now: now);
     final isTimer = spoken.readTimer();
+    // Alarms and items that exist already. AURA can only add new ones.
+    final isAboutOld = caseless(
+            r"\b(?:don'?t|do not|never|no need to) (?:wake|ring|remind)\b|"
+            r'^(?:please )?(?:turn off|switch off|stop|disable|skip|change|move|'
+            r'postpone|reschedule|shift|snooze|push|delay) (?:my |the |that )?'
+            r'(?:\w+ ){0,3}?'
+            r'(?:alarm|reminder|meeting|appointment|class|event|task)\b')
+        .hasMatch(text);
     final isAlarm = spoken.isAlarm = isTimer ||
-        spoken.take(r'\b(?:please )?(?:set|add|create|put|keep|need|want)'
-            r'(?: me)?(?: an?| the| my)?(?: new)? alarm\b|'
-            r'\bwake me(?: up)?\b|^(?:an? |my |the )?alarm\b(?! clock)');
+        !isAboutOld &&
+            spoken.take(r'\b(?:please )?(?:set|add|create|put|keep|need|want)'
+                r'(?: me)?(?: an?| the| my)?(?: new)? alarm\b|'
+                r'\bwake me(?: up)?\b|'
+                r'\b(?:wake|get) up\b(?= (?:at|by|early|before|around|on|every|'
+                r'tomorrow)\b)|'
+                r'^(?:an? |my |the )?alarm\b(?! clock)');
     final isUrgent = spoken.take(r'^urgent\b[:, ]*|[, ]*\burgent(?:ly)?\b') ||
         caseless(r'\bimportant\b').hasMatch(text);
     final lead = spoken.readLead();
     if (!isTimer) spoken.readAll();
 
     var time = spoken.time;
-    var title = _title(spoken.rest);
+    var title = _title(spoken.leftover);
     final isEvent = !isAlarm &&
         time != null &&
         (spoken.end != null || caseless('^$_event').hasMatch(title));
@@ -120,14 +132,16 @@ class _Parser {
       final length = spoken.readLength();
       if (length != null) {
         end = time.add(length);
-        title = _title(spoken.rest);
+        title = _title(spoken.leftover);
       }
     }
     if (isEvent) {
       title = _capital(title.replaceFirst(caseless('^(?:an?|the) '), ''));
     }
     if (isAlarm && title.isEmpty) title = isTimer ? 'Timer' : 'Alarm';
-    if (title.isEmpty) title = _title(text);
+    // "Tomorrow at 5", or "is a holiday" from "tomorrow is a holiday".
+    final hasNoName = title.isEmpty || caseless('^(?:is|are) ').hasMatch(title);
+    if (hasNoName) title = _capital(text);
 
     // An alarm needs a time that was said, not one that was assumed.
     final hasNoTime = isAlarm && !spoken.hasClock;
@@ -153,7 +167,7 @@ class _Parser {
         ),
         workspaceName: _workspace(),
       ),
-      isSure: !isOpenQuestion && !spoken.isUnclear,
+      isSure: !hasNoName && !isOpenQuestion && !isAboutOld && !spoken.isUnclear,
     );
   }
 
@@ -172,7 +186,7 @@ class _Parser {
   static final _opening = caseless(r'^(?:(?:hey |hi |ok(?:ay)? )?aura\b[, ]*)?'
       r'(?:please |can you |could you )*'
       r'(?:remind me(?: to| about| that)?|'
-      r"(?:i|we) (?:need|have|want) to|i must|i'?ve (?:got )?to|don'?t forget to|"
+      r"(?:(?:i|we) )?(?:need|have|want) to|i must|i'?ve (?:got )?to|don'?t forget to|"
       r'remember to|'
       r'(?:add|create|make|new|set)(?: an?| the)?(?: new)? '
       r'(?:task|reminder|event|to-?do)(?: to| for| about|:)?)\b[:, ]*');
@@ -185,6 +199,7 @@ class _Parser {
     // A small word that led to what was taken out goes with it.
     final joint =
         caseless('\\b(?:by|for|from|until|till|before|of|due|starting|is|'
+            '(?<!\\b(?:have|need|want|got) )to|'
             'and|,)\\s*(?=$gap)');
     var title =
         text.replaceAll(caseless(r'\s+'), ' ').trim().replaceFirstMapped(

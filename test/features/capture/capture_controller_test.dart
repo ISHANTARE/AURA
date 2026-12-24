@@ -294,7 +294,7 @@ void main() {
     test('what the phone can read for sure is saved', () async {
       await start(ai);
       connection.online = false;
-      await controller().submit('Remind me to call mom tomorrow at 5 pm');
+      await controller().submit('Remind me to call mom at 5 pm');
       expect(state(), isA<CaptureSaved>());
       expect(await saved(), hasLength(1));
     });
