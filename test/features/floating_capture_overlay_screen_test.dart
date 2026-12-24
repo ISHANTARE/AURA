@@ -12,6 +12,7 @@ import 'package:aura/features/capture/domain/entities/capture_state.dart';
 import 'package:aura/features/capture/presentation/providers/capture_provider.dart';
 import 'package:aura/features/capture/presentation/screens/floating_capture_overlay_screen.dart';
 import 'package:aura/features/capture/presentation/widgets/voice_capture_overlay.dart';
+import 'package:aura/features/settings/presentation/screens/privacy_policy_screen.dart';
 
 import '../helpers/fonts.dart';
 
@@ -162,6 +163,25 @@ void main() {
     await pumpFrames(tester);
 
     expect(speechCalls, contains('cancelListening'));
+    await closeScreen(tester);
+  });
+
+  testWidgets('shows the capture sheet again after the policy was left open',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await buildScreen(tester);
+    sendFromActivity('restartCapture');
+    await pumpFrames(tester);
+    await tester.tap(find.text('Privacy policy'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
+
+    sendFromActivity('captureHidden');
+    await pumpFrames(tester);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(PrivacyPolicyScreen), findsNothing);
     await closeScreen(tester);
   });
 

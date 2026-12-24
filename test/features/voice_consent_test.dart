@@ -98,6 +98,18 @@ void main() {
     await closeSheet(tester);
   });
 
+  testWidgets('both answers can be reached on a small phone', (tester) async {
+    await openSheet(tester);
+    // The placeholder font is about twice as wide as the real one, so this
+    // also stands for large text.
+    tester.view.physicalSize = const Size(360, 640);
+    await tester.pump();
+
+    expect(find.text('Agree').hitTestable(), findsOneWidget);
+    expect(find.text('Not now').hitTestable(), findsOneWidget);
+    await closeSheet(tester);
+  });
+
   testWidgets('Agree asks Android for the microphone, then listens',
       (tester) async {
     await openSheet(tester);

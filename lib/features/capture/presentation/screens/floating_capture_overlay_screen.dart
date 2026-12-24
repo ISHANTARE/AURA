@@ -37,6 +37,9 @@ class _FloatingCaptureOverlayScreenState
           await _onDisplayed();
         case 'captureHidden':
           _onDisplay = false;
+          // This engine is kept, so a page left open over the sheet, such as
+          // the privacy policy, would still cover it at the next tap.
+          if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
           await ref.read(captureProvider.notifier).onSheetHidden();
       }
       return null;
