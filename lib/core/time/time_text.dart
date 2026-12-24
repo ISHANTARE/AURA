@@ -25,7 +25,8 @@ class TimeText {
   String time(DateTime t) =>
       DateFormat(use24Hour ? 'HH:mm' : 'h:mm a').format(t);
 
-  /// "Today", "Tomorrow", "Yesterday", "Fri, 25 Dec" or "25 Dec 2027".
+  /// "Today", "Tomorrow", "Yesterday", "Fri, 25 Dec" or, if it is more than
+  /// half a year away, "Sat, 25 Dec 2027".
   String day(DateTime t, {required DateTime now}) {
     final days = DateTime.utc(t.year, t.month, t.day)
         .difference(DateTime.utc(now.year, now.month, now.day))
@@ -34,8 +35,8 @@ class TimeText {
       0 => 'Today',
       1 => 'Tomorrow',
       -1 => 'Yesterday',
-      _ =>
-        DateFormat(t.year == now.year ? 'EEE, d MMM' : 'd MMM yyyy').format(t),
+      _ => DateFormat(days.abs() < 183 ? 'EEE, d MMM' : 'EEE, d MMM yyyy')
+          .format(t),
     };
   }
 
