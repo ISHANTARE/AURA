@@ -41,7 +41,7 @@ Text can be enlarged in the phone's settings. Every screen is tested at double s
 | `CardGroup`, `SectionTitle` | Rows that belong together, and their heading |
 | `SpreadLine` | Two things at the ends of a line, below each other with large text |
 | `Live` | A value from the database: loading, error, content |
-| `showSheet` | A sheet above tabs and microphone |
+| `showSheet` | A sheet above tabs and microphone. With `holdsWork` it has a button to close it and cannot be swiped away |
 | `Notice` | An empty list or a failure, with what to do |
 | `confirm` | A question before something that matters. Closing means no |
 | `showDone`, `changeWithUndo`, `attempt` | Saying what happened, offering Undo, reporting a failure |

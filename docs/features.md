@@ -34,7 +34,7 @@ Ticking a repeating task completes that day only. It cannot be ticked ahead here
 
 Title, notes, date, time, repetition, reminders, priority, workspace, steps and files on one page. Changes are saved as they are made. The kind can be changed, for example from a task into an event.
 
-The menu offers Duplicate, Delete, and Skip this time for repeating items.
+The menu offers Duplicate and Delete. For repeating items it also names the day that can be skipped, such as "Skip today" or "Skip Mon, 28 Dec".
 
 A new item is saved with "Save". Leaving with something typed asks first. A note is saved without asking.
 
@@ -52,7 +52,7 @@ Groups such as College, Work or Home, with a colour and an icon. A workspace can
 
 ## Search
 
-Finds words in titles, notes and what was originally said. Matches in the title come first.
+Finds words in titles, notes and what was originally said. Matches in the title come first. A step that was found opens its task.
 
 ## Settings
 

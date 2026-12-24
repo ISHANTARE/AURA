@@ -95,7 +95,7 @@ Android fixes sound and importance when a channel is created. To change one, use
 
 | Permission | Asked | Without it |
 |---|---|---|
-| Notifications (Android 13) | In onboarding, or with the first item that reminds | Nothing is shown. Alarms ring for one minute |
+| Notifications (Android 13) | In onboarding, or with the first item that reminds | Nothing is shown. Alarms ring for one minute. If AURA is open, it shows the ringing screen |
 | Alarms & reminders (Android 12) | In onboarding, or with the first alarm | Up to an hour late |
 | Full-screen alerts (Android 14) | In Settings | An alarm shows a notification instead of a full screen |
 

@@ -90,8 +90,18 @@ The rules that keep it honest:
 
 1. Only words that were really understood leave the sentence. The rest is the title.
 2. If a word about time is left over, or something had to be guessed, the user looks before it is saved.
-3. No time is invented. An alarm without a time asks for one.
+3. No time is invented. An alarm without a time asks for one, and so does a reminder for today that is said after 9:00, when reminders without a time come.
 4. Dates count from the moment the user spoke, not from when the words are read.
+
+What counts as a guess, and is asked about:
+
+| Said | Why |
+|---|---|
+| "pay the bill at 9", in the evening | Tonight or tomorrow. "Tonight at 9" is clear |
+| "every Monday, starting on the 5th" when that is a Tuesday | The day does not fit the rule |
+| "on 3 March", more than about 11 months away | The year is probably a different one |
+| "alarms for 6 and 7" | AURA sets one at a time |
+| "make a note to call John at 5" | A note does not remind, so it becomes a task |
 
 The tests are a table of sentences: [local_parser_test.dart](../test/features/capture/local_parser_test.dart). To fix a sentence, add it there first.
 
