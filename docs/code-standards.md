@@ -52,7 +52,7 @@ The rules are in [design-system.md](design-system.md#rules-for-new-ui).
 1. Every fixed bug gets a test that fails without the fix.
 2. Test the parts that connect: the merged manifest, migrations, the notification action round trip, the capture state machine.
 3. CI runs on the working branch with one fixed Flutter version: generate code, check formatting, analyse, test, and build the Android release.
-4. Generated files are either all committed or all ignored (K-09).
+4. Generated files are all committed. CI fails if they are out of date.
 
 ## Dead code
 

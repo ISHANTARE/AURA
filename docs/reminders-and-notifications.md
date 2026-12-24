@@ -2,7 +2,7 @@
 
 How an item with a time becomes an Android notification. Code: [lib/features/reminders/](../lib/features/reminders/) and [lib/features/alarms/](../lib/features/alarms/).
 
-> **Not working today.** No scheduled reminder, alarm, snooze or briefing can fire, because three receivers are missing from the Android manifest (K-02). Notifications shown while the app is open still appear, which makes the fault easy to miss.
+> **Repaired in December 2026, not yet tried on a phone.** Three receivers were missing from the Android manifest, so nothing that was scheduled ever arrived. They are back, and the notification buttons work in tests. Check both on a device before relying on them.
 
 ## The rule
 
@@ -81,10 +81,10 @@ Once a day, when the app opens, `RecurringTaskResetUseCase` sets completed recur
 |---|---|---|
 | Taps a notification, app running | Opens the item | Works |
 | Taps a notification, app closed | Opens the item | Opens Home (K-12) |
-| MARK DONE | Completes the item | Nothing: the item ID is lost (K-11) |
-| SNOOZE 30M | Moves the reminder | Nothing: same reason |
+| MARK DONE | Completes the item and cancels its reminders | Works in tests |
+| SNOOZE 30M | Reminds again 30 minutes after the press | Works in tests, but see K-20 |
 
-Action buttons run in a separate background isolate. It stores the action in preferences, and the main app applies it the next time it is opened.
+Buttons run in a separate background isolate, with or without the app open. [notification_actions.dart](../lib/features/reminders/domain/services/notification_actions.dart) stores the press first and then applies it there. If that fails, the app applies it the next time it is opened.
 
 ## Snooze
 
@@ -115,12 +115,12 @@ The app declares `SCHEDULE_EXACT_ALARM`. Android 14 and later deny it to new ins
 
 | Event | Effect today |
 |---|---|
-| Phone restarts | All scheduled notifications are lost until the app is opened |
-| Force stop | Same. This is how Android works |
+| Phone restarts, or the app is updated | The plugin's receiver schedules everything again. Not tried on a phone |
+| Force stop | All scheduled notifications are lost until the app is opened. This is how Android works |
 | Time zone changes | Alarms keep the old zone's time (K-64) |
 | Exact alarms switched off | Android cancels them. They return as inexact when the app is next opened |
 | More than about 500 scheduled | Android refuses new ones, and the resync stops (K-66) |
 
 ## Tests
 
-Covered: ID values, recurrence rules, and basic scheduling. **No test checks that Android can deliver a notification**, which is why K-02 went unnoticed. A test on the merged manifest would have caught it.
+Covered: ID values, recurrence rules, basic scheduling, the notification buttons, and that the manifest declares the receivers. **No test checks that Android really delivers a notification.** Only a phone can show that.

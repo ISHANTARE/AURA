@@ -9,7 +9,7 @@ Five slides, shown until `onboarding_complete` is set.
 | Slide | Content | Button |
 |---|---|---|
 | 1 Welcome | Name, two characters or more | GET STARTED |
-| 2 Permissions | Overlay, microphone, notifications, exact alarms | CONTINUE |
+| 2 Permissions | Overlay, microphone, notifications, exact alarms, and a link to the privacy policy. The microphone button asks for [consent](capture-and-ai.md#consent) first | CONTINUE |
 | 3 AI setup | Optional Gemini API key | None. The user has to swipe |
 | 4 Workspaces | Six suggestions; Personal and Work are preselected | CONTINUE, which ends onboarding |
 | 5 Try it now | A picture of the orb that does not respond | OPEN AURA, reachable only by swiping |
@@ -89,12 +89,14 @@ Matches title, notes and transcript as you type. Chips filter tasks, events and 
 | Default task reminder | **No effect** (K-111) |
 | Briefing hour, 5 to 10 | From the next daily scheduling |
 | Voice language (13) | Yes |
-| AI provider, base URL, model, key | Saved, but every built-in preset is broken (K-04, K-05) |
+| AI provider, base URL, model, key | Yes. One key is shared by all providers (K-59) |
+| Voice and AI consent | Yes. Switching it on shows the full explanation again |
+| Privacy policy | Opens the text bundled with the app |
 | Archived workspaces | Always empty |
 | Export data | Partial JSON. There is no import (K-81) |
 | Reset app data | Clears the database, preferences and key. Leaves shared files and old exports (K-80) |
 
-Missing: a privacy policy link, open-source licences, feedback contact, permission status, and switches for the briefing, nudges and overdue alerts.
+Missing: open-source licences, feedback contact, permission status, and switches for the briefing, nudges and overdue alerts.
 
 ## Built but not connected
 

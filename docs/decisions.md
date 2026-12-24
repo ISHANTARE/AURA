@@ -32,7 +32,7 @@ Dated 23 to 25 July 2026. The numbers are cited in code comments, so do not reus
 | 003 | Voice first, typing always available | Fastest way to capture context | Yes |
 | 004 | AI never creates, changes or deletes anything without a confirmation | Trust: an assistant, not an autopilot | **No.** Confident results are saved without asking (K-50), and offline captures are saved first and announced later (K-53). Deletions still ask |
 | 005 | Every item belongs to exactly one workspace | Keeps contexts apart | **Partly.** The column may be empty, and voice alarms and subtasks have no workspace |
-| 006 | Flutter, Drift, Android speech recognition, Gemini's free tier, no backend | Free, no server to run, good with Indian English | Yes. The chosen Gemini model is gone (K-05) |
+| 006 | Flutter, Drift, Android speech recognition, Gemini's free tier, no backend | Free, no server to run, good with Indian English | Yes. The default Gemini model changes whenever Google retires one |
 | 007 | Workspaces are created from speech when needed | Contexts change every semester | Yes |
 | 008 | Sharing into AURA is a main way in, and everything shared can be searched | Deadlines often arrive as screenshots | **Partly.** Text from images is searchable. PDFs, audio and video are not read (K-56) |
 | 009 | Respect Do Not Disturb, then show one summary of what was missed | A reminder you never saw is worse than none | **Mostly not** (K-65) |
@@ -91,11 +91,11 @@ Set in July 2026 and never measured: cold start under 2 seconds, orb tap to list
 
 | Lesson | From |
 |---|---|
-| **Old documentation was trusted after a rewrite.** The previous docs described the version before the August rebuild, so they said reminders worked when the rebuild had broken them | K-02, K-40 |
-| **An audit that reads only code and test results can miss everything that matters.** The October audit reported 81 passing tests and a "conditional beta" while no reminder could arrive | K-02, K-140 |
+| **Old documentation was trusted after a rewrite.** The previous docs described the version before the August rebuild, so they said reminders worked when the rebuild had broken them | K-40, and the reminder receivers restored in December 2026 |
+| **An audit that reads only code and test results can miss everything that matters.** The October audit reported 81 passing tests and a "conditional beta" while no reminder could arrive | K-140 |
 | **A provider that is created lazily but never read never runs.** The offline queue once never started for this reason | August audit |
 | **Silent fallbacks hide broken settings.** Show configuration errors | August audit |
-| **Large mixed commits hide damage.** `22d3fd0` fixed many things and broke the build and the notification buttons | K-01, K-11 |
+| **Large mixed commits hide damage.** `22d3fd0` fixed many things and broke the build and the notification buttons | K-143 |
 
 ## Where the old documents are
 

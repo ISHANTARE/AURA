@@ -8,12 +8,13 @@ Items marked **unconfirmed** have no official source. Nothing here is legal advi
 
 | Requirement | Status |
 |---|---|
-| Release bundle builds | **No** (K-01) |
-| Targets Android 16 (API 36) | **No**, targets 35 (K-06) |
-| Signed with your own upload key | **No** (K-07) |
-| Accurate privacy policy, hosted and linked in the app | **No** (K-08) |
-| Consent before speech is sent to an AI provider | **No** (K-08) |
-| Main features work | **No** ([known-issues.md](known-issues.md)) |
+| Release bundle builds | **Yes** |
+| Targets Android 16 (API 36) | **Yes**. Layout and back gesture not yet tried on a phone |
+| Signed with your own upload key | **No key yet**. The build refuses to continue without one |
+| Accurate privacy policy, linked in the app | **Yes** |
+| Policy hosted on a public page, with a contact email | **No** (K-08) |
+| Consent before speech is sent to an AI provider | **Yes** |
+| Main features work | Repaired, **not yet tried on a phone**. More faults are open ([known-issues.md](known-issues.md)) |
 | Foreground service declaration and video | Not started (K-129) |
 | 12 testers for 14 days | Not started |
 | Reviewers can use the app without their own AI key | **No** |
@@ -43,11 +44,11 @@ You can open the account and find testers while the fixes are being made. Aim fo
 
 ## Order of work
 
-1. Fix the blockers and main features, in the order in [known-issues.md](known-issues.md#order-of-work).
+1. Try the December 2026 fixes on a phone, then fix the main features in the order in [known-issues.md](known-issues.md#order-of-work).
 2. Settle the four decisions above.
 3. Open the developer account, verify identity and phone, and recruit testers.
-4. Move to API 36, create the upload key, and build the signed bundle.
-5. Finish privacy: consent screen, hosted policy, link in the app.
+4. Create the upload key and build the signed bundle.
+5. Finish the policy and host it.
 6. Prepare the foreground service: description, Stop button, optional start at boot, video.
 7. Test on real phones with Android 14 to 17, using the list in [development.md](development.md#testing-on-a-device).
 8. Fill in the Play Console forms, upload to closed testing, and wait out the 14 days.
@@ -57,7 +58,7 @@ You can open the account and find testers while the fixes are being made. Aim fo
 
 ### Target API level
 
-New apps have had to target API 36 since 31 August 2026. The last extension ended on 1 November. It needs Android Gradle Plugin 8.9.1 or later, and the project has 8.7.3.
+New apps have had to target API 36 since 31 August 2026. The last extension ended on 1 November. It needs Android Gradle Plugin 8.9.1 or later. The project has had both since December 2026.
 
 Targeting 36 changes behaviour. The app must draw behind the system bars, the predictive back gesture is on, and orientation locks are ignored on screens 600 dp and wider. Test insets, back, and a tablet.
 
@@ -76,14 +77,11 @@ If any key or token was ever committed to this repository, revoke it before rele
 ### Privacy
 
 - The policy must be a public web page, linked in Play Console **and** inside the app. It must name a contact, the data types, who receives them, and how long they are kept.
+- Before publishing [PRIVACY_POLICY.md](../PRIVACY_POLICY.md), add a contact email and a date, and decide how long deleted items are kept (K-88) and what Google backup may contain (K-42). It is bundled with the app, so keep the web page and the file the same.
 - Because speech goes to a third party, the app must explain this on a screen of its own, right before the microphone request, and get a clear yes. The policy alone is not enough, and closing the screen is not consent.
 - Since 15 July 2026 the policy expressly covers data sent to AI services.
 
-Suggested text for that screen:
-
-> AURA records your voice when you tap the orb and passes it to your phone's speech service, which may use the internet. The text is then sent to the AI provider you chose, to turn it into tasks and reminders.
-
-Offer "Agree" and "Not now". Typing must still work after "Not now".
+The app does this before the first voice capture. See [consent](capture-and-ai.md#consent).
 
 ### Data safety form
 
@@ -104,7 +102,7 @@ Play Console asks what the `specialUse` service does, what users lose if it stop
 
 - Replace the one-word description `assistantOverlay` with a full sentence: what the orb does and how to stop it.
 - Add a Stop button to its notification, and make starting at boot a choice. An always-on service that starts at boot is the weakest point of the application.
-- Expect to be asked why it is not of the microphone type. The answer: the service only keeps the orb visible, and recording starts after a tap. That must be true first (K-03).
+- Expect to be asked why it is not of the microphone type. The answer: the service only keeps the orb visible, and recording starts only after a tap.
 - The video should show switching it on, granting the permission, the orb over another app, and stopping it.
 
 ### Alarms
@@ -142,16 +140,19 @@ Checked on 24 December 2026.
 
 | Model | Status |
 |---|---|
-| `gemini-2.0-flash` (current default) | Shut down 1 June 2026 |
-| `gemini-1.5-flash`, `gemini-1.5-pro` | Shut down in 2025 |
-| `gemini-3.5-flash-lite` | Active, free tier, no end date announced. **Suggested default** |
+| `gemini-3.5-flash-lite` | Active, free tier, no end date announced. **The app's default** |
+| `gemini-3.8-flash` | Active, free tier, no end date announced. Offered in the app |
+| `gemini-2.0-flash`, `gemini-1.5-flash`, `gemini-1.5-pro` | Shut down. The app replaces them with its default |
 | `gemini-3.6-flash` | Active, free tier. Google's named replacement for 2.0 Flash |
 | `gemini-3.1-flash-lite` | Ends 7 May 2027. Avoid |
-| All four Groq models in the app | Shut down between March 2025 and August 2026 |
+| `openai/gpt-oss-120b`, `openai/gpt-oss-20b` on Groq | Active. Offered in the app |
+| `llama-3.3-70b-versatile` on Groq | Enterprise customers only |
 
-Models are retired about once a year, so do not rely on a fixed list. Load it from the provider and tell the user when their model is gone.
+Models are retired about once a year. Until the app loads the list from the provider, check [ai_providers.dart](../lib/core/config/ai_providers.dart) before every release.
 
-Two things to test when changing the model: newer Gemini models may reject the `temperature` setting the app sends, and the rules for creating keys changed in May 2026, so the help text in the app must match.
+Try every preset with a real key before release. The rules for creating Gemini keys changed in May 2026, so check that the help text in the app still matches.
+
+**NVIDIA's hosted service is a trial.** It records what is sent and asks users not to send personal or confidential data, which is exactly what AURA sends. Remove the preset, or warn people clearly (K-147).
 
 Under Gemini's terms:
 
@@ -165,8 +166,8 @@ The project uses Flutter 3.32.4 from June 2025. The latest stable version is 3.5
 
 | Route | What it takes | Verdict |
 |---|---|---|
-| A. Stay on 3.32 | Set API 36 by hand, Android Gradle Plugin 8.9.1 or later | Fastest, but stays old |
-| **B. Flutter 3.35 to 3.41** | API 36 is the default from 3.35.7. The icon package still compiles | **Suggested first step** |
+| A. Stay on 3.32 | Nothing more. API 36 is set by hand | Where the project is now |
+| **B. Flutter 3.35 to 3.41** | API 36 is the default from 3.35.7. The icon package still compiles | **Suggested next step** |
 | C. Flutter 3.50 | Android Gradle Plugin 9.1.1, Gradle 9.3.1, Kotlin 2.4.10, a new icon package | Best later, as its own project |
 
 | Package | Now | Latest | Note |
@@ -185,7 +186,7 @@ The project uses Flutter 3.32.4 from June 2025. The latest stable version is 3.5
 | `google_fonts` | 6.3.2 | 9.0.0 | Better to bundle the font and remove it |
 | `flutter_dotenv` | 5.2.1 | 6.0.2 | Remove. It does nothing here |
 
-Upgrade Flutter first, because many latest versions need 3.44. Change one package at a time, and only after the reminders have been fixed and tested, so that you know which change broke what.
+Upgrade Flutter first, because many latest versions need 3.44. Change one package at a time, and only after the reminders have been tested on a phone, so that you know which change broke what.
 
 ## After release
 

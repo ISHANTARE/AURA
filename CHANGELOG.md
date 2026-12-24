@@ -2,14 +2,32 @@
 
 Notable changes to AURA. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-Entries before 2.1.1 were rebuilt from git history in December 2026. No version was ever tagged. IDs such as K-02 refer to [known issues](docs/known-issues.md).
+Entries before 2.1.1 were rebuilt from git history in December 2026. No version was ever tagged. IDs such as K-02 come from the review of December 2026. The open ones are in [known issues](docs/known-issues.md).
 
 ## [Unreleased]
 
+None of the fixes below has been tried on a phone or with a real API key yet.
+
+### Added
+- A clear question before the first voice capture. Until the user agrees, the microphone stays off and no text goes to an AI provider. The answer can be changed in Settings (K-08).
+- The privacy policy inside the app, from onboarding, the capture sheet and Settings (K-08).
+
+### Fixed
+- The release build works again (K-01).
+- Scheduled reminders, alarms, snoozes and briefings can be delivered again, also after a restart (K-02).
+- The microphone no longer starts when the app is opened, and stops when the capture sheet leaves the screen (K-03, K-79).
+- AI capture: the default address no longer gives a 404, retired models are replaced, also where an old one is saved, and a wrong Gemini key is reported as such (K-04, K-05, K-57).
+- The microphone explanation no longer claims that audio never leaves the phone (K-08).
+- A fresh clone compiles, and CI covers the working branch and the Android build (K-09).
+- MARK DONE and SNOOZE 30M on notifications work, also with the app closed (K-11).
+- Items saved from the orb or share sheet appear when the app comes back to the front (K-36).
+
 ### Changed
+- The app targets Android 16, API 36 (K-06).
+- A release build without a signing key stops instead of using the debug key (K-07).
 - Licence changed from proprietary to MIT (15 December 2026).
 - All documentation rewritten to match the code. It is now in `docs/`.
-- Privacy policy corrected and marked as a draft.
+- Privacy policy corrected.
 - README no longer calls the project proprietary, in line with the `LICENSE` file.
 
 ### Removed

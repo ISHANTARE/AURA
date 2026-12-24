@@ -2,7 +2,7 @@
 
 AURA is a Flutter app for Android with a thin Kotlin layer. There is no backend. All data lives in a SQLite database on the phone, and the only outside service is the AI provider the user configures.
 
-This page explains how the parts fit together. Known defects are marked with their ID from [known-issues.md](known-issues.md), for example (K-02).
+This page explains how the parts fit together. Known defects are marked with their ID from [known-issues.md](known-issues.md), for example (K-10).
 
 ## Overview
 
@@ -55,7 +55,7 @@ Every engine calls the same `main()` in [lib/main.dart](../lib/main.dart). They 
 What this means in practice:
 
 - **Nothing in Dart memory is shared.** Each engine has its own Riverpod container, singletons, database connection and `SharedPreferences` cache.
-- **Drift streams only see writes made through their own connection.** An item saved from the orb does not show up in the open main app until something else refreshes the query (K-36).
+- **Drift streams only see writes made through their own connection.** An item saved from the orb would not show up in the open main app, so `AuraApp` calls `AppDatabase.refreshFromDisk()` each time it returns to the front, which makes every query run again.
 - **Call `prefs.reload()`** before reading a preference that another engine or isolate may have written.
 - **A static flag is not a lock across engines.** Two engines can process the offline queue at the same time (K-52).
 

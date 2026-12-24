@@ -2,7 +2,7 @@
 
 How a spoken sentence, typed text or shared file becomes an item. Code: [lib/features/capture/](../lib/features/capture/).
 
-> **Not working today.** With default settings every AI capture fails: the default URL returns 404 (K-04) and the default models no longer exist (K-05). The microphone can also start when the app is merely opened (K-03).
+> **Repaired in December 2026, not yet tried for real.** The microphone, the AI address and the models were fixed and are covered by tests. Nobody has tried them on a phone or with a real API key yet.
 
 ## Ways in
 
@@ -21,7 +21,7 @@ flowchart TD
   S[Speech or typed text] --> N{Network?}
   N -- no --> Q[(Offline queue)]
   Q -- back online --> P
-  N -- yes --> K{API key set?}
+  N -- yes --> K{"Consent given and<br/>API key set?"}
   K -- no --> L[Local parser]
   K -- yes --> A[AI provider]
   A -- "bad key or bad model" --> E[Error shown]
@@ -34,6 +34,16 @@ flowchart TD
   P[Queue processor] --> W3["Saved, then a notification"]
 ```
 
+### Consent
+
+Speech can leave the phone, so the first voice capture shows an explanation with **Agree** and **Not now**. Only Agree counts. Until then:
+
+- the microphone stays off,
+- no text goes to an AI provider, including text from the offline queue,
+- typing works, and the local parser reads it.
+
+The answer and the wording live in [voice_consent.dart](../lib/core/services/voice_consent.dart). Every engine reads the answer again from storage, because it may have been given in another one. The onboarding microphone button and the "Voice and AI" switch in Settings use the same text. If the wording ever covers more than it does now, change the storage key so that everyone is asked again.
+
 ### 1. Listening
 
 `CaptureNotifier` in [capture_provider.dart](../lib/features/capture/presentation/providers/capture_provider.dart) is the state machine.
@@ -41,6 +51,7 @@ flowchart TD
 | State | Meaning |
 |---|---|
 | `idle` | Nothing happening |
+| `consentNeeded` | The explanation is shown. The microphone is off |
 | `starting` | Recogniser starting |
 | `listening` | Partial text arriving. A 2.5 second silence timer restarts with each new word |
 | `textInput` | The user chose to type |
@@ -49,6 +60,8 @@ flowchart TD
 | `savedSuccess` | Saved. Closes itself after 1.4 seconds |
 | `error` | A message, with retry or type options |
 | `autoStopped` | Defined but never used |
+
+**When the microphone may start.** The sheet inside the app starts listening when it opens and stops when it closes. The orb's screen exists before it is visible, so it must never start on its own: it waits for `restartCapture` from `AuraCaptureActivity`, and stops on `captureHidden`, which the activity sends when it leaves the screen.
 
 Speech recognition uses Android's default `SpeechRecognizer`. That service belongs to the phone, usually Google's, and **may send audio over the network**. The code does not ask for on-device recognition.
 
@@ -63,7 +76,7 @@ Only partial text and audio level reach the app. Final results, state changes an
 | Property | Value |
 |---|---|
 | Request | `POST <base URL>/chat/completions`, key in the `Authorization` header |
-| Parameters | `temperature` 0.1, `max_tokens` 1000, JSON reply |
+| Parameters | `max_tokens` 4096, JSON reply. No `temperature`, because Google asks for it to be left out |
 | Timeout | 30 seconds, no retry |
 | Rate limit | 12 requests in any 60 seconds, per instance. Gemini's free tier allowed 15 when this was chosen |
 
@@ -71,22 +84,26 @@ Only partial text and audio level reach the app. Final results, state changes an
 
 **Which settings win:** the user's setting, then `--dart-define`, then the default in `app_config.dart`. A `.env` layer exists in the code but never applies (K-86).
 
-| Preset | Base URL | Default model | Status on 24 December 2026 |
+The presets are in [ai_providers.dart](../lib/core/config/ai_providers.dart). Each default was in its provider's public model list on 24 December 2026. None was called with a real key.
+
+| Preset | Base URL | Default model | Note |
 |---|---|---|---|
-| Google Gemini | `…googleapis.com/v1beta/openai/` | `gemini-2.0-flash` | URL gives 404, model shut down 1 June 2026 |
-| Groq | `api.groq.com/openai/v1` | `llama-3.3-70b-versatile` | Shut down 16 August 2026 |
-| OpenRouter | `openrouter.ai/api/v1` | `google/gemini-2.0-flash-001` | Not in the public model list |
-| NVIDIA NIM | `integrate.api.nvidia.com/v1` | `meta/llama-3.3-70b-instruct` | Not in the public model list |
-| Local LLM | `http://10.0.2.2:11434/v1` | `llama3.2` | Address exists only in the Android emulator |
-| Custom | Typed by the user | Typed by the user | Depends on the values |
+| Google Gemini | `…googleapis.com/v1beta/openai` | `gemini-3.5-flash-lite` | On the free tier, Google may use the text |
+| Groq | `api.groq.com/openai/v1` | `openai/gpt-oss-120b` | |
+| OpenRouter | `openrouter.ai/api/v1` | `google/gemini-3.5-flash-lite` | |
+| NVIDIA NIM | `integrate.api.nvidia.com/v1` | `nvidia/nemotron-3.5-lightning-30b-a3b` | A trial service that asks users not to send personal data (K-147) |
+| Local LLM | `http://10.0.2.2:11434/v1` | `llama3.2` | The address exists only in the Android emulator (K-112) |
+| Custom | Typed by the user | Typed by the user | |
+
+**When a provider retires a model,** move its name to `retiredModels` in that file. Phones that saved the old name then use the provider's default instead. Trailing slashes in a base URL are removed, because they cause a 404.
 
 **What the reply leads to:**
 
 | Reply | Result |
 |---|---|
-| No key set | Local parser, with a notice |
-| 401 or 403 | Error: invalid key |
-| 400 or 404 | Error: model not found. Gemini also answers 400 for a wrong key, so this message can mislead (K-57) |
+| No key set, or no consent | Local parser, with a notice |
+| 401 or 403, or 400 about the API key, which is how Gemini answers | Error: invalid key |
+| Other 400, or 404 | Error: model not found |
 | 429, other errors, timeout, unreadable JSON | Local parser, with a notice |
 
 Configuration errors are shown on purpose. An earlier version fell back silently and hid broken setups.
@@ -160,5 +177,5 @@ Saving always creates a task with no date, in the first workspace.
 
 ## Tests
 
-Covered: error mapping, rate limiter, use cases, queue, workspace router, local parser.
-Not covered: the state machine, the speech bridge, the share flow, link reading, text recognition, key storage, and every card.
+Covered: when the microphone starts and stops, consent, the AI request and its errors, rate limiter, use cases, queue, workspace router, local parser.
+Not covered: the rest of the state machine, the speech bridge, the share flow, link reading, text recognition, key storage, and every card.

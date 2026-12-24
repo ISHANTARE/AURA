@@ -132,7 +132,7 @@ Each Flutter engine opens its own connection on a background isolate. The settin
 3. `synchronous = NORMAL`.
 4. `foreign_keys = ON`.
 
-This order fixed the "database is locked" errors of September 2026 (commit `21d47d2`). It protects the file. It does not make one engine's streams notice another engine's writes (K-36).
+This order fixed the "database is locked" errors of September 2026 (commit `21d47d2`). It protects the file. It does not make one engine's streams notice another engine's writes. `AppDatabase.refreshFromDisk()` does that, and the main app calls it whenever it comes to the front.
 
 ## Migrations
 

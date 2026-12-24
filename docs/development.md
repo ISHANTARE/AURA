@@ -1,14 +1,14 @@
 # Development
 
-Everything here was checked on 24 December 2026 against commit `5cae9f7`, in clean copies of the repository on Windows 11.
+Everything here was checked on 24 December 2026 on the branch `fix/release-blockers`, on Windows 11.
 
 ## What you need
 
 | Tool | Version | Note |
 |---|---|---|
-| Flutter | 3.32.4 (Dart 3.8.1) | `.fvmrc` says 3.22.3, which is wrong: `pubspec.lock` needs 3.32 or later |
+| Flutter | 3.32.4 (Dart 3.8.1) | Set in `.fvmrc` and in the CI file. Change both together |
 | JDK | 17 or 21 | The checks here used 21 |
-| Android SDK | Platform 35, NDK 27.0.12077973 | Platform 36 will be needed for Google Play |
+| Android SDK | Platform 36, NDK 27.0.12077973 | Gradle downloads what is missing |
 
 ## First run
 
@@ -17,13 +17,13 @@ flutter pub get
 ```
 
 ```bash
-dart run build_runner build --delete-conflicting-outputs
+flutter run
 ```
 
-The second step is required. Two generated files, `daily_log_dao.g.dart` and `shared_content_dao.g.dart`, are ignored by git while the other five are committed. Without it a fresh clone does not compile (K-09).
+The generated `*.g.dart` files are committed. After changing a table or a DAO, generate them again and commit the result. CI fails if they are out of date:
 
 ```bash
-flutter run
+dart run build_runner build --delete-conflicting-outputs
 ```
 
 You do not need a `.env` file. The app looks for one but can never load it (K-86).
@@ -36,40 +36,44 @@ Enter it in the app under Settings, or pass it for a development build:
 flutter run --dart-define=LLM_API_KEY=your-key --dart-define=LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai --dart-define=LLM_MODEL=your-model
 ```
 
-Leave out the final slash of the base URL. With it, every request returns 404 (K-04). Pick a model your provider currently lists, because the built-in names are retired (K-05). Values saved in Settings win over these.
+Without the last two, the app uses Gemini and its default model from [ai_providers.dart](../lib/core/config/ai_providers.dart). Values saved in Settings win over these.
 
 Never build a release with a key inside it. Anyone can extract it from the app.
 
 ## Checks
 
-| Check | Command | Result at `5cae9f7` |
+| Check | Command | Result |
 |---|---|---|
-| Static analysis | `flutter analyze` | Clean after code generation. 26 errors on a fresh clone |
-| Tests | `flutter test` | 85 of 85 pass after code generation. 11 of 19 files fail to load on a fresh clone |
-| Coverage | `flutter test --coverage` | 18.4% of the lines in the files tests load. Files that no test loads are not counted |
-| Release build | `flutter build appbundle --release` | **Fails** (K-01) |
+| Static analysis | `flutter analyze` | Clean |
+| Tests | `flutter test` | 125 of 125 pass, in about 30 seconds |
+| Coverage | `flutter test --coverage` | 25% of the lines in the files tests load. Files that no test loads are not counted |
+| Release build | `flutter build appbundle --release` | Builds. Needs a signing key, see [below](#release-build) |
 
-After the bad characters in `network_security_config.xml` were fixed in a scratch copy, the release build succeeded. The bundle is 66 MB, of which about 19 MB is debug symbols and 13 to 14 MB is code for each 64-bit device type. All native libraries passed the 16 KB page-size check.
+The bundle is 66 MB, of which about 19 MB is debug symbols and 13 to 14 MB is code for each 64-bit device type. All native libraries passed the 16 KB page-size check during the review.
 
 ### What the tests cover
 
 | Area | Line coverage |
 |---|---|
 | Onboarding | 88% |
-| Theme | 83% |
-| Reminders | 52% |
-| Database access | 28% |
-| Capture | 21% |
+| Settings | 72% |
+| Core (theme, routing, shared services) | 58% |
+| Reminders | 56% |
+| Capture | 37% |
+| Database access, without generated code | 22% |
 | Notes | 7% |
-| Alarms | 2% |
-| Home, workspaces | 1% |
-| Tasks, settings | 0% |
+| Alarms, workspaces, home | 1 to 2% |
+| Tasks | 0% |
 
-Nothing tests Kotlin, the platform channels, the capture state machine, sharing, migrations, or whether Android can deliver a notification. **All tests pass while the app's main features are broken**, so a green run is not evidence that a build works.
+Nothing tests Kotlin, sharing, migrations, or whether Android really delivers a notification. In December 2026 all 85 tests of the time passed while the app's main features were broken, so **a green run is not evidence that a build works on a phone**.
+
+Widget tests that show the app's fonts should call `holdBackDownloadedFonts()` from [fonts.dart](../test/helpers/fonts.dart), so that they do not depend on the network.
 
 ## Continuous integration
 
-[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs analysis and tests, but only for `main` and `master`. Work happens on `Ver3`, so it has never run. It would fail if it did, because it has no code generation step. It also uses the newest stable Flutter instead of a fixed version, and never builds the Android app.
+[.github/workflows/ci.yml](../.github/workflows/ci.yml) runs on every push to `main` and `Ver3` and on every pull request. One job checks the generated code, analyses and tests. The other builds the Android release.
+
+CI has no signing key, so it sets `AURA_ALLOW_DEBUG_SIGNING=true`. **Never publish a bundle built that way.** The workflow has not run on GitHub yet, because these changes have not been pushed.
 
 ## Release build
 
@@ -82,7 +86,7 @@ Nothing tests Kotlin, the platform channels, the capture state machine, sharing,
 flutter build appbundle --release
 ```
 
-If `key.properties` is missing, the build **quietly uses the debug key** and still reports success (K-07). Check the signer before uploading:
+If `key.properties` is missing, the build stops and says so. Check the signer before uploading. It must not say `Android Debug`:
 
 ```bash
 jarsigner -verify -verbose -certs build/app/outputs/bundle/release/app-release.aab
@@ -110,6 +114,7 @@ Use at least one phone on Android 14 or later, and one from a brand with strict 
 ## Traps
 
 - **Three engines, one app.** Read [architecture.md](architecture.md#the-three-engines) before touching startup, preferences or the database.
-- **File encoding.** Commit `22d3fd0` re-saved several files with the wrong encoding and dropped `$variables` from strings. It caused K-01 and K-11. Use UTF-8 without a byte-order mark, and be careful with PowerShell 5.1 commands that rewrite files.
+- **File encoding.** Commit `22d3fd0` re-saved several files with the wrong encoding and dropped `$variables` from strings. It broke the release build and the notification buttons. Use UTF-8 without a byte-order mark, and be careful with PowerShell 5.1 commands that rewrite files.
+- **Notification buttons run in their own isolate.** Nothing from the app is initialised there, neither time zones nor plugins.
 - **Time zones in tests.** `tz.local` throws until time zones are initialised.
 - **Branches.** `Ver3` is the working branch and GitHub's default. `main` is 51 commits behind it. `Ver2` holds the version before the August rebuild, including the original design documents.

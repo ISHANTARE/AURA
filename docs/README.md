@@ -30,7 +30,7 @@ Written on 24 December 2026 from a full read of the code at commit `5cae9f7` (br
 
 ## Keeping it correct
 
-- These pages describe what the code **does**, not what it should do. Anything designed but broken carries an issue ID such as (K-02).
+- These pages describe what the code **does**, not what it should do. Anything designed but broken carries an issue ID such as (K-10).
 - Change the page in the same commit as the code.
 - When you fix an issue, remove it from [known-issues.md](known-issues.md), remove its ID from the other pages, and add a line to the [changelog](../CHANGELOG.md). Never reuse an ID.
 - Line numbers refer to commit `5cae9f7` and will drift. Trust the file and the description first.

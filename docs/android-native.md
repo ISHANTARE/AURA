@@ -19,12 +19,12 @@ Eight Kotlin files in `android/app/src/main/kotlin/com/aura/aura/`, and their Da
 |---|---|
 | Application ID | `com.aura.aura`. Cannot change after the first Play upload |
 | Minimum SDK | 26 (Android 8.0) |
-| Target SDK | 35, inherited from Flutter 3.32.4. Google Play requires 36 (K-06) |
+| Compile and target SDK | 36 (Android 16), set in `app/build.gradle.kts` because Flutter 3.32.4 defaults to 35 |
 | Version | 2.1.1, code 3, from `pubspec.yaml` |
-| Android Gradle Plugin, Gradle, Kotlin | 8.7.3, 8.12, 2.1.0 |
+| Android Gradle Plugin, Gradle, Kotlin | 8.9.1, 8.12, 2.1.0 |
 | NDK | 27.0.12077973 |
 | Code shrinking | On for release. Flutter's Gradle plugin enables it, so it is not visible in the app's Gradle file |
-| Signing | `android/key.properties` if present, otherwise the debug key (K-07) |
+| Signing | `android/key.properties`. Without it a release build stops, unless `AURA_ALLOW_DEBUG_SIGNING=true` is set, as in CI |
 
 ## Permissions
 
@@ -35,13 +35,13 @@ Eight Kotlin files in `android/app/src/main/kotlin/com/aura/aura/`, and their Da
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | Keeps the orb alive |
 | `POST_NOTIFICATIONS` | Reminders |
 | `SCHEDULE_EXACT_ALARM` | Reminders at the exact minute |
-| `RECEIVE_BOOT_COMPLETED` | Restarts the orb after a reboot |
+| `RECEIVE_BOOT_COMPLETED` | Restarts the orb and schedules reminders again after a reboot |
 | `INTERNET` | AI provider, link previews |
 | `ACCESS_NOTIFICATION_POLICY` | **Not used.** Remove it (K-133) |
 
 Plugins add `ACCESS_NETWORK_STATE` and `VIBRATE`.
 
-Missing, though the code needs them: the three `flutter_local_notifications` receivers (K-02), and `USE_FULL_SCREEN_INTENT` if alarms are to open over the lock screen (K-10).
+Missing: `USE_FULL_SCREEN_INTENT`, if alarms are to open over the lock screen (K-10).
 
 ## Components
 
@@ -53,6 +53,7 @@ Missing, though the code needs them: the three `flutter_local_notifications` rec
 | `AuraOverlayService` | No | Type `specialUse`, subtype `assistantOverlay` |
 | `AuraTileService` | Only to the system | |
 | `AuraBootReceiver` | No | |
+| `ScheduledNotificationReceiver`, `ScheduledNotificationBootReceiver`, `ActionBroadcastReceiver` | No | From `flutter_local_notifications`, which does not declare them itself. Without them no scheduled notification or button works. A test checks that they are there |
 
 The empty task affinity and `excludeFromRecents` stop capture and share from appearing as extra app cards.
 
@@ -137,8 +138,6 @@ The last two rows are K-24: the two sides were rewritten at different times and 
 
 [network_security_config.xml](../android/app/src/main/res/xml/network_security_config.xml) allows plain HTTP only for `localhost`, `127.0.0.1` and `10.0.2.2`. It applies to Android's own networking. **Dart's HTTP client ignores it**, so it does not protect AI requests (K-131).
 
-This file currently breaks the release build: its two comments contain a character that is not valid UTF-8 (K-01).
-
 ## Tests
 
-None cover the Kotlin code or `lib/platform`.
+[android_project_test.dart](../test/android/android_project_test.dart) checks the receivers in the manifest and that the XML files are valid. Nothing covers the Kotlin code or `lib/platform`.

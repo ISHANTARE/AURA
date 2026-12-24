@@ -1,6 +1,8 @@
 # Known issues
 
-All problems found in the full review of 24 December 2026, at commit `5cae9f7` (branch `Ver3`, version 2.1.1+3). File and line references are for that commit. No code was changed during the review.
+All open problems from the full review of 24 December 2026, at commit `5cae9f7` (branch `Ver3`, version 2.1.1+3). File and line references are for that commit.
+
+The release blockers were fixed right after the review, on the branch `fix/release-blockers`. They are listed in the [changelog](../CHANGELOG.md), not here. **Those fixes are tested by code and by building, but not yet on a phone.** The list to run is in [development.md](development.md#testing-on-a-device).
 
 **How sure are these?** Most were found by reading the code and tracing it through the plugins and Flutter itself. Those marked **Run** were also reproduced by building, testing or calling the real service. Those marked **Device** still need a check on a phone. Nothing in this review was run on a phone.
 
@@ -8,9 +10,9 @@ All problems found in the full review of 24 December 2026, at commit `5cae9f7` (
 
 | Level | Meaning | Count |
 |---|---|---|
-| P0 | Blocks a release, or breaks the product or its privacy promise for everyone | 8 |
-| P1 | A main feature is broken, or data is wrong or lost in normal use | 35 |
-| P2 | Wrong in some situations, or a serious gap in quality | 75 |
+| P0 | Blocks a release, or breaks the product or its privacy promise for everyone | 1 |
+| P1 | A main feature is broken, or data is wrong or lost in normal use | 32 |
+| P2 | Wrong in some situations, or a serious gap in quality | 74 |
 | P3 | Minor | 16 |
 
 Short file names mean these files: `notification_service.dart` is the one in `lib/features/reminders/data/services/`, `AndroidManifest.xml` is the one in `android/app/src/main/`, and Kotlin files are in `android/app/src/main/kotlin/com/aura/aura/`.
@@ -23,89 +25,35 @@ Fix in this order. Later steps depend on earlier ones, and some faults only show
 
 | Step | Goal | Issues |
 |---|---|---|
-| 1. Make it build | Anyone can clone, test and build. CI runs on the working branch | K-01, K-09, K-140, K-143 |
-| 2. Stop the privacy faults | No hidden recording, no false statements | K-03, K-08, K-42, K-58 |
-| 3. Make reminders arrive | Fix delivery, then everything it has been hiding | K-02, then K-10 to K-23 and K-60 |
-| 4. Make capture work | URL, models, speech bridge, honest results | K-04, K-05, K-24 to K-36 |
+| 1. Secure the base | Test the fixes on a phone, then the parts no test covers | K-140, K-143 |
+| 2. Protect user data | The key stays encrypted and goes only to its own provider | K-42, K-58, K-59, K-131, K-147 |
+| 3. Make reminders right | They now arrive, which exposes everything that was hidden | K-10, K-12 to K-23, K-60 |
+| 4. Make capture reliable | Speech bridge, honest results | K-24 to K-35 |
 | 5. Fix daily use | First run, Home, editing, deleting | K-37 to K-41, K-106, K-108, K-109 |
-| 6. Prepare the release | Android 16 target, signing, store requirements | K-06, K-07, [play-store-release.md](play-store-release.md) |
+| 6. Prepare the release | Upload key, public policy, store requirements | K-08, [play-store-release.md](play-store-release.md) |
 | 7. Clean up | Dead code, structure, look, accessibility | The rest, and [code-standards.md](code-standards.md) |
 
-Do K-06 early if a Flutter upgrade is part of it, so that later work is tested on the final version.
+If you upgrade Flutter, do it early, so that later work is tested on the final version.
 
 ---
 
 ## P0: release blockers
 
-### K-01 The release build fails
-- **Where:** `android/app/src/main/res/xml/network_security_config.xml:3` and `:14`
-- **What:** Two comments contain a dash saved in the wrong encoding, so the file is not valid XML. It came in with commit `22d3fd0` on 17 November.
-- **Effect:** No APK or app bundle can be built from the current code.
-- **Fix:** Save the file as UTF-8. Build Android in CI.
-- **Evidence:** Run. The build fails, and succeeds once only this file is re-encoded.
-
-### K-02 Scheduled reminders, alarms, snoozes and briefings never arrive
-- **Where:** `android/app/src/main/AndroidManifest.xml:109-118`
-- **What:** `flutter_local_notifications` needs the app to declare three receivers: `ScheduledNotificationReceiver`, `ScheduledNotificationBootReceiver` and `ActionBroadcastReceiver`. The August rebuild (commit `8c5e95d`) removed them.
-- **Effect:** The app says "Reminder set" and nothing happens at that time. The buttons on notifications do nothing, and nothing is restored after a restart. Notifications shown while the app is open still work, which hides the fault.
-- **Fix:** Declare the receivers as the plugin's README shows. Add a test on the merged manifest.
-- **Evidence:** The built release manifest contains none of them. Device: set a reminder two minutes ahead to see it.
-
-### K-03 The microphone can start whenever the app is opened
-- **Where:** `MainActivity.kt:36-48`, `floating_capture_overlay_screen.dart:42-44`, `capture_provider.dart:262-280`
-- **What:** On launch the app prepares a hidden capture engine. The capture screen inside it starts listening as soon as it is built, whether or not anyone can see it.
-- **Effect:** With microphone permission granted, AURA listens after a cold start with nothing on screen. What it hears can be sent to the AI provider and saved as an item.
-- **Fix:** Start listening only when the capture activity is actually visible.
-- **Evidence:** Run for the Dart half: in a test with a zero-size window and no input, this screen calls `startListening`. The Kotlin half was traced. Device: open the app and watch for the microphone indicator. Do this first.
-
-### K-04 AI capture fails with the default Gemini address
-- **Where:** `app_config.dart:13`, `settings_screen.dart:79,771`, `llm_api_datasource.dart:219`
-- **What:** The address ends in `/` and the code adds `/chat/completions`, which makes a double slash.
-- **Effect:** Every request returns 404, and the user is told the model does not exist.
-- **Fix:** Normalise the address where the request is built. Changing only the default is not enough, because Settings has already saved the bad address for existing users.
-- **Evidence:** Run. With a dummy key, the double slash gives 404 and a single slash gives "Please pass a valid API key".
-
-### K-05 The default AI models no longer exist
-- **Where:** `app_config.dart:18`, `settings_screen.dart:140-159,772-781`
-- **What:** Gemini 2.0 Flash was shut down on 1 June 2026 and Groq's default on 16 August 2026. The OpenRouter and NVIDIA defaults are not in those providers' public lists.
-- **Effect:** No cloud preset works, even with K-04 fixed.
-- **Fix:** Choose current models, replace retired names already saved on phones, and load the list from the provider instead of fixing it in the code. Add a "Test connection" button. See [play-store-release.md](play-store-release.md#ai-providers).
-- **Evidence:** Provider deprecation pages and public model lists.
-
-### K-06 The app targets Android 15, and Google Play requires Android 16
-- **Where:** `android/app/build.gradle.kts:39`
-- **What:** The target is API 35. New apps have needed API 36 since 31 August 2026.
-- **Effect:** Google Play rejects the upload.
-- **Fix:** Target 36, which needs Android Gradle Plugin 8.9.1 or later. Then recheck edge-to-edge layout, the back gesture and tablets.
-
-### K-07 A release build without a key is signed with the debug key
-- **Where:** `android/app/build.gradle.kts:56-63`
-- **What:** If `key.properties` is missing, the build falls back to the debug key and reports success. The file is missing on this machine.
-- **Effect:** Google Play rejects the bundle. Users who install such a build directly cannot update it to the real one later.
-- **Fix:** Create an upload key, back it up, and make the release build fail without it.
-- **Evidence:** Run. The bundle built in this review carries the Android Debug certificate.
-
-### K-08 Privacy statements are untrue, and the app has no privacy policy link
-- **Where:** `permission_rationale_service.dart:19-20`, `settings_screen.dart`, `AuraSpeechChannel.kt:95-108`
-- **What:** The microphone dialog says audio is "transcribed on-device and never saved or transmitted externally". The code uses the phone's default speech service, which may send audio to its provider. The text is then sent to the AI provider and stored. Nothing in the app links to a policy or asks for consent before sending speech to a third party.
-- **Effect:** Breaks Google Play's user data policy and the user's trust.
-- **Fix:** Correct the dialog, add a consent step before the first capture, host the policy, and link it from onboarding and Settings. [PRIVACY_POLICY.md](../PRIVACY_POLICY.md) now describes what the code really does.
+### K-08 The privacy policy is not published
+- **Where:** [PRIVACY_POLICY.md](../PRIVACY_POLICY.md)
+- **What:** The app now asks for consent and shows the policy, but the policy has no contact email and no effective date, and it is not on a public web page.
+- **Effect:** Google Play refuses an app without a public policy that names a contact.
+- **Fix:** For the owner: add a contact address and a date, decide K-42 and K-88, host the page, and enter its address in Play Console. Fix K-58, K-59 and K-131 first, because they decide how well the API key is protected.
 
 ---
 
 ## P1: broken main features
 
-### Project setup
-
-**K-09 A fresh clone does not compile, and CI has never run.** Two generated files are ignored by git (`.gitignore:31`) while five are committed. CI covers only `main` and `master`, and has no code generation step. `.fvmrc` names a Flutter version that cannot build the project. *Fix:* treat all generated files the same way, run CI on the working branch, and fix one Flutter version everywhere. *Evidence:* Run.
-
 ### Reminders and alarms
 
-Most of these are hidden by K-02 and will appear once it is fixed.
+Until December 2026 no scheduled reminder arrived at all, which hid most of these. Expect to notice them now.
 
 **K-10 An alarm is one short beep.** It does not keep ringing, wake the screen, or offer Stop and Snooze. The code asks for a full-screen alert without declaring the permission for it. `notification_service.dart:142-152,295-383`. *Fix:* first decide whether AURA is an alarm clock. If so, build a ringing screen. If not, rename the feature.
-
-**K-11 MARK DONE and SNOOZE do nothing.** The item ID is missing from the saved action, so the app throws the action away. The running app also reads a stale copy of the list. `notification_service.dart:23,26`, `app.dart:131-161`. *Fix:* restore the ID, reload preferences, and test the round trip.
 
 **K-12 Tapping a reminder with the app closed opens Home.** `getNotificationAppLaunchDetails` is never called. *Fix:* read it once at startup and pass it to the existing tap handler.
 
@@ -125,7 +73,7 @@ Most of these are hidden by K-02 and will appear once it is fixed.
 
 **K-20 Snooze overwrites the whole schedule.** Every reminder of the item moves to the snooze time, so several arrive together and lead times are lost. Snoozing one day of a weekly alarm cancels the other days. `reminder_scheduling_service.dart:163-218`. *Fix:* treat a snooze as one extra reminder and leave the rest alone.
 
-**K-21 Finished and deleted items still remind.** Completing from the detail screen or a notification, completing or deleting a subtask, and deleting a workspace all skip the cancel step. The resync does not repair it. `task_detail_screen.dart:167-187`, `workspace_dao.dart:112-128`, `app.dart:163-164`. *Fix:* one service for complete, reopen, delete and reschedule, used by every screen.
+**K-21 Finished and deleted items still remind.** Completing from the detail screen, completing or deleting a subtask, and deleting a workspace all skip the cancel step. The resync does not repair it. `task_detail_screen.dart:167-187`, `workspace_dao.dart:112-128`. *Fix:* one service for complete, reopen, delete and reschedule, used by every screen.
 
 **K-22 Changing a deadline does not move the reminder.** A task that had no deadline never gets one. `task_detail_screen.dart:442-476`. *Fix:* as K-21.
 
@@ -133,13 +81,13 @@ Most of these are hidden by K-02 and will appear once it is fixed.
 
 ### Capture
 
-**K-24 Speech errors never reach the screen.** Kotlin and Dart use different channels for errors, state and final text. With silence, no network or no permission, the sheet shows "Listening" for ever. Capture never asks for the microphone itself. `AuraSpeechChannel.kt:65-77,124-155`, `speech_channel.dart:39-61`. *Fix:* one typed event stream, and a permission check before starting.
+**K-24 Speech errors never reach the screen.** Kotlin and Dart use different channels for errors, state and final text. With silence, no network or no permission, the sheet shows "Listening" for ever. From the orb, capture never asks for the microphone. `AuraSpeechChannel.kt:65-77,124-155`, `speech_channel.dart:39-61`. *Fix:* one typed event stream, and a permission check before starting.
 
 **K-25 STOP & PROCESS can lose the last words.** The text is copied before the final result arrives. `capture_provider.dart:190-209`.
 
 **K-26 "Open AI Settings" breaks the orb.** From the orb, it moves the hidden capture engine to Settings, and every later orb tap shows Settings until the app is killed. `voice_capture_overlay.dart:499-502`. *Fix:* open Settings in the main app.
 
-**K-27 Cancelling does not stop a capture.** A request already running still finishes and can save an item. Dismissing the in-app sheet leaves the microphone on. `capture_provider.dart:252-280,385-390`. *Fix:* give each capture an ID and ignore late results. Cancel when the sheet closes.
+**K-27 Cancelling does not stop a capture.** The microphone stops, but a request already running still finishes and can save an item. `capture_provider.dart:252-280,385-390`. *Fix:* give each capture an ID and ignore late results.
 
 **K-28 A double tap saves twice.** `capture_provider.dart:188-220,316-320`. *Fix:* change the state before the first wait, and ignore repeat calls.
 
@@ -156,8 +104,6 @@ Most of these are hidden by K-02 and will appear once it is fixed.
 **K-34 A settings error loses what was said.** The error screen does not show the text or save it, and "Type Manually" opens an empty box. `capture_provider.dart:281-293`, `voice_capture_overlay.dart:425-524`.
 
 **K-35 Event times are not shown before saving.** The card says "No deadline" for an event with a start time, and a date set there does not change when the reminder fires. `confirmation_box.dart:113-178`.
-
-**K-36 Items saved from the orb or share sheet do not appear in the open app.** Each engine has its own database connection and does not see the others' changes. `providers.dart:24-98`. *Fix:* refresh on resume. Later, share one connection. *Evidence:* Device.
 
 ### Home, onboarding, items
 
@@ -192,15 +138,14 @@ Most of these are hidden by K-02 and will appear once it is fixed.
 | K-54 | P2 | Offline deletions announce "requires your confirmation" and are then dropped | `offline_queue_processor.dart:96-105` |
 | K-55 | P2 | A short server error makes the queue save a poor local guess for good. Without an API key, captures wait for a network they do not need | `offline_queue_processor.dart:90`, `llm_api_datasource.dart:262-302` |
 | K-56 | P2 | Sharing promises more than it does: several files become one, text files arrive empty, PDF, audio and video are not read, and an old share can reappear | `AuraShareActivity.kt:80-133`, `process_shared_content_usecase.dart:60-71` |
-| K-57 | P2 | A wrong Gemini key is reported as a missing model | `llm_api_datasource.dart:254-260` |
 | K-58 | P2 | If secure storage fails, the API key is saved unencrypted, without telling the user | `secret_store.dart:45-50` |
 | K-59 | P2 | Changing provider sends the old key to the new one. Clearing the key field does not delete the key until SAVE ALL SETTINGS | `settings_screen.dart:130-138,766-788` |
 | K-76 | P2 | A time with a UTC offset is shown and saved at the wrong hour | `intent_result.dart:83-90` |
 | K-77 | P2 | Link previews often take the wrong description, and downloads have no size limit | `link_reader_data_source.dart:21-56` |
 | K-78 | P2 | A slow AI request can hold the screen for about 90 seconds and cannot be stopped | `llm_api_datasource.dart:27-44,233-244` |
-| K-79 | P2 | Leaving the capture sheet with Home or Back does not stop listening | `AuraCaptureActivity.kt` |
 | K-112 | P2 | The Local LLM preset cannot work on a phone: the address exists only in the emulator, and an empty key switches to the local parser | `settings_screen.dart:782-785` |
-| K-86 | P3 | `.env` support has never worked, and the example file has the wrong address | `main.dart:12-18`, `.env.example` |
+| K-147 | P2 | The NVIDIA preset sends personal text to a trial service whose terms say not to upload personal or confidential data | `ai_providers.dart` |
+| K-86 | P3 | `.env` support has never worked | `main.dart:12-18`, `.env.example` |
 | K-116 | P3 | Questions are saved as tasks. Workspace matching uses parts of words, so "IT" matches "fitness". Technical error text is shown to users | several |
 
 ### Reminders
@@ -299,7 +244,7 @@ Most of these are hidden by K-02 and will appear once it is fixed.
 | ID | Level | Problem | Where |
 |---|---|---|---|
 | K-89 | P2 | No crash reporting or global error handler. Failures are printed to a log nobody sees | `main.dart` |
-| K-140 | P2 | Tests do not cover the parts that are broken. All 85 pass with every P0 present | [development.md](development.md#what-the-tests-cover) |
+| K-140 | P2 | Tests do not cover most screens, sharing, migrations or Kotlin. During the review all 85 passed while the main features were broken | [development.md](development.md#what-the-tests-cover) |
 | K-141 | P2 | `lucide_icons` is abandoned and `sqlite3_flutter_libs` is at end of life. Many packages are one or more major versions behind | `pubspec.yaml` |
 | K-142 | P2 | Screens write to the database directly, so the same action behaves differently in different places | [code-standards.md](code-standards.md) |
 | K-143 | P2 | Commit `22d3fd0` damaged file encodings and removed variables from strings. Review the whole commit | 10 files with a byte-order mark, 5 with garbled comments |
