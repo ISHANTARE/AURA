@@ -20,12 +20,15 @@ void main() {
   late Map<String, Object> answers;
   late List<(String, DateTime)> asked;
 
+  Future<void> Function()? onAsk;
+
   final monday = DateTime(2026, 12, 21, 9);
   final now = DateTime(2026, 12, 24, 12);
 
   setUp(() {
     isOnline = true;
     answers = {};
+    onAsk = null;
     asked = [];
     db = AppDatabase.forTesting(NativeDatabase.memory());
     final items = ItemService(db, onChanged: (_) async {});
@@ -35,6 +38,7 @@ void main() {
       saver,
       read: (text, spokenAt) async {
         asked.add((text, spokenAt));
+        await onAsk?.call();
         final answer = answers[text]!;
         if (answer is Exception) throw answer;
         return answer as Understanding;
@@ -125,5 +129,49 @@ void main() {
     await waiting.run();
 
     expect((await list()).single.status, 'review');
+  });
+
+  test('that the user removes while the AI is reading are not saved', () async {
+    await waiting.add('milk', monday);
+    onAsk = () async => waiting.remove((await list()).single);
+    answers['milk'] = task('Milk');
+    await waiting.run();
+
+    expect(await saved(), isEmpty);
+  });
+
+  test('are saved once, even if the app is closed in between', () async {
+    await waiting.add('milk', monday);
+    final row = (await list()).single;
+    answers['milk'] = task('Milk');
+    await waiting.run();
+    await waiting.putBack(row);
+    await waiting.run();
+
+    expect(await saved(), ['Milk']);
+    expect(await list(), isEmpty);
+  });
+
+  test('come back as they were', () async {
+    answers['milk'] = task('Milk', isSure: false);
+    await waiting.add('milk', monday);
+    await waiting.run();
+    final undo = await waiting.remove((await list()).single);
+    await undo();
+
+    expect((await list()).single.status, 'review');
+  });
+
+  test('do not block each other after an unexpected error', () async {
+    answers['milk'] = const FormatException('odd');
+    answers['eggs'] = task('Eggs');
+    await waiting.add('milk', monday);
+    await waiting.add('eggs', monday);
+    for (var i = 0; i < 6; i++) {
+      await waiting.run();
+    }
+
+    expect((await list()).single.status, 'failed');
+    expect(await saved(), ['Eggs']);
   });
 }

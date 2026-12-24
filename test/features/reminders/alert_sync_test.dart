@@ -105,6 +105,45 @@ void main() {
     expect(phone.actions, isEmpty);
   });
 
+  test('a button is kept if its change could not be saved', () async {
+    final task = await items
+        .create(ItemDraft(type: ItemType.task, title: 'Call', time: due));
+    phone.actions = [
+      {'id': '1', 'type': 'done', 'itemId': task.id},
+    ];
+    await sync.applyActions(_BrokenItems(db));
+    expect(phone.actions, hasLength(1));
+
+    await sync.applyActions(items);
+    expect((await db.itemDao.getById(task.id))!.isDone, isTrue);
+    expect(phone.actions, isEmpty);
+  });
+
+  test('Done after Snooze completes the day the reminder was about', () async {
+    final sunday = DateTime(2026, 12, 27, 9);
+    final monday = DateTime(2026, 12, 28, 9);
+    final daily = await items.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Read',
+        time: sunday,
+        recurrence: Recurrence.daily,
+        reminders: const {1440}));
+    phone.actions = [
+      {
+        'id': '1',
+        'type': 'snooze',
+        'itemId': daily.id,
+        'dueAt': monday.millisecondsSinceEpoch,
+        'until': DateTime(2026, 12, 27, 9, 10).millisecondsSinceEpoch,
+      },
+    ];
+    await sync.applyActions(items);
+
+    final snoozed =
+        phone.alerts.singleWhere((a) => '${a['id']}'.endsWith('/snooze'));
+    expect(snoozed['dueAt'], monday.millisecondsSinceEpoch);
+  });
+
   test('switches in Settings decide about the briefing', () async {
     await items
         .create(ItemDraft(type: ItemType.task, title: 'Call', time: due));
@@ -129,6 +168,11 @@ void main() {
     expect(after!.storedTime, due.add(const Duration(hours: 3)));
     expect(phone.alerts.single['at'],
         due.add(const Duration(hours: 3)).millisecondsSinceEpoch);
+
+    // The zone is only noted once the new times are saved.
+    await sync.followTimeZone();
+    expect((await db.itemDao.getById(task.id))!.storedTime,
+        due.add(const Duration(hours: 3)));
   });
 
   test('two changes at the same moment end with the latest state', () async {
@@ -152,4 +196,12 @@ void main() {
     expect(status.notifications, isTrue);
     expect(status.isReady, isFalse);
   });
+}
+
+class _BrokenItems extends ItemService {
+  _BrokenItems(super.db) : super(onChanged: (_) async {});
+
+  @override
+  Future<Undo> complete(String id, {DateTime? occurrence}) =>
+      throw StateError('The database is busy.');
 }

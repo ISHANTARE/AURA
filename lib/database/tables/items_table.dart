@@ -56,6 +56,9 @@ class Items extends Table {
   /// One extra reminder, asked for with Snooze.
   IntColumn get snoozedUntil => integer().nullable()();
 
+  /// The occurrence that was snoozed, so that "Done" completes the right day.
+  IntColumn get snoozedDue => integer().nullable()();
+
   /// The ringtone of an alarm. Null for the phone's default.
   TextColumn get soundUri => text().nullable()();
 

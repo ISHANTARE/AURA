@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../../core/time/time_text.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_time.dart';
@@ -53,7 +55,16 @@ class _Planner {
     if (snoozed != null) {
       final at = DateTime.fromMillisecondsSinceEpoch(snoozed);
       if (at.isAfter(now)) {
-        yield _alert(item, 'snooze', at, due: item.timeAt(now), snoozed: true);
+        final due = item.snoozedDue;
+        yield _alert(
+          item,
+          'snooze',
+          at,
+          due: due == null
+              ? item.timeAt(now)
+              : DateTime.fromMillisecondsSinceEpoch(due),
+          snoozed: true,
+        );
       }
     }
 
@@ -66,12 +77,11 @@ class _Planner {
     // An alarm rings at its time, whatever else was saved.
     var leads = item.type == ItemType.alarm ? {0} : minutesBefore.toSet();
     // "30 minutes before" something that is due in 20: remind when it is due.
-    if (rule == null &&
-        first.isAfter(now) &&
-        leads.isNotEmpty &&
-        leads
-            .every((m) => !first.subtract(Duration(minutes: m)).isAfter(now))) {
-      leads = {0};
+    // But not if the reminder has come and nothing was changed since.
+    if (rule == null && first.isAfter(now) && leads.isNotEmpty) {
+      final last = first.subtract(Duration(minutes: leads.reduce(min)));
+      final edited = DateTime.fromMillisecondsSinceEpoch(item.updatedAt);
+      if (!last.isAfter(now) && !edited.isBefore(last)) leads = {0};
     }
 
     for (final lead in leads) {

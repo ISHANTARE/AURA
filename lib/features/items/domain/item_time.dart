@@ -95,9 +95,25 @@ extension ItemTime on Item {
     return DateTime(day.year, day.month, day.day, first.hour, first.minute);
   }
 
-  /// For an alarm: whether it will still ring.
-  bool willRingAfter(DateTime now) =>
-      isOpen && (recurrence != null || (storedTime?.isAfter(now) ?? false));
+  /// When this alarm rings next, or null if it does not.
+  DateTime? nextRing(DateTime now) {
+    if (!isOpen) return null;
+    if (snoozedUntil case final ms?) {
+      final snoozed = DateTime.fromMillisecondsSinceEpoch(ms);
+      if (snoozed.isAfter(now)) return snoozed;
+    }
+    final time = storedTime;
+    if (time == null || time.isAfter(now)) return time;
+    return recurrence?.firstFrom(now.add(const Duration(seconds: 1)),
+        time: time);
+  }
+}
+
+/// The next moment after [now] at which a clock shows the time of [time].
+DateTime nextTimeLike(DateTime time, DateTime now) {
+  DateTime on(int day) =>
+      DateTime(now.year, now.month, day, time.hour, time.minute);
+  return on(now.day).isAfter(now) ? on(now.day) : on(now.day + 1);
 }
 
 DateTime dayOf(DateTime time) => DateTime(time.year, time.month, time.day);

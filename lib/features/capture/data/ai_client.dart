@@ -96,6 +96,12 @@ class AiClient {
           request?._isCancelled ?? false
               ? 'Stopped.'
               : 'The AI provider could not be reached.');
+    } on AiException {
+      rethrow;
+    } catch (_) {
+      // For example a key with a character that cannot be sent.
+      throw const AiException(AiProblem.settings,
+          'The address or the key of the AI service is not valid.');
     } finally {
       client.close();
     }

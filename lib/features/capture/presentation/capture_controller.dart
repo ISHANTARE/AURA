@@ -295,6 +295,9 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
       understood = Understanding(local.action,
           isSure: false,
           notice: '${e.message} This was read without AI, so please check it.');
+    } catch (_) {
+      understood = Understanding(onPhone().action,
+          isSure: false, notice: 'Please check this before it is saved.');
     }
     if (!_isCurrent(turn)) return;
     try {

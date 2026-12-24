@@ -106,6 +106,24 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('an alarm that has rung is off everywhere', (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      await ItemService(db,
+          onChanged: (_) async {},
+          now: () =>
+              yesterday.subtract(const Duration(hours: 1))).create(
+          ItemDraft(type: ItemType.alarm, title: 'Wake up', time: yesterday));
+    });
+    await tap(tester, 'Alarms');
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tap(tester, 'Wake up');
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tap(tester, find.byType(Switch));
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await closeApp(tester);
+  });
+
   testWidgets('back leads from a tab to Home', (tester) async {
     await openApp(tester, phone, const AuraApp());
     await tap(tester, 'Notes');

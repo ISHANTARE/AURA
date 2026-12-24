@@ -118,4 +118,44 @@ void main() {
     await Backup(other).import(jsonEncode({...data, 'workspaces': <Object>[]}));
     expect((await other.itemDao.getAllActive()).single.workspaceId, isNull);
   });
+
+  test('refuses values that would break the app', () async {
+    final item = await items.create(ItemDraft(
+        type: ItemType.task, title: 'a', time: DateTime(2026, 12, 24)));
+    final good = jsonDecode(await Backup(db).export()) as Map<String, Object?>;
+    final row = (good['items']! as List).single as Map<String, Object?>;
+    for (final bad in <Map<String, Object?>>[
+      {
+        'items': [
+          {...row, 'deadline': 9000000000000000000}
+        ]
+      },
+      {
+        'items': [
+          {...row, 'createdAt': -9000000000000000}
+        ]
+      },
+      {
+        'items': [
+          {...row, 'status': 'lost'}
+        ]
+      },
+      {
+        'reminders': [
+          {'itemId': item.id, 'minutesBefore': 900000000000}
+        ]
+      },
+      {
+        'reminders': [
+          {'itemId': item.id, 'minutesBefore': -5}
+        ]
+      },
+    ]) {
+      final other = open();
+      await expectLater(Backup(other).import(jsonEncode({...good, ...bad})),
+          throwsA(isA<BackupException>()),
+          reason: '$bad');
+      expect(await other.itemDao.getAllActive(), isEmpty);
+    }
+  });
 }

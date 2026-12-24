@@ -133,12 +133,8 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     final day = _draft.time ?? now;
     var time =
         DateTime(day.year, day.month, day.day, picked.hour, picked.minute);
-    // Without a chosen day, a time that has passed means tomorrow.
     final hasDay = _draft.time != null && _draft.type != ItemType.alarm;
-    if (!hasDay && !time.isAfter(now)) {
-      time = DateTime(
-          now.year, now.month, now.day + 1, picked.hour, picked.minute);
-    }
+    if (!hasDay && !time.isAfter(now)) time = nextTimeLike(time, now);
     _set(_movedTo(time, allDay: false));
   }
 

@@ -53,25 +53,44 @@ class PageTitle {
 }
 
 /// The title that a page gives itself, for sharing if there is one.
+///
+/// Walks through the page once. A single pattern for a whole tag would take
+/// minutes on a page that is made to be slow.
 String? titleIn(String html) {
-  for (final tag in RegExp('<meta[^>]*>', caseSensitive: false)
-      .allMatches(html)
-      .map((m) => m[0]!)) {
-    if (RegExp(r'''property\s*=\s*["']og:title["']''', caseSensitive: false)
-        .hasMatch(tag)) {
-      final content = RegExp(r'''content\s*=\s*("([^"]*)"|'([^']*)')''',
-              caseSensitive: false)
-          .firstMatch(tag);
-      final title = _clean(content?[2] ?? content?[3]);
-      if (title != null) return title;
+  String? title;
+  final starts = RegExp('<(meta|title)', caseSensitive: false);
+  var at = 0;
+  while (true) {
+    final start = starts.allMatches(html, at).firstOrNull;
+    if (start == null) return title;
+    final end = html.indexOf('>', start.end);
+    if (end < 0) return title;
+    at = end;
+    if (end - start.start > 4000) continue;
+    if (start[1]!.toLowerCase() == 'meta') {
+      final shared = _sharingTitle(html.substring(start.start, end));
+      if (shared != null) return shared;
+    } else if (title == null) {
+      final close = html.indexOf('<', end);
+      if (close > 0) title = _clean(html.substring(end + 1, close));
     }
   }
-  return _clean(RegExp(r'<title[^>]*>([^<]*)</title>', caseSensitive: false)
-      .firstMatch(html)?[1]);
+}
+
+String? _sharingTitle(String tag) {
+  if (!RegExp(r'''property\s*=\s*["']og:title["']''', caseSensitive: false)
+      .hasMatch(tag)) {
+    return null;
+  }
+  final content =
+      RegExp(r'''content\s*=\s*("([^"]*)"|'([^']*)')''', caseSensitive: false)
+          .firstMatch(tag);
+  return _clean(content?[2] ?? content?[3]);
 }
 
 String? _clean(String? text) {
   if (text == null) return null;
+  if (text.length > 1000) text = text.substring(0, 1000);
   const names = {
     'amp': '&',
     'lt': '<',

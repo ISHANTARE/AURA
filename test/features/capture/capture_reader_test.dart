@@ -54,6 +54,27 @@ void main() {
       expect(understood.isSure, isTrue);
     });
 
+    test('with a field that cannot be read is shown first', () {
+      const good = {'action': 'task', 'title': 'a', 'sure': true};
+      expect(read(good).isSure, isTrue);
+      for (final odd in <Map<String, Object?>>[
+        {'date': '2027-02-30', 'time': '10:00'},
+        {'date': 'next week'},
+        {'time': '7:00 PM'},
+        {'time': 19},
+        {'repeat': 'weekly'},
+        {'repeat': 'yearly', 'date': '2026-12-28'},
+        {
+          'repeat': 'weekly',
+          'date': '2026-12-28',
+          'weekdays': ['someday']
+        },
+      ]) {
+        expect(read({...good, ...odd}).isSure, isFalse, reason: '$odd');
+      }
+      expect(item({...good, 'time': '7:00 PM'}).time, isNull);
+    });
+
     test('with only a day has no time', () {
       final draft =
           item({'action': 'task', 'title': 'a', 'date': '2026-12-26'});

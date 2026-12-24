@@ -3,6 +3,7 @@ import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
 import 'package:aura/features/items/domain/recurrence.dart';
+import 'package:aura/features/workspaces/domain/workspace_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +32,13 @@ void main() {
       db.itemDao.reminderMinutes(id).get();
 
   final due = DateTime(2026, 12, 26, 17, 30);
+
+  test('a clock time means today if it is still ahead, else tomorrow', () {
+    final yesterdayEvening = DateTime(2026, 12, 23, 23);
+    expect(nextTimeLike(yesterdayEvening, now), DateTime(2026, 12, 24, 23));
+    final noon = DateTime(2026, 12, 23, 12);
+    expect(nextTimeLike(noon, now), DateTime(2026, 12, 25, 12));
+  });
 
   group('creating', () {
     test('saves every field and tells the phone', () async {
@@ -301,14 +309,49 @@ void main() {
       final alarm = await service.create(ItemDraft(
           type: ItemType.alarm, title: 'Up', time: DateTime(2026, 12, 25, 7)));
       await service.setAlarmOn(alarm.id, on: false);
-      expect((await read(alarm.id)).willRingAfter(now), isFalse);
+      expect((await read(alarm.id)).nextRing(now), isNull);
       now = DateTime(2026, 12, 27, 12);
 
       await service.setAlarmOn(alarm.id, on: true);
 
       final on = await read(alarm.id);
-      expect(on.willRingAfter(now), isTrue);
-      expect(on.storedTime, DateTime(2026, 12, 28, 7));
+      expect(on.nextRing(now), DateTime(2026, 12, 28, 7));
+    });
+
+    test('an alarm that has rung stays silent when it is only renamed',
+        () async {
+      final alarm = await service.create(ItemDraft(
+          type: ItemType.alarm, title: 'Up', time: DateTime(2026, 12, 25, 7)));
+      now = DateTime(2026, 12, 25, 8);
+
+      await service.edit(
+          alarm.id,
+          ItemDraft.of(await read(alarm.id), reminders: {})
+              .copyWith(title: 'Bus'));
+      expect((await read(alarm.id)).title, 'Bus');
+      expect((await read(alarm.id)).nextRing(now), isNull);
+
+      await service.edit(
+          alarm.id,
+          ItemDraft.of(await read(alarm.id), reminders: {})
+              .copyWith(time: DateTime(2026, 12, 25, 9)));
+      expect((await read(alarm.id)).nextRing(now), DateTime(2026, 12, 25, 9));
+    });
+
+    test('a repeating alarm that is made to ring once rings again', () async {
+      final alarm = await service.create(ItemDraft(
+          type: ItemType.alarm,
+          title: 'Up',
+          time: DateTime(2026, 12, 25, 7),
+          recurrence: Recurrence.daily));
+      now = DateTime(2026, 12, 28, 8);
+
+      await service.edit(
+          alarm.id,
+          ItemDraft.of(await read(alarm.id), reminders: {})
+              .copyWith(clearRecurrence: true));
+
+      expect((await read(alarm.id)).nextRing(now), DateTime(2026, 12, 29, 7));
     });
 
     test('a copy has everything, including reminders and subtasks', () async {
@@ -390,6 +433,97 @@ void main() {
       expect(back.storedTime, DateTime(2026, 12, 23, 9));
       expect(back.isAllDay, isFalse);
       expect(await reminders(item.id), [0]);
+    });
+  });
+
+  group('found in review:', () {
+    Future<ItemDraft> open(String id) async =>
+        ItemDraft.of(await read(id), reminders: (await reminders(id)).toSet());
+
+    test('a date added later brings the usual reminder', () async {
+      service = ItemService(db,
+          onChanged: (_) async {}, standardReminder: () => 10, now: () => now);
+      final task = await service
+          .create(const ItemDraft(type: ItemType.task, title: 'Call mum'));
+      await service.edit(task.id, (await open(task.id)).copyWith(time: due));
+      expect(await reminders(task.id), [10]);
+
+      final note = await service
+          .create(const ItemDraft(type: ItemType.note, title: 'Tickets'));
+      await service.edit(note.id,
+          (await open(note.id)).copyWith(type: ItemType.task, time: due));
+      expect(await reminders(note.id), [10]);
+    });
+
+    test('"never remind" stays, whatever else changes', () async {
+      final task = await service.create(ItemDraft(
+          type: ItemType.task, title: 'a', time: due, reminders: const {}));
+      await service.edit(
+          task.id,
+          (await open(task.id))
+              .copyWith(title: 'b', time: DateTime(2026, 12, 27, 9)));
+      expect(await reminders(task.id), isEmpty);
+    });
+
+    test('an empty title keeps the old one', () async {
+      final task = await service
+          .create(const ItemDraft(type: ItemType.task, title: 'Call mum'));
+      await service.edit(
+          task.id, (await open(task.id)).copyWith(title: ' ', notes: 'n'));
+      expect((await read(task.id)).title, 'Call mum');
+      expect((await read(task.id)).notes, 'n');
+    });
+
+    test('steps follow their task to another workspace', () async {
+      final spaces = WorkspaceService(db, service);
+      final a = await spaces.create('A');
+      final b = await spaces.create('B');
+      final task = await service.create(
+          ItemDraft(type: ItemType.task, title: 'Pack', workspaceId: a.id));
+      final step = await service.create(ItemDraft(
+          type: ItemType.task,
+          title: 'Socks',
+          parentId: task.id,
+          workspaceId: a.id));
+      await service.edit(
+          task.id, (await open(task.id)).copyWith(workspaceId: b.id));
+      await spaces.delete(a.id, withItems: true);
+      expect((await read(step.id)).deletedAt, isNull);
+    });
+
+    test('a copy keeps the files', () async {
+      final task = await service
+          .create(const ItemDraft(type: ItemType.task, title: 'Bill'));
+      await db.into(db.attachments).insert(AttachmentsCompanion.insert(
+          id: 'f',
+          itemId: task.id,
+          fileName: 'f.jpg',
+          displayName: 'bill.jpg',
+          mimeType: 'image/jpeg',
+          createdAt: 1));
+      final copy = await service.duplicate(task.id);
+      final file = (await db.itemDao.attachmentsOf(copy.id).get()).single;
+      expect((file.fileName, file.displayName), ('f.jpg', 'bill.jpg'));
+    });
+
+    test('opening an older day does not bring back days that are done',
+        () async {
+      final daily = await service.create(ItemDraft(
+          type: ItemType.task,
+          title: 'Read',
+          time: DateTime(2026, 12, 22, 9),
+          recurrence: Recurrence.daily));
+      for (var day = 22; day <= 24; day++) {
+        await service.complete(daily.id,
+            occurrence: DateTime(2026, 12, day, 9));
+      }
+      await service.reopen(daily.id, day: DateTime(2026, 12, 22));
+      expect((await read(daily.id)).storedTime, DateTime(2026, 12, 25, 9));
+      expect(await db.itemDao.watchCompletedOn(20261222).first, isEmpty);
+      expect(await db.itemDao.watchCompletedOn(20261224).first, {daily.id});
+
+      await service.reopen(daily.id, day: DateTime(2026, 12, 24));
+      expect((await read(daily.id)).storedTime, DateTime(2026, 12, 24, 9));
     });
   });
 }

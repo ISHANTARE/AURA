@@ -70,6 +70,10 @@ class Backup {
       reminders = rows('reminders', ItemReminder.fromJson);
       logs = rows('completedDays', DailyLog.fromJson);
       waiting = rows('waitingCaptures', OfflineQueue.fromJson);
+      items.forEach(_check);
+      for (final r in reminders) {
+        RangeError.checkValueInInterval(r.minutesBefore, 0, 366 * 24 * 60);
+      }
     } catch (_) {
       throw const BackupException(
           'This backup is damaged. Nothing was changed.');
@@ -120,6 +124,27 @@ class Backup {
             mode: InsertMode.insertOrIgnore));
     });
     return items.length;
+  }
+
+  /// Throws if a value would break the app later.
+  static void _check(Item item) {
+    final farAway = DateTime(2200).millisecondsSinceEpoch;
+    for (final ms in [
+      item.createdAt,
+      item.updatedAt,
+      item.fireAt,
+      item.deadline,
+      item.startTime,
+      item.endTime,
+      item.snoozedUntil,
+      item.snoozedDue,
+      item.deletedAt,
+    ]) {
+      if (ms != null) RangeError.checkValueInInterval(ms, 0, farAway);
+    }
+    if (!const {'pending', 'completed'}.contains(item.status)) {
+      throw ArgumentError.value(item.status, 'status');
+    }
   }
 
   Map<String, Object?> _read(String text) {

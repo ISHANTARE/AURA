@@ -13,7 +13,7 @@ import '../app_database.dart';
 ///
 /// Must run in a transaction with foreign keys off. Safe to repeat.
 Future<void> migrateToV6(AppDatabase db, Migrator m, int from) async {
-  final itemColumns = await _columns(db, 'items');
+  final itemColumns = await columnsOf(db, 'items');
   // Another connection finished first.
   if (itemColumns.contains('is_all_day')) return;
 
@@ -45,7 +45,11 @@ Future<void> migrateToV6(AppDatabase db, Migrator m, int from) async {
   }
   await m.alterTable(TableMigration(
     db.items,
-    newColumns: [db.items.isAllDay, db.items.snoozedUntil],
+    newColumns: [
+      db.items.isAllDay,
+      db.items.snoozedUntil,
+      db.items.snoozedDue,
+    ],
   ));
   await m.alterTable(TableMigration(db.dailyLogs));
   for (final index in db.allSchemaEntities.whereType<Index>()) {
@@ -70,7 +74,7 @@ Future<void> migrateToV6(AppDatabase db, Migrator m, int from) async {
   }
 }
 
-Future<Set<String>> _columns(AppDatabase db, String table) async {
+Future<Set<String>> columnsOf(AppDatabase db, String table) async {
   final rows = await db.customSelect('PRAGMA table_info($table)').get();
   return rows.map((r) => r.read<String>('name')).toSet();
 }
@@ -78,7 +82,7 @@ Future<Set<String>> _columns(AppDatabase db, String table) async {
 /// The old schedule had one row per notification. Zero means "at the time",
 /// and -1 marked the days of a weekly alarm.
 Future<void> _moveReminders(AppDatabase db) async {
-  if ((await _columns(db, 'reminders_schedule')).isNotEmpty) {
+  if ((await columnsOf(db, 'reminders_schedule')).isNotEmpty) {
     await db.customStatement('''
       INSERT OR IGNORE INTO item_reminders (item_id, minutes_before)
       SELECT item_id, max(offset_value, 0) *

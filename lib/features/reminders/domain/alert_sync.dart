@@ -61,22 +61,25 @@ class AlertSync {
   /// Saves what the user pressed on notifications.
   Future<void> applyActions(ItemService items) async {
     final actions = await _channel.pendingActions();
+    final saved = <String>[];
     for (final action in actions) {
       try {
         switch (action.type) {
           case 'done':
             await items.complete(action.itemId, occurrence: action.dueAt);
           case 'snooze':
-            await items.snooze(action.itemId, action.until ?? _now());
+            await items.snooze(action.itemId, action.until ?? _now(),
+                due: action.dueAt);
         }
+        saved.add(action.id);
+      } on ItemGone {
+        saved.add(action.id);
       } catch (e) {
-        // The item was deleted in the meantime.
-        debugPrint('Notification button ignored: $e');
+        // Kept, and tried again the next time.
+        debugPrint('A notification button could not be saved: $e');
       }
     }
-    if (actions.isNotEmpty) {
-      await _channel.confirmActions(actions.map((a) => a.id));
-    }
+    if (saved.isNotEmpty) await _channel.confirmActions(saved);
   }
 
   /// After a journey, 7 o'clock should still mean 7 o'clock.
@@ -89,6 +92,7 @@ class AlertSync {
           ('deadline', item.deadline),
           ('start_time', item.startTime),
           ('end_time', item.endTime),
+          ('snoozed_due', item.snoozedDue),
         ])
           if (ms != null) (item, name, ms),
     ];
@@ -100,13 +104,15 @@ class AlertSync {
         await _db.customUpdate(
           'UPDATE items SET $column = ? WHERE id = ?',
           variables: [
-            Variable(moved[i].millisecondsSinceEpoch),
+            Variable(moved.times[i].millisecondsSinceEpoch),
             Variable(item.id),
           ],
           updates: {_db.items},
         );
       }
     });
+    // Only now, or a failure would lose the move for good.
+    await _channel.confirmTimeZone(moved.zone);
     await run();
   }
 }

@@ -57,6 +57,17 @@ class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
     return null;
   }
 
+  /// Puts a removed capture back as it was.
+  Future<void> putBack(OfflineQueue row) =>
+      into(offlineQueues).insertOnConflictUpdate(row
+          .copyWith(status: row.status == 'processing' ? 'pending' : row.status)
+          .toCompanion(false));
+
+  Future<bool> contains(String id) async =>
+      await (select(offlineQueues)..where((q) => q.id.equals(id)))
+          .getSingleOrNull() !=
+      null;
+
   Future<void> remove(String id) =>
       (delete(offlineQueues)..where((q) => q.id.equals(id))).go();
 

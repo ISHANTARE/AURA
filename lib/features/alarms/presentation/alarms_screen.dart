@@ -73,7 +73,7 @@ class _AlarmCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final quiet = theme.colorScheme.onSurfaceVariant;
     final time = alarm.storedTime;
-    final next = nextRing(alarm, now);
+    final next = alarm.nextRing(now);
     final isOn = next != null;
     final rule = alarm.recurrence;
     return Card(
@@ -131,22 +131,6 @@ class _AlarmCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// When [alarm] will ring next, or null if it will not.
-DateTime? nextRing(Item alarm, DateTime now) {
-  if (!alarm.isOpen) return null;
-  final snoozed = alarm.snoozedUntil;
-  if (snoozed != null) {
-    final at = DateTime.fromMillisecondsSinceEpoch(snoozed);
-    if (at.isAfter(now)) return at;
-  }
-  final time = alarm.storedTime;
-  if (time == null) return null;
-  final rule = alarm.recurrence;
-  if (rule == null) return time.isAfter(now) ? time : null;
-  if (time.isAfter(now)) return time;
-  return rule.firstFrom(now.add(const Duration(seconds: 1)), time: time);
 }
 
 /// "7 h 20 min", "2 days".

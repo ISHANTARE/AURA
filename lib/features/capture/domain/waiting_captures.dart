@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../database/app_database.dart';
@@ -34,9 +35,10 @@ class WaitingCaptures {
   /// Removes a capture. Returns how to put it back.
   Future<Undo> remove(OfflineQueue capture) async {
     await _queue.remove(capture.id);
-    return () => add(capture.content,
-        DateTime.fromMillisecondsSinceEpoch(capture.createdAt));
+    return () => putBack(capture);
   }
+
+  Future<void> putBack(OfflineQueue capture) => _queue.putBack(capture);
 
   /// Removes a capture that the user has sorted. Undo brings it back, too.
   Future<Saved> settle(OfflineQueue capture, Saved saved) async {
@@ -57,7 +59,9 @@ class WaitingCaptures {
       final spokenAt = DateTime.fromMillisecondsSinceEpoch(capture.createdAt);
       try {
         final understood = await _read(capture.content, spokenAt);
-        if (await _saver.saveIfClear(understood) == null) {
+        // The user may have sorted or removed it while the AI was reading.
+        if (!await _queue.contains(capture.id)) continue;
+        if (await _saver.saveIfClear(understood, id: capture.id) == null) {
           await _queue.needsReview(capture.id);
         } else {
           await _queue.remove(capture.id);
@@ -73,6 +77,11 @@ class WaitingCaptures {
             await _queue.release(capture.id);
             return;
         }
+      } catch (e) {
+        // Counted, so that it cannot block the others for ever.
+        debugPrint('A waiting capture could not be read: $e');
+        await _queue.recordFailure(capture);
+        return;
       }
     }
   }

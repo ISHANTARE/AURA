@@ -48,6 +48,10 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
             "followTimeZone" -> onWorker(result) {
                 followTimeZone(call.arguments<List<Number>>()!!.map(Number::toLong))
             }
+            "confirmTimeZone" -> {
+                store.zone = call.arguments()!!
+                result.success(null)
+            }
             "status" -> result.success(status())
             "openSettings" -> result.success(openSettings(call.arguments()!!))
             "backgroundDone" -> {
@@ -118,18 +122,18 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
     }
 
     /**
-     * If the phone is in another time zone than at the last call, returns
-     * [times] with the same clock time in the new one. Otherwise null.
+     * If the phone is in another time zone than the one that Dart confirmed
+     * last, returns it and [times] with the same clock time in it.
      */
-    private fun followTimeZone(times: List<Long>): List<Long>? {
+    private fun followTimeZone(times: List<Long>): Map<String, Any>? {
         val new = ZoneId.systemDefault()
         val old = store.zone
-        if (old == new.id) return null
-        store.zone = new.id
-        if (old == null) return null
-        return times.map {
+        if (old == null) store.zone = new.id
+        if (old == null || old == new.id) return null
+        val moved = times.map {
             Instant.ofEpochMilli(it).atZone(ZoneId.of(old))
                 .withZoneSameLocal(new).toInstant().toEpochMilli()
         }
+        return mapOf("zone" to new.id, "times" to moved)
     }
 }

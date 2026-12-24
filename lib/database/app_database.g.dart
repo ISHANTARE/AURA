@@ -630,6 +630,12 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
   late final GeneratedColumn<int> snoozedUntil = GeneratedColumn<int>(
       'snoozed_until', aliasedName, true,
       type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _snoozedDueMeta =
+      const VerificationMeta('snoozedDue');
+  @override
+  late final GeneratedColumn<int> snoozedDue = GeneratedColumn<int>(
+      'snoozed_due', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
   static const VerificationMeta _soundUriMeta =
       const VerificationMeta('soundUri');
   @override
@@ -680,6 +686,7 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
         isRecurring,
         recurrenceRule,
         snoozedUntil,
+        snoozedDue,
         soundUri,
         aiTranscript,
         createdAt,
@@ -783,6 +790,12 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
           snoozedUntil.isAcceptableOrUnknown(
               data['snoozed_until']!, _snoozedUntilMeta));
     }
+    if (data.containsKey('snoozed_due')) {
+      context.handle(
+          _snoozedDueMeta,
+          snoozedDue.isAcceptableOrUnknown(
+              data['snoozed_due']!, _snoozedDueMeta));
+    }
     if (data.containsKey('sound_uri')) {
       context.handle(_soundUriMeta,
           soundUri.isAcceptableOrUnknown(data['sound_uri']!, _soundUriMeta));
@@ -854,6 +867,8 @@ class $ItemsTable extends Items with TableInfo<$ItemsTable, Item> {
           .read(DriftSqlType.string, data['${effectivePrefix}recurrence_rule']),
       snoozedUntil: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}snoozed_until']),
+      snoozedDue: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}snoozed_due']),
       soundUri: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}sound_uri']),
       aiTranscript: attachedDatabase.typeMapping
@@ -911,6 +926,9 @@ class Item extends DataClass implements Insertable<Item> {
   /// One extra reminder, asked for with Snooze.
   final int? snoozedUntil;
 
+  /// The occurrence that was snoozed, so that "Done" completes the right day.
+  final int? snoozedDue;
+
   /// The ringtone of an alarm. Null for the phone's default.
   final String? soundUri;
 
@@ -938,6 +956,7 @@ class Item extends DataClass implements Insertable<Item> {
       required this.isRecurring,
       this.recurrenceRule,
       this.snoozedUntil,
+      this.snoozedDue,
       this.soundUri,
       this.aiTranscript,
       required this.createdAt,
@@ -983,6 +1002,9 @@ class Item extends DataClass implements Insertable<Item> {
     }
     if (!nullToAbsent || snoozedUntil != null) {
       map['snoozed_until'] = Variable<int>(snoozedUntil);
+    }
+    if (!nullToAbsent || snoozedDue != null) {
+      map['snoozed_due'] = Variable<int>(snoozedDue);
     }
     if (!nullToAbsent || soundUri != null) {
       map['sound_uri'] = Variable<String>(soundUri);
@@ -1036,6 +1058,9 @@ class Item extends DataClass implements Insertable<Item> {
       snoozedUntil: snoozedUntil == null && nullToAbsent
           ? const Value.absent()
           : Value(snoozedUntil),
+      snoozedDue: snoozedDue == null && nullToAbsent
+          ? const Value.absent()
+          : Value(snoozedDue),
       soundUri: soundUri == null && nullToAbsent
           ? const Value.absent()
           : Value(soundUri),
@@ -1072,6 +1097,7 @@ class Item extends DataClass implements Insertable<Item> {
       isRecurring: serializer.fromJson<bool>(json['isRecurring']),
       recurrenceRule: serializer.fromJson<String?>(json['recurrenceRule']),
       snoozedUntil: serializer.fromJson<int?>(json['snoozedUntil']),
+      snoozedDue: serializer.fromJson<int?>(json['snoozedDue']),
       soundUri: serializer.fromJson<String?>(json['soundUri']),
       aiTranscript: serializer.fromJson<String?>(json['aiTranscript']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
@@ -1101,6 +1127,7 @@ class Item extends DataClass implements Insertable<Item> {
       'isRecurring': serializer.toJson<bool>(isRecurring),
       'recurrenceRule': serializer.toJson<String?>(recurrenceRule),
       'snoozedUntil': serializer.toJson<int?>(snoozedUntil),
+      'snoozedDue': serializer.toJson<int?>(snoozedDue),
       'soundUri': serializer.toJson<String?>(soundUri),
       'aiTranscript': serializer.toJson<String?>(aiTranscript),
       'createdAt': serializer.toJson<int>(createdAt),
@@ -1128,6 +1155,7 @@ class Item extends DataClass implements Insertable<Item> {
           bool? isRecurring,
           Value<String?> recurrenceRule = const Value.absent(),
           Value<int?> snoozedUntil = const Value.absent(),
+          Value<int?> snoozedDue = const Value.absent(),
           Value<String?> soundUri = const Value.absent(),
           Value<String?> aiTranscript = const Value.absent(),
           int? createdAt,
@@ -1154,6 +1182,7 @@ class Item extends DataClass implements Insertable<Item> {
             recurrenceRule.present ? recurrenceRule.value : this.recurrenceRule,
         snoozedUntil:
             snoozedUntil.present ? snoozedUntil.value : this.snoozedUntil,
+        snoozedDue: snoozedDue.present ? snoozedDue.value : this.snoozedDue,
         soundUri: soundUri.present ? soundUri.value : this.soundUri,
         aiTranscript:
             aiTranscript.present ? aiTranscript.value : this.aiTranscript,
@@ -1187,6 +1216,8 @@ class Item extends DataClass implements Insertable<Item> {
       snoozedUntil: data.snoozedUntil.present
           ? data.snoozedUntil.value
           : this.snoozedUntil,
+      snoozedDue:
+          data.snoozedDue.present ? data.snoozedDue.value : this.snoozedDue,
       soundUri: data.soundUri.present ? data.soundUri.value : this.soundUri,
       aiTranscript: data.aiTranscript.present
           ? data.aiTranscript.value
@@ -1218,6 +1249,7 @@ class Item extends DataClass implements Insertable<Item> {
           ..write('isRecurring: $isRecurring, ')
           ..write('recurrenceRule: $recurrenceRule, ')
           ..write('snoozedUntil: $snoozedUntil, ')
+          ..write('snoozedDue: $snoozedDue, ')
           ..write('soundUri: $soundUri, ')
           ..write('aiTranscript: $aiTranscript, ')
           ..write('createdAt: $createdAt, ')
@@ -1247,6 +1279,7 @@ class Item extends DataClass implements Insertable<Item> {
         isRecurring,
         recurrenceRule,
         snoozedUntil,
+        snoozedDue,
         soundUri,
         aiTranscript,
         createdAt,
@@ -1275,6 +1308,7 @@ class Item extends DataClass implements Insertable<Item> {
           other.isRecurring == this.isRecurring &&
           other.recurrenceRule == this.recurrenceRule &&
           other.snoozedUntil == this.snoozedUntil &&
+          other.snoozedDue == this.snoozedDue &&
           other.soundUri == this.soundUri &&
           other.aiTranscript == this.aiTranscript &&
           other.createdAt == this.createdAt &&
@@ -1301,6 +1335,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
   final Value<bool> isRecurring;
   final Value<String?> recurrenceRule;
   final Value<int?> snoozedUntil;
+  final Value<int?> snoozedDue;
   final Value<String?> soundUri;
   final Value<String?> aiTranscript;
   final Value<int> createdAt;
@@ -1326,6 +1361,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     this.isRecurring = const Value.absent(),
     this.recurrenceRule = const Value.absent(),
     this.snoozedUntil = const Value.absent(),
+    this.snoozedDue = const Value.absent(),
     this.soundUri = const Value.absent(),
     this.aiTranscript = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1352,6 +1388,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     this.isRecurring = const Value.absent(),
     this.recurrenceRule = const Value.absent(),
     this.snoozedUntil = const Value.absent(),
+    this.snoozedDue = const Value.absent(),
     this.soundUri = const Value.absent(),
     this.aiTranscript = const Value.absent(),
     required int createdAt,
@@ -1383,6 +1420,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     Expression<bool>? isRecurring,
     Expression<String>? recurrenceRule,
     Expression<int>? snoozedUntil,
+    Expression<int>? snoozedDue,
     Expression<String>? soundUri,
     Expression<String>? aiTranscript,
     Expression<int>? createdAt,
@@ -1409,6 +1447,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
       if (isRecurring != null) 'is_recurring': isRecurring,
       if (recurrenceRule != null) 'recurrence_rule': recurrenceRule,
       if (snoozedUntil != null) 'snoozed_until': snoozedUntil,
+      if (snoozedDue != null) 'snoozed_due': snoozedDue,
       if (soundUri != null) 'sound_uri': soundUri,
       if (aiTranscript != null) 'ai_transcript': aiTranscript,
       if (createdAt != null) 'created_at': createdAt,
@@ -1437,6 +1476,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
       Value<bool>? isRecurring,
       Value<String?>? recurrenceRule,
       Value<int?>? snoozedUntil,
+      Value<int?>? snoozedDue,
       Value<String?>? soundUri,
       Value<String?>? aiTranscript,
       Value<int>? createdAt,
@@ -1462,6 +1502,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
       isRecurring: isRecurring ?? this.isRecurring,
       recurrenceRule: recurrenceRule ?? this.recurrenceRule,
       snoozedUntil: snoozedUntil ?? this.snoozedUntil,
+      snoozedDue: snoozedDue ?? this.snoozedDue,
       soundUri: soundUri ?? this.soundUri,
       aiTranscript: aiTranscript ?? this.aiTranscript,
       createdAt: createdAt ?? this.createdAt,
@@ -1528,6 +1569,9 @@ class ItemsCompanion extends UpdateCompanion<Item> {
     if (snoozedUntil.present) {
       map['snoozed_until'] = Variable<int>(snoozedUntil.value);
     }
+    if (snoozedDue.present) {
+      map['snoozed_due'] = Variable<int>(snoozedDue.value);
+    }
     if (soundUri.present) {
       map['sound_uri'] = Variable<String>(soundUri.value);
     }
@@ -1570,6 +1614,7 @@ class ItemsCompanion extends UpdateCompanion<Item> {
           ..write('isRecurring: $isRecurring, ')
           ..write('recurrenceRule: $recurrenceRule, ')
           ..write('snoozedUntil: $snoozedUntil, ')
+          ..write('snoozedDue: $snoozedDue, ')
           ..write('soundUri: $soundUri, ')
           ..write('aiTranscript: $aiTranscript, ')
           ..write('createdAt: $createdAt, ')
@@ -3347,6 +3392,7 @@ typedef $$ItemsTableCreateCompanionBuilder = ItemsCompanion Function({
   Value<bool> isRecurring,
   Value<String?> recurrenceRule,
   Value<int?> snoozedUntil,
+  Value<int?> snoozedDue,
   Value<String?> soundUri,
   Value<String?> aiTranscript,
   required int createdAt,
@@ -3373,6 +3419,7 @@ typedef $$ItemsTableUpdateCompanionBuilder = ItemsCompanion Function({
   Value<bool> isRecurring,
   Value<String?> recurrenceRule,
   Value<int?> snoozedUntil,
+  Value<int?> snoozedDue,
   Value<String?> soundUri,
   Value<String?> aiTranscript,
   Value<int> createdAt,
@@ -3503,6 +3550,9 @@ class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
 
   ColumnFilters<int> get snoozedUntil => $composableBuilder(
       column: $table.snoozedUntil, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get snoozedDue => $composableBuilder(
+      column: $table.snoozedDue, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get soundUri => $composableBuilder(
       column: $table.soundUri, builder: (column) => ColumnFilters(column));
@@ -3665,6 +3715,9 @@ class $$ItemsTableOrderingComposer
       column: $table.snoozedUntil,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get snoozedDue => $composableBuilder(
+      column: $table.snoozedDue, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get soundUri => $composableBuilder(
       column: $table.soundUri, builder: (column) => ColumnOrderings(column));
 
@@ -3761,6 +3814,9 @@ class $$ItemsTableAnnotationComposer
 
   GeneratedColumn<int> get snoozedUntil => $composableBuilder(
       column: $table.snoozedUntil, builder: (column) => column);
+
+  GeneratedColumn<int> get snoozedDue => $composableBuilder(
+      column: $table.snoozedDue, builder: (column) => column);
 
   GeneratedColumn<String> get soundUri =>
       $composableBuilder(column: $table.soundUri, builder: (column) => column);
@@ -3906,6 +3962,7 @@ class $$ItemsTableTableManager extends RootTableManager<
             Value<bool> isRecurring = const Value.absent(),
             Value<String?> recurrenceRule = const Value.absent(),
             Value<int?> snoozedUntil = const Value.absent(),
+            Value<int?> snoozedDue = const Value.absent(),
             Value<String?> soundUri = const Value.absent(),
             Value<String?> aiTranscript = const Value.absent(),
             Value<int> createdAt = const Value.absent(),
@@ -3932,6 +3989,7 @@ class $$ItemsTableTableManager extends RootTableManager<
             isRecurring: isRecurring,
             recurrenceRule: recurrenceRule,
             snoozedUntil: snoozedUntil,
+            snoozedDue: snoozedDue,
             soundUri: soundUri,
             aiTranscript: aiTranscript,
             createdAt: createdAt,
@@ -3958,6 +4016,7 @@ class $$ItemsTableTableManager extends RootTableManager<
             Value<bool> isRecurring = const Value.absent(),
             Value<String?> recurrenceRule = const Value.absent(),
             Value<int?> snoozedUntil = const Value.absent(),
+            Value<int?> snoozedDue = const Value.absent(),
             Value<String?> soundUri = const Value.absent(),
             Value<String?> aiTranscript = const Value.absent(),
             required int createdAt,
@@ -3984,6 +4043,7 @@ class $$ItemsTableTableManager extends RootTableManager<
             isRecurring: isRecurring,
             recurrenceRule: recurrenceRule,
             snoozedUntil: snoozedUntil,
+            snoozedDue: snoozedDue,
             soundUri: soundUri,
             aiTranscript: aiTranscript,
             createdAt: createdAt,

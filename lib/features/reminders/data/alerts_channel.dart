@@ -109,11 +109,24 @@ class AlertsChannel {
   Future<void> openSettings(AlertSettingsPage page) =>
       channel.invokeMethod('openSettings', page.name);
 
-  /// If the time zone has changed since the last call, returns the same clock
-  /// times in the new zone. Otherwise null.
-  Future<List<DateTime>?> followTimeZone(List<DateTime> times) async {
-    final list = await channel.invokeListMethod<int>(
+  /// If the phone is in another time zone than the one that was confirmed
+  /// last, returns it with the same clock times in it. Otherwise null.
+  Future<({String zone, List<DateTime> times})?> followTimeZone(
+      List<DateTime> times) async {
+    final map = await channel.invokeMapMethod<String, Object?>(
         'followTimeZone', [for (final t in times) t.millisecondsSinceEpoch]);
-    return list?.map(DateTime.fromMillisecondsSinceEpoch).toList();
+    return map == null
+        ? null
+        : (
+            zone: map['zone']! as String,
+            times: [
+              for (final ms in map['times']! as List)
+                DateTime.fromMillisecondsSinceEpoch(ms as int),
+            ],
+          );
   }
+
+  /// The times in the database are now those of [zone].
+  Future<void> confirmTimeZone(String zone) =>
+      channel.invokeMethod('confirmTimeZone', zone);
 }

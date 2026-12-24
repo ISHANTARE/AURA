@@ -32,26 +32,38 @@ class CaptureSaver {
 
   /// Saves without asking if nothing was guessed. Returns null if the user has
   /// to look first, which is always so for deletions and new workspaces.
-  Future<Saved?> saveIfClear(Understanding understood) async {
+  ///
+  /// With the [id] of a waiting capture, it is saved only once, even if the
+  /// app was closed before the capture could be removed from the list.
+  Future<Saved?> saveIfClear(Understanding understood, {String? id}) async {
     final action = understood.action;
     if (!understood.isSure || action is! CreateItem) return null;
     final name = action.workspaceName;
     final workspace = name == null ? null : await _workspaces.find(name);
     if (name != null && workspace == null) return null;
-    return saveItem(action.draft.copyWith(workspaceId: workspace?.id));
+    final existing = id == null ? null : await _db.itemDao.getById(id);
+    if (existing != null) {
+      return Saved(item: existing, undo: () => _items.undoCreate(existing.id));
+    }
+    return saveItem(action.draft.copyWith(workspaceId: workspace?.id), id: id);
   }
 
-  Future<Saved> saveItem(ItemDraft draft) async {
-    final item = await _items.create(draft);
+  Future<Saved> saveItem(ItemDraft draft, {String? id}) async {
+    final item = await _items.create(draft, id: id);
     return Saved(item: item, undo: () => _items.undoCreate(item.id));
   }
 
   /// Saves what the user has checked, in a [newWorkspace] if they want one.
-  Future<Saved> saveReviewed(ItemDraft draft, {String? newWorkspace}) async {
-    if (newWorkspace == null) return saveItem(draft);
+  Future<Saved> saveReviewed(
+    ItemDraft draft, {
+    String? newWorkspace,
+    String? id,
+  }) async {
+    if (newWorkspace == null) return saveItem(draft, id: id);
     final workspace = await createWorkspace(newWorkspace);
-    final saved =
-        await saveItem(draft.copyWith(workspaceId: workspace.workspaceId));
+    final saved = await saveItem(
+        draft.copyWith(workspaceId: workspace.workspaceId),
+        id: id);
     return saved.withUndo(() async {
       await saved.undo();
       await workspace.undo();

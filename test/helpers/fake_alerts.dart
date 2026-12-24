@@ -48,12 +48,17 @@ class FakeAlerts {
         opened.add(call.arguments);
       case 'followTimeZone':
         final shift = zoneShift;
-        zoneShift = null;
         if (shift == null) return null;
-        return [
-          for (final ms in call.arguments as List)
-            (ms as int) + shift.inMilliseconds,
-        ];
+        return {
+          'zone': 'Test/Zone',
+          'times': [
+            for (final ms in call.arguments as List)
+              (ms as int) + shift.inMilliseconds,
+          ],
+        };
+      case 'confirmTimeZone':
+        expect(call.arguments, 'Test/Zone');
+        zoneShift = null;
     }
     return null;
   }

@@ -9,6 +9,7 @@ import 'daos/item_dao.dart';
 import 'daos/offline_queue_dao.dart';
 import 'daos/workspace_dao.dart';
 import 'migrations/to_v6.dart';
+import 'migrations/to_v7.dart';
 import 'tables/attachments_table.dart';
 import 'tables/daily_log_table.dart';
 import 'tables/item_reminders_table.dart';
@@ -48,7 +49,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -67,6 +68,7 @@ class AppDatabase extends _$AppDatabase {
             await customStatement('PRAGMA foreign_keys = OFF');
             await transaction(() => migrateToV6(this, m, from));
           }
+          await transaction(() => migrateToV7(this, m));
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA busy_timeout = 10000');

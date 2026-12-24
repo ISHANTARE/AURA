@@ -43,7 +43,7 @@ void main() {
     fill(schema.rawDatabase);
     final db = AppDatabase.forTesting(schema.newConnection());
     addTearDown(db.close);
-    await verifier.migrateAndValidate(db, 6);
+    await verifier.migrateAndValidate(db, 7);
     return db;
   }
 
@@ -220,5 +220,21 @@ void main() {
     addTearDown(again.close);
 
     expect(await again.itemDao.getAllActive(), isEmpty);
+  });
+
+  test('version 6 only gets the new column', () async {
+    final schema = await verifier.schemaAt(6);
+    insertItem(schema.rawDatabase, 'a', values: {
+      'deadline': due.millisecondsSinceEpoch,
+      'snoozed_until': due.millisecondsSinceEpoch,
+    });
+    final db = AppDatabase.forTesting(schema.newConnection());
+    addTearDown(db.close);
+    await verifier.migrateAndValidate(db, 7);
+
+    final saved = await item(db, 'a');
+    expect(saved.storedTime, due);
+    expect(saved.snoozedUntil, due.millisecondsSinceEpoch);
+    expect(saved.snoozedDue, isNull);
   });
 }

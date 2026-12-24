@@ -120,8 +120,18 @@ Understanding understandAnswer(
     };
   }
 
-  final date = _date(string('date'));
-  final clock = _time(string('time'));
+  // A field that is there but cannot be read: the user has to look.
+  var isOdd = false;
+  T? field<T>(String key, T? Function(String text) read) {
+    final value = answer[key];
+    if (value == null || value is String && string(key) == null) return null;
+    final result = value is String ? read(value.trim()) : null;
+    if (result == null) isOdd = true;
+    return result;
+  }
+
+  final date = field('date', _date);
+  final clock = field('time', _time);
   DateTime? time;
   if (type != ItemType.note && (date != null || clock != null)) {
     final day = date ?? now;
@@ -135,20 +145,25 @@ Understanding understandAnswer(
   }
   final allDay = time != null && clock == null;
 
-  final recurrence = time == null
-      ? null
-      : switch (string('repeat')) {
-          'daily' => Recurrence.daily,
-          'weekly' =>
-            Recurrence.weekly(_weekdays(answer['weekdays']) ?? [time.weekday]),
-          'monthly' => Recurrence.monthly(time.day),
-          _ => null,
-        };
+  Recurrence? recurrence;
+  if (string('repeat') case final repeat? when repeat != 'none') {
+    final weekdays = _weekdays(answer['weekdays']);
+    if (answer['weekdays'] != null && weekdays == null) isOdd = true;
+    recurrence = time == null
+        ? null
+        : switch (repeat) {
+            'daily' => Recurrence.daily,
+            'weekly' => Recurrence.weekly(weekdays ?? [time.weekday]),
+            'monthly' => Recurrence.monthly(time.day),
+            _ => null,
+          };
+    if (recurrence == null) isOdd = true;
+  }
 
   DateTime? end;
-  final endClock = _time(string('end_time'));
+  final endClock = field('end_time', _time);
   if (type == ItemType.event && time != null && !allDay && endClock != null) {
-    final day = _date(string('end_date')) ?? time;
+    final day = field('end_date', _date) ?? time;
     end = DateTime(day.year, day.month, day.day, endClock.$1, endClock.$2);
     if (!end.isAfter(time)) end = end.add(const Duration(days: 1));
   }
@@ -181,20 +196,21 @@ Understanding understandAnswer(
       ),
       workspaceName: string('workspace'),
     ),
-    isSure: answer['sure'] == true && !isAlarmWithoutTime && !isPast,
+    isSure: answer['sure'] == true && !isAlarmWithoutTime && !isPast && !isOdd,
   );
 }
 
-DateTime? _date(String? text) {
-  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text ?? '');
+DateTime? _date(String text) {
+  // Some models add a time of day here.
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})(T.*)?$').firstMatch(text);
   if (match == null) return null;
   final [y, m, d] = [for (var i = 1; i <= 3; i++) int.parse(match[i]!)];
   final date = DateTime(y, m, d);
   return date.month == m && date.day == d ? date : null;
 }
 
-(int, int)? _time(String? text) {
-  final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(text ?? '');
+(int, int)? _time(String text) {
+  final match = RegExp(r'^(\d{1,2}):(\d{2})(:\d{2})?$').firstMatch(text);
   if (match == null) return null;
   final (h, m) = (int.parse(match[1]!), int.parse(match[2]!));
   return h <= 23 && m <= 59 ? (h, m) : null;

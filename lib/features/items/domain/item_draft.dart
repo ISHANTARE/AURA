@@ -32,7 +32,10 @@ class ItemDraft {
         recurrence: item.recurrence,
         place: item.location,
         priority: ItemPriority.parse(item.priority),
-        reminders: reminders,
+        // Without a time there was nothing to decide yet.
+        reminders: item.storedTime == null || item.type == ItemType.note
+            ? null
+            : reminders,
         workspaceId: item.workspaceId,
         parentId: item.parentId,
         soundUri: item.soundUri,
@@ -55,7 +58,8 @@ class ItemDraft {
   final String? place;
   final ItemPriority priority;
 
-  /// Minutes before [time]. Null means the default: at the time itself.
+  /// Minutes before [time]. Null means that the user has not decided, so the
+  /// standard from Settings counts.
   final Set<int>? reminders;
   final String? workspaceId;
   final String? parentId;

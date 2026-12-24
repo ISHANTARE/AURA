@@ -18,7 +18,7 @@ class AppShell extends StatelessWidget {
         },
         child: Scaffold(
           body: shell,
-          floatingActionButton: FloatingActionButton.large(
+          floatingActionButton: FloatingActionButton(
             tooltip: 'Tell AURA',
             shape: const CircleBorder(),
             onPressed: () => showCaptureSheet(context),

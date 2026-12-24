@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/platform/files_channel.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
@@ -146,6 +147,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     final type = item.type;
     final theme = Theme.of(context);
     final canFinish = type == ItemType.task || type == ItemType.event;
+    final alarmIsOn = item.nextRing(ref.watch(nowProvider)) != null;
     return Scaffold(
       appBar: AppBar(
         title: Text(type.label),
@@ -197,8 +199,8 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
           if (type == ItemType.alarm) ...[
             Card(
               child: SwitchListTile(
-                title: const Text('Alarm is on'),
-                value: item.isOpen,
+                title: Text(alarmIsOn ? 'Alarm is on' : 'Alarm is off'),
+                value: alarmIsOn,
                 onChanged: (on) async {
                   await _saveNow();
                   await _service.setAlarmOn(item.id, on: on);

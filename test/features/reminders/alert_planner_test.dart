@@ -72,7 +72,7 @@ void main() {
 
     test('reminds when it is due if the chosen moment has passed', () {
       final alerts = plan(
-        [makeItem(time: DateTime(2026, 12, 24, 12, 20))],
+        [makeItem(time: DateTime(2026, 12, 24, 12, 20), updatedAt: now)],
         reminders: {
           'item': [30, 60]
         },
@@ -81,6 +81,21 @@ void main() {
 
       expect(alerts.single.at, DateTime(2026, 12, 24, 12, 20));
       expect(alerts.single.body, 'Due now');
+    });
+
+    test('does not remind again when an early reminder has come', () {
+      final alerts = plan(
+        [
+          makeItem(
+              time: DateTime(2026, 12, 24, 12, 20),
+              updatedAt: DateTime(2026, 12, 23)),
+        ],
+        reminders: {
+          'item': [30]
+        },
+      );
+
+      expect(alerts, isEmpty);
     });
 
     test('is silent without reminders, when done, and when it is a note', () {

@@ -7,6 +7,14 @@ import 'item_draft.dart';
 import 'item_time.dart';
 import 'recurrence.dart';
 
+/// The item was deleted for good in the meantime.
+class ItemGone implements Exception {
+  const ItemGone();
+
+  @override
+  String toString() => 'This item no longer exists.';
+}
+
 /// Takes back one change.
 typedef Undo = Future<void> Function();
 
@@ -37,27 +45,33 @@ class ItemService {
 
   // ── Create ────────────────────────────────────────────────────────────────
 
-  Future<Item> create(ItemDraft draft) async {
-    if (draft.reminders == null && draft.type != ItemType.alarm) {
-      draft = draft.copyWith(reminders: {_standardReminder?.call() ?? 0});
-    }
-    final id = const Uuid().v4();
+  /// Saves a new item. With an [id] of the caller, saving twice makes one item.
+  Future<Item> create(ItemDraft draft, {String? id}) async {
+    draft = _withStandardReminder(draft);
+    id ??= const Uuid().v4();
     final nowMs = _now().millisecondsSinceEpoch;
     await _db.transaction(() async {
-      await _db.into(_db.items).insert(
+      await _db.into(_db.items).insertOnConflictUpdate(
             _fields(draft).copyWith(
-              id: Value(id),
+              id: Value(id!),
               parentId: Value(draft.parentId),
               aiTranscript: Value(draft.transcript),
+              status: const Value('pending'),
               createdAt: Value(nowMs),
               updatedAt: Value(nowMs),
+              deletedAt: const Value(null),
             ),
           );
       await _setReminders(id, draft.effectiveReminders);
     });
     await _changed();
-    return (await _db.itemDao.getById(id))!;
+    return _get(id);
   }
+
+  ItemDraft _withStandardReminder(ItemDraft draft) =>
+      draft.reminders != null || draft.type == ItemType.alarm
+          ? draft
+          : draft.copyWith(reminders: {_standardReminder?.call() ?? 0});
 
   Future<void> undoCreate(String id) async {
     final ids = await _withSubtasks(id);
@@ -96,18 +110,34 @@ class ItemService {
         ));
     await _setReminders(
         id, (await _db.itemDao.reminderMinutes(item.id).get()).toSet());
+    final files = await _db.itemDao.attachmentsOf(item.id).get();
+    await _db.batch((b) => b.insertAll(_db.attachments, [
+          // Both items point to the same file. It goes with the last of them.
+          for (final file in files)
+            file.copyWith(id: const Uuid().v4(), itemId: id),
+        ]));
     return id;
   }
 
   // ── Change ────────────────────────────────────────────────────────────────
 
   Future<void> edit(String id, ItemDraft draft) async {
+    draft = _withStandardReminder(draft);
     await _db.transaction(() async {
       final before = await _get(id);
       final moved = before.storedTime != draft.time;
+      // An alarm that has rung must not ring again because it got a new name.
+      final keepsTime = before.type == ItemType.alarm &&
+          draft.type == ItemType.alarm &&
+          before.recurrence == null &&
+          draft.recurrence == null &&
+          !moved;
       await _write(
         id,
         _fields(draft).copyWith(
+          // The user is about to type a new one.
+          title: draft.title.trim().isEmpty ? const Value.absent() : null,
+          fireAt: keepsTime ? const Value.absent() : null,
           snoozedUntil: moved ? const Value(null) : const Value.absent(),
           // A finished alarm that gets a new time should ring.
           status: draft.type == ItemType.alarm && moved
@@ -116,6 +146,12 @@ class ItemService {
         ),
       );
       await _setReminders(id, draft.effectiveReminders);
+      if (before.workspaceId != draft.workspaceId) {
+        for (final step in await _db.itemDao.subtasks(id).get()) {
+          await _write(
+              step.id, ItemsCompanion(workspaceId: Value(draft.workspaceId)));
+        }
+      }
     });
     await _changed({id});
   }
@@ -181,10 +217,14 @@ class ItemService {
         }
       });
 
-  /// One extra reminder. Everything else about the item stays.
-  Future<void> snooze(String id, DateTime until) async {
-    await _write(
-        id, ItemsCompanion(snoozedUntil: Value(until.millisecondsSinceEpoch)));
+  /// One extra reminder about the occurrence [due]. The item itself does not
+  /// change, so it does not count as edited.
+  Future<void> snooze(String id, DateTime until, {DateTime? due}) async {
+    await (_db.update(_db.items)..where((t) => t.id.equals(id)))
+        .write(ItemsCompanion(
+      snoozedUntil: Value(until.millisecondsSinceEpoch),
+      snoozedDue: Value(due?.millisecondsSinceEpoch),
+    ));
     await _changed();
   }
 
@@ -260,6 +300,14 @@ class ItemService {
         await (_db.delete(_db.dailyLogs)
               ..where((l) => l.id.equals('${id}_${dayNumber(day)}')))
             .go();
+        // Days after it that are done must not come up again.
+        final later = await (_db.select(_db.dailyLogs)
+              ..where((l) =>
+                  l.itemId.equals(id) &
+                  l.logDate.isBiggerThanValue(dayNumber(day)))
+              ..limit(1))
+            .get();
+        if (later.isNotEmpty) return;
         await _write(
           id,
           _movedTo(item,
@@ -314,8 +362,7 @@ class ItemService {
   // ── Shared parts ──────────────────────────────────────────────────────────
 
   Future<Item> _get(String id) async =>
-      await _db.itemDao.getById(id) ??
-      (throw StateError('This item no longer exists.'));
+      await _db.itemDao.getById(id) ?? (throw const ItemGone());
 
   Future<List<String>> _withSubtasks(String id) async => [
         id,
@@ -452,9 +499,7 @@ class ItemService {
   /// The same time of day, on the first day where it is still ahead.
   DateTime _nextTime(DateTime time) {
     final now = _now();
-    if (time.isAfter(now)) return time;
-    return Recurrence.daily
-        .firstFrom(now.add(const Duration(minutes: 1)), time: time);
+    return time.isAfter(now) ? time : nextTimeLike(time, now);
   }
 
   static String? _clean(String? text) {

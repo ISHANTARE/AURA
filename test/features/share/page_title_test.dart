@@ -45,4 +45,13 @@ void main() {
             http.Response(page, 200, headers: {'content-type': 'text/html'})),
         'Top');
   });
+
+  test('is quick with a page made to be slow', () {
+    final watch = Stopwatch()..start();
+    for (final trick in ['<title ', '<meta ', '<meta property ', '&amp']) {
+      titleIn(trick * (256 * 1024 ~/ trick.length));
+      titleIn('${trick * (256 * 1024 ~/ trick.length)}>');
+    }
+    expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+  });
 }
