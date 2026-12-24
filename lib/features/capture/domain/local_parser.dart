@@ -66,9 +66,11 @@ class _Parser {
       );
     }
 
-    if (caseless(
-            r'^(?:what|when|where|who|why|how|which|do i|did i|am i|is there|'
-            r'are there|show me|tell me)\b')
+    // "When is my exam?", not "when I get home, call John".
+    const verb = '(?:is|are|was|were|do|does|did|will|can|should|have|has)';
+    if (caseless("^(?:when|why)(?:'s| $verb)\\b|"
+            "^(?:what|where|who|how|which)(?:'s| (?:\\w+ ){0,2}?$verb)\\b|"
+            r'^(?:do i|did i|am i|is there|are there|show me|tell me)\b|\?$')
         .hasMatch(text)) {
       return const Understanding(NotAnAction(), isSure: false);
     }
@@ -79,6 +81,24 @@ class _Parser {
             .firstMatch(text) ??
         caseless(r'^remember that (.+)$').firstMatch(text);
     if (note != null) {
+      // "Make a note to call the bank at 5" wants to be reminded.
+      final isTodo = !caseless(r'\bnote(?: down)? (?:that|about)\b|note:')
+          .hasMatch(text.substring(0, text.length - note[1]!.length));
+      if (isTodo) {
+        final task = _Parser(note[1]!, original, now, workspaces);
+        final understood = task._taskEventOrAlarm();
+        if (understood.action case CreateItem(:final draft)
+            when draft.time != null) {
+          return Understanding(understood.action,
+              isSure: false,
+              notice: 'This has a time, and a note does not remind. '
+                  'So it became ${switch (draft.type) {
+                ItemType.alarm => 'an alarm',
+                ItemType.event => 'an event',
+                _ => 'a task',
+              }}.');
+        }
+      }
       return _note(_title(note[1]!), isSure: true);
     }
     return _taskEventOrAlarm();
@@ -107,12 +127,16 @@ class _Parser {
             r'^(?:please )?(?:turn off|switch off|stop|disable|skip|change|move|'
             r'postpone|reschedule|shift|snooze|push|delay) (?:my |the |that )?'
             r'(?:\w+ ){0,3}?'
-            r'(?:alarm|reminder|meeting|appointment|class|event|task)\b')
+            r'(?:alarm|reminder|meeting|appointment|class|event|task)s?\b')
         .hasMatch(text);
+    const set = r'\b(?:please )?(?:set|add|create|put|keep|need|want)(?: me)?';
+    final isSeveral = !isAboutOld &&
+        spoken.take('$set(?: my| \\d| two| three| four| five| some| a few)?'
+            r'(?: new)? alarms\b');
     final isAlarm = spoken.isAlarm = isTimer ||
+        isSeveral ||
         !isAboutOld &&
-            spoken.take(r'\b(?:please )?(?:set|add|create|put|keep|need|want)'
-                r'(?: me)?(?: an?| the| my)?(?: new)? alarm\b|'
+            spoken.take('$set(?: an?| the| my)?(?: new)? alarm\\b|'
                 r'\bwake me(?: up)?\b|'
                 r'\b(?:wake|get) up\b(?= (?:at|by|early|before|around|on|every|'
                 r'tomorrow)\b)|'
@@ -138,7 +162,11 @@ class _Parser {
     if (isEvent) {
       title = _capital(title.replaceFirst(caseless('^(?:an?|the) '), ''));
     }
-    if (isAlarm && title.isEmpty) title = isTimer ? 'Timer' : 'Alarm';
+    // "6 and 7": only another time is left.
+    if (isAlarm &&
+        caseless(r'^(?:and|or|[\d\s:.,]|[ap]\.?m)*$').hasMatch(title)) {
+      title = isTimer ? 'Timer' : 'Alarm';
+    }
     // "Tomorrow at 5", or "is a holiday" from "tomorrow is a holiday".
     final hasNoName = title.isEmpty || caseless('^(?:is|are) ').hasMatch(title);
     if (hasNoName) title = _capital(text);
@@ -146,8 +174,15 @@ class _Parser {
     // An alarm needs a time that was said, not one that was assumed.
     final hasNoTime = isAlarm && !spoken.hasClock;
     if (hasNoTime) time = null;
+    final wantsReminder = caseless(r'\bremind\b').hasMatch(text);
+    // A day without a time reminds in the morning, and that is over.
+    final isTooLate = wantsReminder &&
+        time != null &&
+        spoken.allDay &&
+        spoken.recurrence == null &&
+        isTooLateToRemind(time, now);
     final isOpenQuestion =
-        time == null && (isAlarm || caseless(r'\bremind\b').hasMatch(text));
+        time == null && (isAlarm || wantsReminder) || isTooLate;
     return Understanding(
       CreateItem(
         ItemDraft(
@@ -167,7 +202,16 @@ class _Parser {
         ),
         workspaceName: _workspace(),
       ),
-      isSure: !hasNoName && !isOpenQuestion && !isAboutOld && !spoken.isUnclear,
+      isSure: !hasNoName &&
+          !isOpenQuestion &&
+          !isAboutOld &&
+          !isSeveral &&
+          !spoken.isUnclear,
+      notice: isSeveral
+          ? 'AURA sets one alarm at a time. This is the first one.'
+          : isTooLate
+              ? noReminderToday
+              : null,
     );
   }
 

@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/log.dart';
 import 'core/navigation/router.dart';
 import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
@@ -78,13 +79,10 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
   /// Brings in what happened while the app was not looking: buttons on
   /// notifications, captures from other apps, a journey to another time zone.
   Future<void> _catchUp() async {
-    final alerts = ref.read(alertSyncProvider);
     await _quietly(() => ref.read(prefsProvider).setBool(AlertSync.key24Hour,
         WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat));
-    await _quietly(() => alerts.applyActions(ref.read(itemServiceProvider)));
+    await ref.read(alertSyncProvider).catchUp(ref.read(itemServiceProvider));
     ref.read(databaseProvider).refreshFromDisk();
-    await _quietly(alerts.followTimeZone);
-    await _quietly(alerts.run);
     await _quietly(_sortWaiting);
   }
 
@@ -120,8 +118,7 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
     try {
       await step();
     } catch (e, stack) {
-      FlutterError.reportError(FlutterErrorDetails(
-          exception: e, stack: stack, library: 'AURA start-up'));
+      logFailure('A step of the start failed', e, stack);
     }
   }
 

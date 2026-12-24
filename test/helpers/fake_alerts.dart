@@ -24,6 +24,9 @@ class FakeAlerts {
   /// Set to pretend that the phone has moved to another time zone.
   Duration? zoneShift;
 
+  /// Set to make the list of pressed buttons impossible to read.
+  bool failsToTellActions = false;
+
   /// Everything was removed, shown notifications too.
   bool isCleared = false;
 
@@ -46,6 +49,7 @@ class FakeAlerts {
         actions = [];
         isCleared = true;
       case 'pendingActions':
+        if (failsToTellActions) throw PlatformException(code: 'broken');
         return actions;
       case 'confirmActions':
         final ids = (call.arguments as List).toSet();

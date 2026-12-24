@@ -41,9 +41,6 @@ List<Alert> planAlerts({
   return alerts.take(400).toList();
 }
 
-/// A task for a day without a time reminds in the morning.
-const int _allDayHour = 9;
-
 class _Planner {
   _Planner(this.now, this.text);
 
@@ -71,7 +68,7 @@ class _Planner {
     final stored = item.storedTime;
     if (stored == null || item.type == ItemType.note) return;
     final first = item.isAllDay
-        ? DateTime(stored.year, stored.month, stored.day, _allDayHour)
+        ? DateTime(stored.year, stored.month, stored.day, allDayReminderHour)
         : stored;
     final rule = item.recurrence;
     // An alarm rings at its time, whatever else was saved.

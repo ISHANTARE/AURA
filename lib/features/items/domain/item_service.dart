@@ -144,6 +144,11 @@ class ItemService {
     draft = _withStandardReminder(draft);
     await _db.transaction(() async {
       final before = await _get(id);
+      // What is done once and now repeats goes on with the next time.
+      final goesOn = before.isDone &&
+          before.recurrence == null &&
+          draft.recurrence != null;
+      if (goesOn) draft = _startingAhead(draft);
       final moved = before.storedTime != draft.time;
       // An alarm that has rung must not ring again because it got a new name.
       final keepsTime = before.type == ItemType.alarm &&
@@ -159,7 +164,7 @@ class ItemService {
           fireAt: keepsTime ? const Value.absent() : null,
           snoozedUntil: moved ? const Value(null) : const Value.absent(),
           // A finished alarm that gets a new time should ring.
-          status: draft.type == ItemType.alarm && moved
+          status: goesOn || draft.type == ItemType.alarm && moved
               ? const Value('pending')
               : const Value.absent(),
         ),
@@ -314,10 +319,11 @@ class ItemService {
   Future<Undo> reopen(String id, {DateTime? day}) => _undoable([id], () async {
         final item = await _get(id);
         final time = item.storedTime;
-        if (item.recurrence == null || day == null || time == null) {
+        final rule = item.recurrence;
+        if (item.isDone) {
           await _write(id, const ItemsCompanion(status: Value('pending')));
-          return;
         }
+        if (rule == null || day == null || time == null) return;
         await (_db.delete(_db.dailyLogs)
               ..where((l) => l.id.equals('${id}_${dayNumber(day)}')))
             .go();
@@ -328,7 +334,8 @@ class ItemService {
                   l.logDate.isBiggerThanValue(dayNumber(day)))
               ..limit(1))
             .get();
-        if (later.isNotEmpty) return;
+        // Nor may a day that the rule has left out since change the rule.
+        if (later.isNotEmpty || !rule.includes(day)) return;
         await _write(
           id,
           _movedTo(item,

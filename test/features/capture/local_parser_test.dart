@@ -481,7 +481,7 @@ void main() {
       expectAll({
         'pay the bill today at 8': 'Pay the bill | 24.12. 20:00',
         'pay the bill today at 8 am': 'Pay the bill | 24.12. 08:00 ?',
-        'pay the bill at 9': 'Pay the bill | 24.12. 21:00',
+        'pay the bill today at 9': 'Pay the bill | 24.12. 21:00',
         'pay the bill today at 6': 'Pay the bill | 24.12. 18:00 ?',
       }, at: DateTime(2026, 12, 24, 19));
     });
@@ -711,6 +711,112 @@ void main() {
           if (read(text).isSure) '$text\n    got    ${short(text)}',
       ];
       expect(wrong, isEmpty, reason: wrong.join('\n'));
+    });
+
+    test('nothing that should ring or remind is saved in silence', () {
+      expectAll({
+        'set two alarms for 6 and 7': 'alarm: Alarm | 25.12. 06:00 ?',
+        'set alarms for 6 and 7': 'alarm: Alarm | 25.12. 06:00 ?',
+        'make a note to call the bank at 5 pm':
+            'Call the bank | 24.12. 17:00 ?',
+        'note to self call the bank tomorrow at 10':
+            'Call the bank | 25.12. 10:00 ?',
+        'remember that I have to pay rent on Friday': 'Pay rent | 25.12. ?',
+        'make a note to thank Priya': 'note: Thank Priya',
+        'note that the exam is in room 5': 'note: The exam is in room 5',
+        'remind me to call Dad today': 'Call Dad | 24.12. ?',
+        'call Dad today': 'Call Dad | 24.12.',
+      });
+      expect(read('remind me to call Dad today').notice, contains('time'));
+      expectAll({'remind me to call Dad today': 'Call Dad | 24.12.'},
+          at: DateTime(2026, 12, 24, 8));
+    });
+
+    test('asks whether the morning or the evening is meant', () {
+      expectAll({
+        'go to sleep at 11': 'Go to sleep | 24.12. 23:00',
+        'go to bed at 10:30': 'Go to bed | 24.12. 22:30',
+        'go to bed at 12': 'Go to bed | 24.12. 12:00 ?',
+        'call the bank at 9:30': 'Call the bank | 24.12. 21:30 ?',
+        'call mom at 11:30': 'Call mom | 24.12. 11:30',
+      }, at: DateTime(2026, 12, 24, 10, 30));
+      expectAll({
+        'remind me at 12 to take my medicine':
+            'Take my medicine | 25.12. 12:00 ?',
+      }, at: DateTime(2026, 12, 24, 23, 10));
+    });
+
+    test('a span that ends after midnight', () {
+      expectAll({
+        'party on Saturday from 8 pm to 1': 'event: Party | 26.12. 20:00-01:00',
+        'night duty tomorrow from 9 pm to 6':
+            'event: Night duty | 25.12. 21:00-06:00',
+        'party on Saturday from 8 pm to 12':
+            'event: Party | 26.12. 20:00-00:00',
+        'work tomorrow from 9 am to 5': 'event: Work | 25.12. 09:00-17:00',
+      });
+    });
+
+    test('no part of a repetition is lost', () {
+      final wrong = [
+        for (final text in [
+          'pay rent on the 1st and 15th of every month',
+          'gym every Monday and on Thursday at 6 pm',
+          'biweekly sync on Monday at 10 am',
+          'bi-weekly sync on Monday at 10 am',
+        ])
+          if (read(text).isSure) '$text\n    got    ${short(text)}',
+      ];
+      expect(wrong, isEmpty, reason: wrong.join('\n'));
+      expectAll({
+        'gym every day starting Monday at 6 pm': 'Gym | 28.12. 18:00 | daily',
+      });
+    });
+
+    test('names that contain a time are asked about', () {
+      final wrong = [
+        for (final text in [
+          'read The Midnight Library',
+          'read Tuesdays with Morrie',
+          'buy midnight blue paint',
+        ])
+          if (read(text).isSure) '$text\n    got    ${short(text)}',
+      ];
+      expect(wrong, isEmpty, reason: wrong.join('\n'));
+      expectAll({
+        "submit it in two weeks' time": 'Submit it | 7.1.',
+        "check it in an hour's time": 'Check it | 24.12. 13:00',
+        'yoga Tuesdays at 6 pm': 'Yoga | 29.12. 18:00 | DAYS:2',
+        'call mom tomorrow noon': 'Call mom | 25.12. 12:00',
+      });
+    });
+
+    test('short ways to write a time', () {
+      expectAll({
+        'meet Raj weds 3pm': 'Meet Raj | 30.12. 15:00',
+        'check the cake in 2h': 'Check the cake | 24.12. 14:00',
+        'check the cake in 45m': 'Check the cake | 24.12. 12:45',
+        'check the cake in 1h 30m': 'Check the cake | 24.12. 13:30',
+        'turn off the gas in 10': 'Turn off the gas in 10 ?',
+        'submit the form by December 20': 'Submit the form | 20.12. ?',
+        'submit the form by November 5': 'Submit the form | 5.11.',
+      });
+    });
+
+    test('"when I" begins something to do, "when is" a question', () {
+      expect(
+          item('when I get home call John').title, 'When I get home call John');
+      expect(item('how to fix the tap, ask Raj').type, ItemType.task);
+      for (final text in [
+        'when is my exam',
+        "what's on today",
+        'which tasks are due',
+        'how many tasks do I have',
+        'where did I park',
+        'call John?',
+      ]) {
+        expect(read(text).action, isA<NotAnAction>(), reason: text);
+      }
     });
 
     test('is quick with everyday sentences', () {

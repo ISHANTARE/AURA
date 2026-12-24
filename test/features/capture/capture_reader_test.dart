@@ -161,6 +161,78 @@ void main() {
       expect(read({...rent, 'date': '2027-02-05'}).isSure, isTrue);
     });
 
+    test('that repeats without a date starts on the next such day', () {
+      final plants = read({
+        'action': 'task',
+        'title': 'Water the plants',
+        'repeat': 'weekly',
+        'weekdays': ['mon'],
+        'sure': true,
+      });
+      final draft = (plants.action as CreateItem).draft;
+      expect(draft.recurrence, Recurrence.weekly([1]));
+      expect(draft.time, DateTime(2026, 12, 28, 23, 59));
+      expect(draft.allDay, isTrue);
+      expect(plants.isSure, isTrue);
+
+      final rent = read({
+        'action': 'task',
+        'title': 'Pay rent',
+        'repeat': 'monthly',
+        'month_day': 1,
+        'sure': true,
+      });
+      expect(
+          (rent.action as CreateItem).draft.time, DateTime(2027, 1, 1, 23, 59));
+
+      // On which day of the week? The model did not say.
+      expect(
+          read({
+            'action': 'task',
+            'title': 'Clean',
+            'repeat': 'weekly',
+            'sure': true
+          }).isSure,
+          isFalse);
+    });
+
+    test('about several days is shown first, because AURA keeps one', () {
+      final trip = read({
+        'action': 'event',
+        'title': 'Trip',
+        'date': '2027-06-12',
+        'end_date': '2027-06-14',
+        'sure': true,
+      });
+      expect((trip.action as CreateItem).draft.time,
+          DateTime(2027, 6, 12, 23, 59));
+      expect(trip.isSure, isFalse);
+      expect(trip.notice, contains('one day'));
+
+      final exam = read({
+        'action': 'event',
+        'title': 'Exam',
+        'date': '2027-06-12',
+        'end_date': '2027-06-12',
+        'sure': true,
+      });
+      expect(exam.isSure, isTrue);
+    });
+
+    test('to be reminded of today is shown first once the morning is over', () {
+      final answer = {
+        'action': 'task',
+        'title': 'Call Dad',
+        'date': '2026-12-24',
+        'sure': true,
+      };
+      Understanding at(int hour, String text) => understandAnswer(answer,
+          text: text, now: DateTime(2026, 12, 24, hour));
+      expect(at(12, 'remind me to call Dad today').isSure, isFalse);
+      expect(at(8, 'remind me to call Dad today').isSure, isTrue);
+      expect(at(12, 'call Dad today').isSure, isTrue);
+    });
+
     test('without a time is shown first if the user wants a reminder', () {
       const task = {'action': 'task', 'title': 'Buy milk', 'sure': true};
       Understanding of(String text, [Map<String, Object?> more = const {}]) =>

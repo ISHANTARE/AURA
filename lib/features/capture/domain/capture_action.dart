@@ -39,6 +39,10 @@ class NotAnAction extends CaptureAction {
   const NotAnAction();
 }
 
+/// Said to someone who wants to be reminded of a day whose morning is over.
+const noReminderToday =
+    'Choose a time. Without one, no reminder will come today.';
+
 /// An action, and how far it can be trusted.
 class Understanding {
   const Understanding(this.action, {required this.isSure, this.notice});

@@ -4,6 +4,7 @@ import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
 import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:aura/features/workspaces/domain/workspace_service.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -562,6 +563,76 @@ void main() {
       final copy = await service.duplicate(task.id);
       final file = (await db.itemDao.attachmentsOf(copy.id).get()).single;
       expect((file.fileName, file.displayName), ('f.jpg', 'bill.jpg'));
+    });
+
+    test('opening a day that the new rule leaves out keeps the rule', () async {
+      now = DateTime(2026, 12, 23, 12); // Wednesday
+      final gym = await service.create(ItemDraft(
+          type: ItemType.task,
+          title: 'Gym',
+          time: DateTime(2026, 12, 23, 18),
+          recurrence: Recurrence.weekly([1, 3])));
+      await service.complete(gym.id);
+      await service.edit(
+          gym.id,
+          ItemDraft.of(await read(gym.id), reminders: const {0}).copyWith(
+              time: DateTime(2026, 12, 25, 18),
+              recurrence: Recurrence.weekly([5])));
+
+      await service.reopen(gym.id, day: DateTime(2026, 12, 23));
+
+      final after = await read(gym.id);
+      expect(after.recurrence, Recurrence.weekly([5]));
+      expect(after.storedTime, DateTime(2026, 12, 25, 18));
+      expect(await db.itemDao.watchCompletedOn(20261223).first, isEmpty);
+    });
+
+    test('a finished task that is made to repeat is open again', () async {
+      final task = await service.create(ItemDraft(
+          type: ItemType.task,
+          title: 'Read',
+          time: DateTime(2026, 12, 24, 13)));
+      await service.complete(task.id);
+      now = DateTime(2026, 12, 24, 14);
+      await service.edit(
+          task.id,
+          ItemDraft.of(await read(task.id), reminders: const {0})
+              .copyWith(recurrence: Recurrence.daily));
+
+      final after = await read(task.id);
+      expect(after.isOpen, isTrue);
+      expect(after.storedTime, DateTime(2026, 12, 25, 13),
+          reason: 'today was done');
+    });
+
+    test('a repeating task that was closed as a whole can be opened', () async {
+      final task = await service.create(ItemDraft(
+          type: ItemType.task,
+          title: 'Read',
+          time: DateTime(2026, 12, 24, 13),
+          recurrence: Recurrence.daily));
+      await (db.update(db.items)..where((t) => t.id.equals(task.id)))
+          .write(const ItemsCompanion(status: Value('completed')));
+
+      await service.reopen(task.id, day: now);
+
+      expect((await read(task.id)).isOpen, isTrue);
+    });
+
+    test('skipping a repeating event skips the one that comes next', () async {
+      now = DateTime(2026, 12, 21, 8); // Monday
+      final sync = await service.create(ItemDraft(
+          type: ItemType.event,
+          title: 'Sync',
+          time: DateTime(2026, 12, 21, 10),
+          recurrence: Recurrence.weekly([1])));
+      now = DateTime(2026, 12, 24, 12);
+      expect((await read(sync.id)).timeAt(now), DateTime(2026, 12, 28, 10),
+          reason: 'an event that has passed is over');
+
+      await service.skip(sync.id);
+
+      expect((await read(sync.id)).storedTime, DateTime(2027, 1, 4, 10));
     });
 
     test('opening an older day does not bring back days that are done',

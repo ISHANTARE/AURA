@@ -10,7 +10,7 @@ RegExp caseless(String pattern) =>
     _compiled[pattern] ??= RegExp(pattern, caseSensitive: false);
 
 const _dayNames = 'monday|tuesday|wednesday|thursday|friday|saturday|sunday';
-const _shortDays = 'mon|tues?|wed|thu(?:rs?)?|fri|sat|sun';
+const _shortDays = 'mon|tues?|weds?|thu(?:rs?)?|fri|sat|sun';
 const _anyDay = '(?:$_dayNames|$_shortDays)';
 const _parts = '(?:early |late )?(morning|afternoon|evening|night)';
 const _months = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|'
@@ -199,6 +199,12 @@ class SpokenTime {
 
   /// Spellings that dictation and hasty typing produce.
   static String _tidy(String text) => text
+      // "In 2h", "in 1h 30m", "in 45m". Without "in", "45m" can be metres.
+      .replaceAllMapped(
+          caseless(r'(?<=\bin )(?:(\d{1,2}) ?h ?)?(\d{1,3}) ?m\b'),
+          (m) => '${m[1] == null ? '' : '${m[1]} hours '}${m[2]} minutes')
+      .replaceAllMapped(
+          caseless(r'\b(\d{1,2}(?:\.\d)?) ?h\b'), (m) => '${m[1]} hours')
       .replaceAll(
           caseless(r'\b(?:tmrw?|tmw|tomm?orr?ow|tomm?or?ow|2morrow|2moro)\b'),
           'tomorrow')
@@ -238,7 +244,7 @@ class SpokenTime {
       '\\b(?:every|each) (?:\\d+|other|few|alternate|$_countWords|'
           '$_ordinalWords|(?:\\w+ )?$unit|$_parts|$_anyDay|$_months)\\b',
       '(?<!\\b(?:the|this|my|our|your) )'
-          '\\b(?:daily|weekly|monthly|yearly|annually)\\b',
+          '\\b(?:daily|(?:bi-?)?weekly|(?:bi-?)?monthly|yearly|annually)\\b',
       '\\b(?:once|twice|thrice|times) (?:a|an|every|per|in)\\b',
       '\\b(?:alternate days?|fortnight(?:ly)?|except (?:for |on )?$_anyDay)\\b',
       // Days
@@ -261,6 +267,7 @@ class SpokenTime {
       '\\b$unit (?:before|after|from|ago|later|earlier|in advance)\\b',
       '\\b(?:set|start)\\b.{0,30}\\btimer\\b|\\btimer (?:for|of)\\b',
       '\\b(?:until|till|from now|onwards)\\b',
+      '\\bin (?:\\d{1,3}|five|ten|fifteen|twenty|thirty|forty|fifty)$_end',
       // Times
       "\\b\\d{1,2} ?(?:$_half|o'clock)|\\b\\d{1,2}[:.]\\d{2}\\b",
       '\\b(?:half|quarter|$_countWords) (?:past|to) $_hour\\b(?! ?$_units)$_end',
@@ -306,6 +313,10 @@ class SpokenTime {
     if (range == null && _says(r'\b(?:until|till|til)\b')) _isGuess = true;
     // Does midnight on Friday begin the day or end it?
     if (clock != null && clock.isNextDay && part == null && day != null) {
+      _isGuess = true;
+    }
+    // "On the 1st and the 15th of every month"
+    if (rule != null && day != null && !_isWeekly && !rule.includes(day)) {
       _isGuess = true;
     }
     // "Every day before the 5th" ends there.
@@ -377,9 +388,17 @@ class SpokenTime {
             _weekday(name[0]!),
         ]);
     final weekly = read('\\b(?:every|each) $list\\b', days) ??
-        read(
-            '\\b(?:on )?(?:$_dayNames)s(?:(?:,? and |, ?| )(?:$_dayNames)s)*\\b',
-            days) ??
+        read('\\b(on )?(?:$_dayNames)s(?:(?:,? and |, ?| )(?:$_dayNames)s)*\\b',
+            (m) {
+          // "Read Tuesdays with Morrie"
+          if (m[1] == null &&
+              !caseless(
+                      '^\\s*(?:\$|[,.\\d]|(?:at|from|in|by|before|after|and)\\b)')
+                  .hasMatch(rest.substring(m.end))) {
+            _isGuess = true;
+          }
+          return days(m);
+        }) ??
         read('\\bon $_anyDay(?:(?:,? and |, ?| )$_anyDay)+\\b', (m) {
           final rule = days(m);
           // Two days can be one exam in two parts.
@@ -477,7 +496,8 @@ class SpokenTime {
       return span == null ? null : now.add(span);
     }
 
-    return read('\\b(?:in|after|within) ($_span)\\b', after) ??
+    return read(
+            "\\b(?:in|after|within) ($_span)\\b(?:(?:'s?)? time\\b)?", after) ??
         read('\\b($_span) from now\\b', after);
   }
 
@@ -518,7 +538,8 @@ class SpokenTime {
 
   DateTime? _namedDay() {
     final later = read(
-        '\\b(?:in|after|within) $_count (days?|weeks?|months?)\\b(?! \\w+ing\\b)'
+        "\\b(?:in|after|within) $_count (days?|weeks?|months?)\\b(?! \\w+ing\\b)"
+        "(?:(?:'s?)? time\\b)?"
         '|\\b$_count (days?|weeks?|months?) from now\\b', (m) {
       final n = _number(m[1] ?? m[3]!);
       return switch ((m[2] ?? m[4]!)[0].toLowerCase()) {
@@ -621,7 +642,12 @@ class SpokenTime {
 
   DateTime? _date() {
     DateTime? next(int day, int month, String? year) {
-      if (year == null) return _ahead(day, month);
+      if (year == null) {
+        final date = _ahead(day, month);
+        // "By June 5" on the 10th of June hardly means next year.
+        if (date != null && date.difference(now).inDays > 330) _isGuess = true;
+        return date;
+      }
       final date = DateTime(2000 + int.parse(year) % 1000, month, day);
       return date.month == month && date.day == day ? date : null;
     }
@@ -734,36 +760,49 @@ class SpokenTime {
           .hasMatch(rest.substring(0, m.start).trimRight()) &&
       caseless(r'^ \w').hasMatch(rest.substring(m.end));
 
+  /// "The Midnight Library" is a book, "midnight blue" a colour.
+  void _checkIsTime(RegExpMatch m) {
+    if (!m[0]!.contains(' ') &&
+        caseless('^ (?!(?:$_pause|and|to|with|for)\\b)[a-z]')
+            .hasMatch(rest.substring(m.end))) {
+      _isGuess = true;
+    }
+  }
+
   _Clock? _clock(String? part, {DateTime? day, Recurrence? rule}) {
     _Clock? face(String hour, [String? minute, String? half]) =>
         _face(_number(hour), _number(minute ?? '0'), half, part);
 
-    final named =
-        read('\\b$_before?(?:12 )?(?:noon|midday)\\b', (_) => _exact(12)) ??
-            read('\\b$_before?(?:12 )?midnight\\b',
-                (_) => (hour: 0, minute: 0, isExact: true, isNextDay: true)) ??
-            read(
-                '\\b$_before?(half|quarter|$_count(?: minutes)?) past $_hour'
-                '(?: ?$_half|\\b)', (m) {
-              final minute = switch (m[1]!.toLowerCase()) {
-                'half' => 30,
-                'quarter' => 15,
-                _ => _number(m[2]!),
-              };
-              return face(m[3]!, '$minute', m[4]);
-            }) ??
-            read('\\b(?:at |by )?quarter to $_hour(?: ?$_half|\\b)', (m) {
-              final next = face(m[1]!, null, m[2]);
-              if (next == null) return null;
-              final hours = next.isExact ? 24 : 12;
-              final hour = (next.hour + hours - 1) % hours;
-              return (
-                hour: hour == 0 && !next.isExact ? 12 : hour,
-                minute: 45,
-                isExact: next.isExact,
-                isNextDay: next.isNextDay,
-              );
-            });
+    final named = read('\\b$_before?(?:12 )?(?:noon|midday)\\b', (m) {
+          _checkIsTime(m);
+          return _exact(12);
+        }) ??
+        read('\\b$_before?(?:12 )?midnight\\b', (m) {
+          _checkIsTime(m);
+          return (hour: 0, minute: 0, isExact: true, isNextDay: true);
+        }) ??
+        read(
+            '\\b$_before?(half|quarter|$_count(?: minutes)?) past $_hour'
+            '(?: ?$_half|\\b)', (m) {
+          final minute = switch (m[1]!.toLowerCase()) {
+            'half' => 30,
+            'quarter' => 15,
+            _ => _number(m[2]!),
+          };
+          return face(m[3]!, '$minute', m[4]);
+        }) ??
+        read('\\b(?:at |by )?quarter to $_hour(?: ?$_half|\\b)', (m) {
+          final next = face(m[1]!, null, m[2]);
+          if (next == null) return null;
+          final hours = next.isExact ? 24 : 12;
+          final hour = (next.hour + hours - 1) % hours;
+          return (
+            hour: hour == 0 && !next.isExact ? 12 : hour,
+            minute: 45,
+            isExact: next.isExact,
+            isNextDay: next.isNextDay,
+          );
+        });
     if (named != null) return named;
 
     // With am or pm, or with minutes, a number is surely a time.
@@ -872,9 +911,12 @@ class SpokenTime {
       if (end == null) return null;
       if (m[8] == null && endHour <= 12) {
         final morning = _exact(endHour % 12, endMinute);
-        end = minutes(morning) > minutes(start)
-            ? morning
-            : _exact(endHour % 12 + 12, endMinute);
+        final evening = _exact(endHour % 12 + 12, endMinute);
+        // "From 9 pm to 6" ends on the next morning.
+        end = minutes(morning) < minutes(start) &&
+                minutes(evening) > minutes(start)
+            ? evening
+            : morning;
       }
       return (start, end);
     });
@@ -901,7 +943,8 @@ class SpokenTime {
           'tomorrow|today|tonight|every|$_anyDay)\\b))');
 
   static const _eveningWords =
-      'dinner|supper|party|movie|film|concert|drinks|reception';
+      'dinner|supper|party|movie|film|concert|drinks|reception|'
+      'bed|bedtime|sleep';
   late final bool _isEvening = _isAbout(_eveningWords);
   late final bool _isMorning =
       !_isEvening && _isAbout('breakfast|jogging|sunrise|morning');
@@ -961,6 +1004,10 @@ class SpokenTime {
     ];
     if (ahead.isEmpty) return on(now, _usual(clock).hour);
     final first = ahead.first;
+    // Noon or midnight?
+    if (clock.hour == 12 && !isAlarm && (_isEvening || now.hour >= 18)) {
+      _isGuess = true;
+    }
     if (isAlarm) {
       // In the afternoon, "wake me at 5" may be the end of a nap.
       final other = on(now, pm);
@@ -970,7 +1017,10 @@ class SpokenTime {
           other.difference(now) < const Duration(hours: 6)) {
         _isGuess = true;
       }
-    } else if (first.hour >= (_isWork ? 20 : 22) && !_isEvening ||
+    } else if (!_isEvening &&
+            (first.hour >= (_isWork ? 20 : 22) ||
+                // "At 9" can be tomorrow morning, "today at 9" cannot.
+                first.hour == 21 && day == null) ||
         _isOpen(clock.hour) && dayOf(first) != dayOf(now)) {
       _isGuess = true;
     }

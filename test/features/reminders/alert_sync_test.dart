@@ -175,6 +175,41 @@ void main() {
         due.add(const Duration(hours: 3)));
   });
 
+  test('after a journey, buttons are saved before the times move', () async {
+    final late = DateTime(2026, 12, 25, 23);
+    final daily = await items.create(ItemDraft(
+        type: ItemType.task,
+        title: 'Read',
+        time: late,
+        recurrence: Recurrence.daily));
+    phone.zoneShift = const Duration(hours: 3);
+    phone.actions = [
+      {
+        'id': '1',
+        'type': 'done',
+        'itemId': daily.id,
+        'dueAt': late.millisecondsSinceEpoch,
+      },
+    ];
+
+    await sync.catchUp(items);
+
+    expect(await db.itemDao.watchCompletedOn(20261225).first, {daily.id});
+    expect((await db.itemDao.getById(daily.id))!.storedTime,
+        DateTime(2026, 12, 27, 2));
+  });
+
+  test('a button that cannot be saved does not stop the rest', () async {
+    final task = await items
+        .create(ItemDraft(type: ItemType.task, title: 'Call', time: due));
+    phone.alerts = [];
+    phone.failsToTellActions = true;
+
+    await sync.catchUp(items);
+
+    expect(phone.alerts.single['itemId'], task.id);
+  });
+
   test('two changes at the same moment end with the latest state', () async {
     final task = await items
         .create(ItemDraft(type: ItemType.task, title: 'Call', time: due));

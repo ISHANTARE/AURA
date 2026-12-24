@@ -1,6 +1,9 @@
 import '../../../database/app_database.dart';
 import 'recurrence.dart';
 
+/// Something for a day without a time reminds in the morning.
+const int allDayReminderHour = 9;
+
 /// What an item is. Stored as the pair `category` and `kind`.
 enum ItemType {
   task('reminder', 'task'),
@@ -61,15 +64,14 @@ extension ItemTime on Item {
   /// The occurrence that matters at [now].
   ///
   /// For a repeating item that is today's occurrence if there is one, else the
-  /// last one that was missed, else the next.
+  /// last one that was missed, else the next. An event is not missed but over.
   DateTime? timeAt(DateTime now) {
     final first = storedTime;
     final rule = recurrence;
     if (first == null || rule == null || first.isAfter(now)) return first;
     final today = DateTime(now.year, now.month, now.day);
-    if (rule.includes(today)) {
-      return DateTime(
-          today.year, today.month, today.day, first.hour, first.minute);
+    if (type != ItemType.task || rule.includes(today)) {
+      return rule.firstFrom(today, time: first);
     }
     final last = rule.lastUntil(now, time: first);
     return last.isBefore(first) ? first : last;
@@ -108,6 +110,10 @@ extension ItemTime on Item {
         time: time);
   }
 }
+
+/// Whether something for [day] without a time is not reminded of any more.
+bool isTooLateToRemind(DateTime day, DateTime now) =>
+    dayOf(day) == dayOf(now) && now.hour >= allDayReminderHour;
 
 /// The next moment after [now] at which a clock shows the time of [time].
 DateTime nextTimeLike(DateTime time, DateTime now) {

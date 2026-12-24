@@ -133,6 +133,7 @@ Understanding understandAnswer(
 
   final date = field('date', _date);
   final clock = field('time', _time);
+  final repeat = string('repeat');
   DateTime? time;
   if (type != ItemType.note && (date != null || clock != null)) {
     final day = date ?? now;
@@ -144,41 +145,58 @@ Understanding understandAnswer(
           DateTime(time.year, time.month, time.day + 1, time.hour, time.minute);
     }
   }
-  final allDay = time != null && clock == null;
 
   Recurrence? recurrence;
-  if (string('repeat') case final repeat? when repeat != 'none') {
+  if (repeat != null && repeat != 'none' && type != ItemType.note) {
     final weekdays = _weekdays(answer['weekdays']);
     if (answer['weekdays'] != null && weekdays == null) isOdd = true;
     final monthDay = answer['month_day'];
+    // "Every Monday" names no date: it starts on the next one.
+    final hasNoStart = time == null;
+    time ??= endOfDay(now);
+    if (hasNoStart &&
+        (repeat == 'weekly' && weekdays == null ||
+            repeat == 'monthly' && monthDay == null)) {
+      isOdd = true;
+    }
     if (repeat == 'monthly' &&
         (monthDay == null
             // The 28th of every month, or the last day?
-            ? time != null && time.day >= 28
+            ? time.day >= 28
             : monthDay is! int || monthDay < 1 || monthDay > 31)) {
       isOdd = true;
     }
-    recurrence = time == null
-        ? null
-        : switch (repeat) {
-            'daily' => Recurrence.daily,
-            'weekly' => Recurrence.weekly(weekdays ?? [time.weekday]),
-            'monthly' => Recurrence.monthly(
-                monthDay is int && monthDay >= 1 && monthDay <= 31
-                    ? monthDay
-                    : time.day),
-            _ => null,
-          };
-    if (recurrence == null) isOdd = true;
+    recurrence = switch (repeat) {
+      'daily' => Recurrence.daily,
+      'weekly' => Recurrence.weekly(weekdays ?? [time.weekday]),
+      'monthly' => Recurrence.monthly(
+          monthDay is int && monthDay >= 1 && monthDay <= 31
+              ? monthDay
+              : time.day),
+      _ => null,
+    };
+    if (recurrence == null) {
+      isOdd = true;
+      if (hasNoStart) time = null;
+    } else if (hasNoStart) {
+      time = recurrence.firstFrom(dayOf(now), time: time);
+    }
   }
+  final allDay = time != null && clock == null;
 
   DateTime? end;
+  final endDay = field('end_date', _date);
   final endClock = field('end_time', _time);
   if (type == ItemType.event && time != null && !allDay && endClock != null) {
-    final day = field('end_date', _date) ?? time;
+    final day = endDay ?? time;
     end = DateTime(day.year, day.month, day.day, endClock.$1, endClock.$2);
     if (!end.isAfter(time)) end = end.add(const Duration(days: 1));
   }
+
+  final hasMoreDays = end == null &&
+      time != null &&
+      endDay != null &&
+      endDay.isAfter(dayOf(time));
 
   final reminders = <int>{};
   final minutes = answer['remind_minutes_before'];
@@ -191,12 +209,14 @@ Understanding understandAnswer(
   }
 
   // A reminder without a time would never come.
-  if (time == null &&
-      type != ItemType.note &&
-      (reminders.isNotEmpty ||
-          RegExp(r'\bremind\b', caseSensitive: false).hasMatch(text))) {
-    isOdd = true;
-  }
+  final wantsReminder = reminders.isNotEmpty ||
+      RegExp(r'\bremind\b', caseSensitive: false).hasMatch(text);
+  if (time == null && type != ItemType.note && wantsReminder) isOdd = true;
+  final isTooLate = wantsReminder &&
+      time != null &&
+      allDay &&
+      recurrence == null &&
+      isTooLateToRemind(time, now);
   // Just after midnight, "tomorrow" often means the day that has begun.
   if (date != null &&
       now.hour < 4 &&
@@ -224,7 +244,17 @@ Understanding understandAnswer(
       ),
       workspaceName: string('workspace'),
     ),
-    isSure: answer['sure'] == true && !isAlarmWithoutTime && !isPast && !isOdd,
+    isSure: answer['sure'] == true &&
+        !isAlarmWithoutTime &&
+        !isPast &&
+        !isOdd &&
+        !hasMoreDays &&
+        !isTooLate,
+    notice: hasMoreDays
+        ? 'AURA keeps one day for this, not a span of days.'
+        : isTooLate
+            ? noReminderToday
+            : null,
   );
 }
 

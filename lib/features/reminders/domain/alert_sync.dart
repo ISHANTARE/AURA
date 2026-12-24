@@ -65,6 +65,24 @@ class AlertSync {
     await _channel.replaceAll(alerts, closed: closed);
   }
 
+  /// Brings in what happened while nothing of AURA ran.
+  ///
+  /// The buttons come first: they name the times from before a journey. A step
+  /// that fails does not stop the others.
+  Future<void> catchUp(ItemService items) async {
+    for (final (what, step) in [
+      ('Notification buttons', () => applyActions(items)),
+      ('The time zone', followTimeZone),
+      ('The alerts', run),
+    ]) {
+      try {
+        await step();
+      } catch (e, stack) {
+        logFailure('$what could not be brought in', e, stack);
+      }
+    }
+  }
+
   /// Saves what the user pressed on notifications.
   Future<void> applyActions(ItemService items) async {
     final actions = await _channel.pendingActions();

@@ -1,11 +1,12 @@
 import 'dart:async';
-import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/log.dart';
 import 'core/providers.dart';
 import 'core/security/secret_store.dart';
 import 'core/settings/app_settings.dart';
@@ -35,10 +36,9 @@ Future<void> backgroundMain() async {
   _catchErrors();
   final container = ProviderContainer(overrides: [await _loadPrefs()]);
   try {
-    final alerts = container.read(alertSyncProvider);
-    await alerts.followTimeZone();
-    await alerts.applyActions(container.read(itemServiceProvider));
-    await alerts.run();
+    await container
+        .read(alertSyncProvider)
+        .catchUp(container.read(itemServiceProvider));
   } finally {
     await container.read(databaseProvider).close();
     await AlertsChannel.channel.invokeMethod('backgroundDone');
@@ -57,9 +57,13 @@ Future<Override> _loadPrefs() async =>
 /// Errors that nothing else handled go to the log, and the app goes on.
 /// Nothing is sent anywhere.
 void _catchErrors() {
+  if (kReleaseMode) {
+    // Flutter would write the whole error, which can hold what the user wrote.
+    FlutterError.onError =
+        (details) => logFailure('Something went wrong', details.exception);
+  }
   PlatformDispatcher.instance.onError = (error, stack) {
-    FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack, library: 'AURA'));
+    logFailure('Something went wrong', error, stack);
     return true;
   };
 }
