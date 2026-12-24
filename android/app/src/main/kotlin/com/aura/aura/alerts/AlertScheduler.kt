@@ -86,9 +86,31 @@ class AlertScheduler(context: Context) {
         store.alerts = store.alerts.filter { it.id != again.id } + again
         arm(again)
         alert.itemId?.let {
-            record("snooze", it, until = until)
+            record("snooze", it, dueAt = alert.dueAt, until = until)
             notifier.dismiss(it)
         }
+    }
+
+    /** An alarm that rings without the service has nobody to end it. */
+    fun giveUpAt(alert: Alert, at: Long) {
+        val intent = broadcastIntent(AlertReceiver.GIVE_UP, alert.id)
+            .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, broadcast(intent))
+    }
+
+    fun giveUp(alert: Alert) {
+        if (notifier.ringsWithoutService(alert)) notifier.showMissedAlarm(alert)
+    }
+
+    /** Forgets everything, when the user deletes all data. */
+    fun clear() = synchronized(lock) {
+        store.alerts.forEach { cancel(it.id) }
+        alarms.cancel(broadcast(broadcastIntent(AlertReceiver.CHECK_QUIET, "")))
+        store.alerts = emptyList()
+        store.actions = emptyList()
+        store.quietItems = emptySet()
+        AlarmRingService.stopAny(context)
+        notifier.dismissAll()
     }
 
     fun canBeExact(): Boolean =
@@ -109,7 +131,7 @@ class AlertScheduler(context: Context) {
             alarms.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 System.currentTimeMillis() + QUIET_CHECK,
-                broadcast(AlertReceiver.CHECK_QUIET, ""),
+                broadcast(broadcastIntent(AlertReceiver.CHECK_QUIET, "")),
             )
             return@synchronized
         }
@@ -155,7 +177,7 @@ class AlertScheduler(context: Context) {
     }
 
     private fun arm(alert: Alert) {
-        val fire = broadcast(AlertReceiver.FIRE, alert.id)
+        val fire = broadcast(broadcastIntent(AlertReceiver.FIRE, alert.id))
         try {
             when {
                 !canBeExact() ->
@@ -178,19 +200,22 @@ class AlertScheduler(context: Context) {
         }
     }
 
-    private fun cancel(id: String) = alarms.cancel(broadcast(AlertReceiver.FIRE, id))
+    private fun cancel(id: String) =
+        alarms.cancel(broadcast(broadcastIntent(AlertReceiver.FIRE, id)))
 
-    private fun broadcast(action: String, id: String): PendingIntent =
-        PendingIntent.getBroadcast(
-            context,
-            0,
+    private fun broadcastIntent(action: String, id: String) =
+        Intent(context, AlertReceiver::class.java)
             // Android tells pending intents apart by action and data.
-            Intent(context, AlertReceiver::class.java)
-                .setAction(action)
-                .setData(Uri.fromParts("alert", id, null))
-                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+            .setAction(action)
+            .setData(Uri.fromParts("alert", id, null))
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+
+    private fun broadcast(intent: Intent): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        0,
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     companion object {
         private const val TAG = "AlertScheduler"

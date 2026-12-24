@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import com.aura.aura.alerts.AlarmActivity
+import com.aura.aura.alerts.AlarmRingService
 import com.aura.aura.alerts.AlertNotifier
 import com.aura.aura.alerts.BackgroundWork
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
@@ -22,7 +24,14 @@ class MainActivity : AuraActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         readRoute(intent)
         super.onCreate(savedInstanceState)
-        AlertNotifier(this).createChannels()
+        // So that the user finds them in the settings of the phone.
+        AlertNotifier(this)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // The way to stop an alarm if notifications are not allowed.
+        AlarmRingService.ringing?.let { startActivity(AlarmActivity.intent(this, it)) }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

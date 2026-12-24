@@ -16,7 +16,6 @@ class SystemEventReceiver : BroadcastReceiver() {
         if (intent.action !in EVENTS) return
         if (intent.action in STARTS) OrbService.restore(context)
         runAsync {
-            AlertNotifier(context).createChannels()
             AlertScheduler(context).rearmAll()
             BackgroundWork.run(context)
             true

@@ -52,6 +52,10 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
                 store.zone = call.arguments()!!
                 result.success(null)
             }
+            "clear" -> onWorker(result) {
+                scheduler.clear()
+                null
+            }
             "status" -> result.success(status())
             "openSettings" -> result.success(openSettings(call.arguments()!!))
             "backgroundDone" -> {
@@ -74,13 +78,10 @@ class AlertsChannel(private val context: Context, engine: FlutterEngine) {
 
     private fun status(): Map<String, Boolean> {
         val notifications = context.getSystemService(NotificationManager::class.java)
-        val reminders = notifications.getNotificationChannel(AlertNotifier.REMINDERS)
+        val notifier = AlertNotifier(context)
         val power = context.getSystemService(PowerManager::class.java)
         return mapOf(
-            "notifications" to (
-                notifications.areNotificationsEnabled() &&
-                    reminders?.importance != NotificationManager.IMPORTANCE_NONE
-                ),
+            "notifications" to (notifier.canShowReminders() && notifier.canShowAlarms()),
             "exactAlarms" to scheduler.canBeExact(),
             "fullScreen" to (
                 Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||

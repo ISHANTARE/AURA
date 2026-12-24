@@ -96,6 +96,9 @@ class AlertsChannel {
   Future<void> confirmActions(Iterable<String> ids) =>
       channel.invokeMethod('confirmActions', ids.toList());
 
+  /// Removes every alert, notification and pending button press.
+  Future<void> clear() => channel.invokeMethod('clear');
+
   Future<AlertStatus> status() async {
     final map = await channel.invokeMapMethod<String, bool>('status') ?? {};
     return AlertStatus(

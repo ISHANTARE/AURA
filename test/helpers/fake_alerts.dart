@@ -23,6 +23,9 @@ class FakeAlerts {
   /// Set to pretend that the phone has moved to another time zone.
   Duration? zoneShift;
 
+  /// Everything was removed, shown notifications too.
+  bool isCleared = false;
+
   /// Settings pages that were opened.
   final List<Object?> opened = [];
 
@@ -37,6 +40,10 @@ class FakeAlerts {
         final args = call.arguments as Map<Object?, Object?>;
         alerts = (args['alerts']! as List).cast();
         closed = (args['closed']! as List).toSet();
+      case 'clear':
+        alerts = [];
+        actions = [];
+        isCleared = true;
       case 'pendingActions':
         return actions;
       case 'confirmActions':

@@ -19,8 +19,14 @@ class AlertNotifier(private val context: Context) {
 
     private val manager = context.getSystemService(NotificationManager::class.java)
 
+    init {
+        // An alert can come before the app was ever opened, after a restore.
+        if (!hasChannels) createChannels()
+        hasChannels = true
+    }
+
     /** One channel for each kind, so that the user can mute them separately. */
-    fun createChannels() {
+    private fun createChannels() {
         fun channel(id: String, name: Int, description: Int, importance: Int) =
             NotificationChannel(id, context.getString(name), importance).apply {
                 this.description = context.getString(description)
@@ -92,6 +98,10 @@ class AlertNotifier(private val context: Context) {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            // On Android 14 and later it can be swiped away. That means Stop.
+            .setDeleteIntent(
+                AlarmRingService.pendingIntent(context, AlarmRingService.STOP, alert),
+            )
             .setContentIntent(AlarmActivity.pendingIntent(context, alert))
             .setFullScreenIntent(AlarmActivity.pendingIntent(context, alert), true)
             .addAction(
@@ -112,6 +122,20 @@ class AlertNotifier(private val context: Context) {
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         manager.notify(tagOf(alert), ID, notification)
     }
+
+    /** Whether [alert] rings through [ringWithoutService] now. */
+    fun ringsWithoutService(alert: Alert): Boolean = manager.activeNotifications.any {
+        it.tag == tagOf(alert) && it.notification.channelId == ALARMS_BACKUP
+    }
+
+    /** Whether the user would see a ringing alarm, and could stop it. */
+    fun canShowAlarms(): Boolean = manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(ALARMS)?.importance !=
+        NotificationManager.IMPORTANCE_NONE
+
+    fun canShowReminders(): Boolean = manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(REMINDERS)?.importance !=
+        NotificationManager.IMPORTANCE_NONE
 
     fun showMissedAlarm(alert: Alert) = manager.notify(
         tagOf(alert),
@@ -150,6 +174,11 @@ class AlertNotifier(private val context: Context) {
     }
 
     fun dismiss(itemId: String) = manager.cancel(itemId, ID)
+
+    fun dismiss(alert: Alert) = manager.cancel(tagOf(alert), ID)
+
+    /** Notifications of a running service stay until it stops. */
+    fun dismissAll() = manager.cancelAll()
 
     private fun base(channel: String, alert: Alert) =
         NotificationCompat.Builder(context, channel)
@@ -196,5 +225,9 @@ class AlertNotifier(private val context: Context) {
 
         /** Notifications of items differ by tag, not by number. */
         const val ID = 1
+
+        /** Creating them again changes nothing, but takes time. */
+        @Volatile
+        private var hasChannels = false
     }
 }

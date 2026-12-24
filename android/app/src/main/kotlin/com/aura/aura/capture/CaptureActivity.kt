@@ -18,14 +18,21 @@ class CaptureActivity : AuraActivity() {
 
     private var channel: MethodChannel? = null
 
+    /** Whether this screen uses the engine that stays alive. */
+    private var isShared = false
+
     override fun getDartEntrypointFunctionName() = "captureMain"
 
     override fun getBackgroundMode() = BackgroundMode.transparent
 
-    override fun provideFlutterEngine(context: Context): FlutterEngine =
-        engine ?: FlutterEngine(context.applicationContext).also { engine = it }
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        // Otherwise a sheet that is closing would take the engine of the next.
+        isShared = OrbService.isRunning
+        if (!isShared) return null
+        return engine ?: FlutterEngine(context.applicationContext).also { engine = it }
+    }
 
-    override fun shouldDestroyEngineWithHost() = !OrbService.isRunning
+    override fun shouldDestroyEngineWithHost() = !isShared || !OrbService.isRunning
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -55,7 +62,7 @@ class CaptureActivity : AuraActivity() {
         super.onDestroy()
         if (open !== this) return
         open = null
-        if (!OrbService.isRunning) engine = null
+        if (isShared && !OrbService.isRunning) engine = null
     }
 
     companion object {

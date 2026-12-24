@@ -42,6 +42,13 @@ class AlertSync {
     return next;
   }
 
+  /// After all data is gone: no alert, notification or button press is left.
+  Future<void> clear() async {
+    // One that is still running must not bring the old ones back.
+    await run();
+    await _channel.clear();
+  }
+
   Future<void> _run(Set<String> closed) async {
     final prefs = await SharedPreferences.getInstance();
     final alerts = planAlerts(

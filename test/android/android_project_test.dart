@@ -64,6 +64,19 @@ void main() {
     }
   });
 
+  test('an alarm can be stopped however the phone is held', () {
+    for (final folder in ['layout', 'layout-land']) {
+      final layout =
+          File('$main/res/$folder/activity_alarm.xml').readAsStringSync();
+      for (final id in ['title', 'snooze', 'stop']) {
+        expect(layout, contains('"@+id/$id"'), reason: folder);
+      }
+      expect(layout.indexOf('</ScrollView>'),
+          lessThan(layout.indexOf('"@+id/stop"')),
+          reason: 'the button must not scroll away');
+    }
+  });
+
   test('backups leave out the API keys', () {
     for (final rules in ['data_extraction_rules', 'backup_rules']) {
       expect(manifest, contains('"@xml/$rules"'));

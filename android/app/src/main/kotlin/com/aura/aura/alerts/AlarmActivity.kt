@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -13,6 +15,8 @@ import com.aura.aura.R
 
 /** The screen of a ringing alarm. It also shows over the lock screen. */
 class AlarmActivity : Activity() {
+
+    private lateinit var alert: Alert
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,51 +37,58 @@ class AlarmActivity : Activity() {
             setOnClickListener { send(AlarmRingService.SNOOZE) }
         }
         findViewById<Button>(R.id.stop).setOnClickListener { send(AlarmRingService.STOP) }
+        volumeControlStream = AudioManager.STREAM_ALARM
+        alert = AlertReceiver.alertIn(intent)
         show()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        alert = AlertReceiver.alertIn(intent)
         show()
     }
 
     override fun onStart() {
         super.onStart()
-        AlarmRingService.onStopped = ::finishAndRemoveTask
-        // It was stopped from the notification while this was opening.
-        if (AlarmRingService.ringing == null) finishAndRemoveTask()
+        AlarmRingService.onChange = ::show
+        show()
     }
 
     override fun onStop() {
-        AlarmRingService.onStopped = null
+        AlarmRingService.onChange = null
         super.onStop()
     }
 
+    /** Shows the alarm that rings, or closes if none does any more. */
     private fun show() {
-        findViewById<TextView>(R.id.title).text =
-            AlarmRingService.ringing?.title ?: intent.getStringExtra(EXTRA_TITLE)
+        val ringing = AlarmRingService.ringing
+        if (ringing != null) {
+            alert = ringing
+        } else if (!AlertNotifier(this).ringsWithoutService(alert)) {
+            return finishAndRemoveTask()
+        }
+        findViewById<TextView>(R.id.title).text = alert.title
     }
 
     private fun send(action: String) {
-        val alert = AlarmRingService.ringing
-        if (alert == null) {
-            finishAndRemoveTask()
-        } else {
-            AlarmRingService.pendingIntent(this, action, alert).send()
-        }
+        AlarmRingService.pendingIntent(this, action, alert).send()
+        finishAndRemoveTask()
     }
 
     companion object {
-        private const val EXTRA_TITLE = "title"
+        fun intent(context: Context, alert: Alert): Intent =
+            Intent(context, AlarmActivity::class.java)
+                // Android tells pending intents apart by their data.
+                .setData(Uri.fromParts("alert", alert.id, null))
+                .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         fun pendingIntent(context: Context, alert: Alert): PendingIntent =
             PendingIntent.getActivity(
                 context,
                 0,
-                Intent(context, AlarmActivity::class.java)
-                    .putExtra(EXTRA_TITLE, alert.title)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                intent(context, alert),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
     }

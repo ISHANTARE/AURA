@@ -32,8 +32,7 @@ class AppReset {
 
   Future<void> run() async {
     await db.wipeAllData();
-    // With an empty database this cancels every alarm and notification.
-    await alerts.run();
+    await alerts.clear();
     await files.deleteAll();
     await _emptyCache();
     await secrets.deleteAll();

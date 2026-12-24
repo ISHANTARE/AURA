@@ -73,7 +73,8 @@ class FilesChannel(private val activity: AuraActivity, messenger: BinaryMessenge
                         main.post { result.success(value) }
                     } catch (e: IOException) {
                         main.post { result.error("files", e.message, null) }
-                    } catch (e: SecurityException) {
+                    } catch (e: RuntimeException) {
+                        // Whatever another app does wrong must not end this one.
                         main.post { result.error("files", e.message, null) }
                     }
                 }
@@ -101,7 +102,8 @@ class FilesChannel(private val activity: AuraActivity, messenger: BinaryMessenge
     }
 
     private companion object {
-        const val MAX_BYTES = 50 * 1024 * 1024
+        /** Thousands of items. More would not fit into the memory of old phones. */
+        const val MAX_BYTES = 20 * 1024 * 1024
         val worker = Executors.newSingleThreadExecutor()
 
         /** Reads at most [limit] bytes. Android has this only since version 13. */
