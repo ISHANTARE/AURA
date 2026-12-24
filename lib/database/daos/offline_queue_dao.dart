@@ -38,7 +38,7 @@ class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
     final nowMs = now.millisecondsSinceEpoch;
     final waiting = await (select(offlineQueues)
           ..where((q) =>
-              q.status.equals('pending') |
+              q.status.isIn(const ['pending', 'settings']) |
               (q.status.equals('processing') &
                   q.processedAt
                       .isSmallerThanValue(nowMs - claimTimeout.inMilliseconds)))
@@ -78,9 +78,10 @@ class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
   Future<void> _set(String id, OfflineQueuesCompanion change) =>
       (update(offlineQueues)..where((q) => q.id.equals(id))).write(change);
 
-  /// Gives a claimed capture back without counting the attempt.
-  Future<void> release(String id) =>
-      _set(id, const OfflineQueuesCompanion(status: Value('pending')));
+  /// Gives a claimed capture back without counting the attempt. It is tried
+  /// again, but the user has to look at the AI settings first.
+  Future<void> needsSettings(String id) =>
+      _set(id, const OfflineQueuesCompanion(status: Value('settings')));
 
   /// Counts a failed attempt. After [maxAttempts] the user has to act.
   Future<void> recordFailure(OfflineQueue row) {
@@ -98,9 +99,4 @@ class OfflineQueueDao extends DatabaseAccessor<AppDatabase>
   /// or could not be understood.
   Future<void> needsReview(String id) =>
       _set(id, const OfflineQueuesCompanion(status: Value('review')));
-
-  Future<void> retry(String id) => _set(
-      id,
-      const OfflineQueuesCompanion(
-          status: Value('pending'), attempts: Value(0)));
 }

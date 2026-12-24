@@ -11,7 +11,9 @@ import 'core/providers.dart';
 import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
 import 'core/time/time_text.dart';
+import 'core/widgets/feedback.dart';
 import 'features/capture/presentation/capture_controller.dart';
+import 'features/capture/presentation/capture_sheet.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/items/data/attachment_store.dart';
 import 'features/reminders/data/alerts_channel.dart';
@@ -47,7 +49,7 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
     _connection = ref
         .read(connectionProvider)
         .restored
-        .listen((_) => _quietly(ref.read(waitingCapturesProvider).run));
+        .listen((_) => _quietly(_sortWaiting));
     unawaited(_start());
   }
 
@@ -83,7 +85,25 @@ class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
     ref.read(databaseProvider).refreshFromDisk();
     await _quietly(alerts.followTimeZone);
     await _quietly(alerts.run);
-    await _quietly(ref.read(waitingCapturesProvider).run);
+    await _quietly(_sortWaiting);
+  }
+
+  /// Reads the captures that waited for a connection, and says what was saved.
+  Future<void> _sortWaiting() async {
+    final saved = await ref.read(waitingCapturesProvider).run();
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (saved.isEmpty || context == null || !context.mounted) return;
+    showDone(
+      context,
+      saved.length == 1
+          ? savedMessage(context, saved.single)
+          : '${saved.length} captures that waited are saved',
+      undo: () async {
+        for (final each in saved) {
+          await each.undo?.call();
+        }
+      },
+    );
   }
 
   Future<void> _openWaitingRoute() async {

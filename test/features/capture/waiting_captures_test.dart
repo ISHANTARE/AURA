@@ -68,6 +68,26 @@ void main() {
     expect(await list(), isEmpty);
   });
 
+  test('tell what was saved, and undo brings the words back', () async {
+    answers['milk'] = task('Milk');
+    answers['eggs'] = task('Eggs', isSure: false);
+    await waiting.add('milk', monday);
+    await waiting.add('eggs', monday);
+
+    final done = await waiting.run();
+    expect(done.map((s) => s.item!.title), ['Milk']);
+
+    await done.single.undo!();
+    expect(await saved(), isEmpty);
+    expect({
+      for (final c in await list()) c.content: c.status
+    }, {
+      'milk': 'review',
+      'eggs': 'review'
+    }, reason: 'or it would be saved again at once');
+    expect(await waiting.run(), isEmpty);
+  });
+
   test('stay while there is no network, without using up attempts', () async {
     isOnline = false;
     await waiting.add('milk', monday);
@@ -130,11 +150,6 @@ void main() {
     expect(left.content, 'milk');
     expect(left.status, 'failed');
     expect(await saved(), ['Eggs']);
-
-    answers['milk'] = task('Milk');
-    await waiting.retry(left.id);
-    expect(await list(), isEmpty);
-    expect(await saved(), containsAll(['Milk', 'Eggs']));
   });
 
   test('wait for the user to repair the settings', () async {
@@ -144,7 +159,11 @@ void main() {
     await waiting.run();
 
     expect((await list()).single.attempts, 0);
-    expect((await list()).single.status, 'pending');
+    expect((await list()).single.status, 'settings');
+
+    answers['milk'] = task('Milk');
+    await waiting.run();
+    expect(await saved(), ['Milk']);
   });
 
   test('that cannot be read are left to the user', () async {

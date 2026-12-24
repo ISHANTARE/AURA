@@ -304,7 +304,17 @@ class CaptureController extends AutoDisposeNotifier<CaptureState> {
             spokenAt: now, workspaces: workspaces, request: request);
       } else {
         understood = onPhone();
-        if (!_isPlain(understood) && waiting == null) {
+        final hasTime = switch (understood.action) {
+          CreateItem(:final draft) => draft.time != null,
+          _ => false,
+        };
+        if (!_isPlain(understood) && (hasTime || waiting != null)) {
+          // Its time may come before there is a connection.
+          understood = Understanding(understood.action,
+              isSure: false,
+              notice: 'There is no connection, so this was read without AI. '
+                  'Please check it.');
+        } else if (!_isPlain(understood)) {
           await ref.read(waitingCapturesProvider).add(words, now);
           if (_isCurrent(turn)) state = CaptureWaits(words);
           show().ignore();

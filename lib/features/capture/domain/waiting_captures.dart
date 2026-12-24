@@ -7,8 +7,8 @@ import '../data/ai_client.dart';
 import 'capture_action.dart';
 import 'capture_saver.dart';
 
-/// Captures that were made without a connection. They are read by the AI as
-/// soon as there is one.
+/// Captures that were made without a connection. They are read by the AI when
+/// there is one and the app is open.
 class WaitingCaptures {
   WaitingCaptures(
     this._queue,
@@ -27,7 +27,7 @@ class WaitingCaptures {
   final Future<bool> Function() _isOnline;
   final DateTime Function() _now;
 
-  Future<void>? _running;
+  bool _isRunning = false;
 
   Future<void> add(String text, DateTime spokenAt) =>
       _queue.add(id: const Uuid().v4(), text: text, spokenAt: spokenAt);
@@ -62,10 +62,21 @@ class WaitingCaptures {
     });
   }
 
-  /// Reads everything that waits. Safe to call at any time.
-  Future<void> run() => _running ??= _run().whenComplete(() => _running = null);
+  /// Reads everything that waits, and returns what was saved. Safe to call at
+  /// any time.
+  Future<List<Saved>> run() async {
+    if (_isRunning) return const [];
+    _isRunning = true;
+    final done = <Saved>[];
+    try {
+      await _run(done);
+    } finally {
+      _isRunning = false;
+    }
+    return done;
+  }
 
-  Future<void> _run() async {
+  Future<void> _run(List<Saved> done) async {
     while (await _isOnline()) {
       final capture = await _queue.claimNext(_now());
       if (capture == null) return;
@@ -74,11 +85,14 @@ class WaitingCaptures {
         final understood = await _read(capture.content, spokenAt);
         // The user may have sorted or removed it while the AI was reading.
         if (!await _queue.isClaimed(capture.id)) continue;
-        if (_isOver(understood) ||
-            await _saver.saveIfClear(understood, id: capture.id) == null) {
+        final saved = _isOver(understood)
+            ? null
+            : await _saver.saveIfClear(understood, id: capture.id);
+        if (saved == null) {
           await _queue.needsReview(capture.id);
         } else {
-          await _queue.remove(capture.id);
+          // After an undo the user decides, or it would be saved again.
+          done.add(await settle(capture.copyWith(status: 'review'), saved));
         }
       } on AiException catch (e) {
         switch (e.problem) {
@@ -88,7 +102,7 @@ class WaitingCaptures {
             await _queue.recordFailure(capture);
             return; // The others would fail as well.
           case AiProblem.settings:
-            await _queue.release(capture.id);
+            await _queue.needsSettings(capture.id);
             return;
         }
       } catch (e) {
@@ -106,9 +120,4 @@ class WaitingCaptures {
           draft.recurrence == null && !(draft.time?.isAfter(_now()) ?? true),
         _ => false,
       };
-
-  Future<void> retry(String id) async {
-    await _queue.retry(id);
-    await run();
-  }
 }

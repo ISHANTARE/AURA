@@ -291,6 +291,17 @@ void main() {
       expect(back.createdAt, waiting.createdAt);
     });
 
+    test('what has a time is checked at once, or it could come too late',
+        () async {
+      await start(ai);
+      connection.online = false;
+      await controller().submit('buy milk tonight or tomorrow at 6 pm');
+      final review = state() as CaptureReview;
+      expect(review.understood.isSure, isFalse);
+      expect(review.understood.notice, contains('connection'));
+      expect(await db.offlineQueueDao.waiting().get(), isEmpty);
+    });
+
     test('what the phone can read for sure is saved', () async {
       await start(ai);
       connection.online = false;

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../../../core/config/ai_providers.dart';
 import '../../../core/config/ai_settings.dart';
 
 enum AiProblem {
@@ -73,8 +74,10 @@ class AiClient {
                 {'role': 'user', 'content': question},
               ],
               // No temperature: Google asks for it to be left out.
-              // Models that think first spend these tokens on that too.
-              'max_tokens': 4096,
+              // Models that think first spend these tokens on that too. A
+              // server of the user may refuse the name of this field.
+              if (AiProvider.ofAddress(settings.baseUrl) != null)
+                'max_tokens': 4096,
               'response_format': {'type': 'json_object'},
             }),
           )

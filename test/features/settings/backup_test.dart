@@ -110,6 +110,23 @@ void main() {
     expect((await db.itemDao.getAllActive()).single.title, 'Newer');
   });
 
+  test('a workspace that is here under the same name is not made twice',
+      () async {
+    final trip = await WorkspaceService(db, items).create('Trip');
+    await items.create(
+        ItemDraft(type: ItemType.note, title: 'Pack', workspaceId: trip.id));
+    final text = await Backup(db).export();
+
+    final other = open();
+    final here = await WorkspaceService(
+            other, ItemService(other, onChanged: (_) async {}))
+        .create('trip ');
+    await Backup(other).import(text);
+
+    expect((await other.workspaceDao.getAll()).map((w) => w.id), [here.id]);
+    expect((await other.itemDao.getAllActive()).single.workspaceId, here.id);
+  });
+
   test('a deleted item can be brought back from a backup', () async {
     final item =
         await items.create(const ItemDraft(type: ItemType.note, title: 'One'));

@@ -28,9 +28,12 @@ class Clock extends Notifier<DateTime> with WidgetsBindingObserver {
 
   void _wait(DateTime now) {
     _timer?.cancel();
-    final next =
-        DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
-    _timer = Timer(next.difference(now), _tick);
+    // Counted, because on the day the clocks go back an hour comes twice.
+    _timer = Timer(
+        Duration(
+            seconds: 60 - now.second,
+            microseconds: -now.millisecond * 1000 - now.microsecond),
+        _tick);
   }
 
   void _tick() {

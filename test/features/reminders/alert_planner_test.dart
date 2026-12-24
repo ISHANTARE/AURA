@@ -116,6 +116,14 @@ void main() {
       expect(alerts.map((a) => a.at),
           [DateTime(2026, 12, 25, 9), DateTime(2026, 12, 26, 9)]);
       expect(alerts.map((a) => a.body), ['Due tomorrow', 'Due today']);
+
+      final early = plan(
+        [makeItem(time: DateTime(2026, 12, 29, 23, 59), allDay: true)],
+        reminders: {
+          'item': [4 * 1440]
+        },
+      );
+      expect(early.single.body, startsWith('Due Tue'));
     });
 
     test('a snooze adds one alert and leaves the others alone', () {

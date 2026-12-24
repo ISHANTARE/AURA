@@ -360,8 +360,8 @@ class _Waits extends StatelessWidget {
           Text(text, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: Gaps.s),
           Text(
-            'There is no connection. AURA will sort it as soon as there is '
-            'one. Until then you find it on Home.',
+            'There is no connection. AURA will sort it when you open the app '
+            'with one. Until then you find it on Home, without a reminder.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: Gaps.xl),

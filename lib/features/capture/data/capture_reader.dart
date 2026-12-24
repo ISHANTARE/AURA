@@ -69,6 +69,7 @@ You turn one spoken sentence into one JSON object for a to-do app. The sentence 
   "end_time": "HH:MM" or null,
   "repeat": "daily" | "weekly" | "monthly" | null,
   "weekdays": array of "mon" to "sun" for "weekly", else null,
+  "month_day": 1 to 31 for "monthly", else null. 31 means the last day,
   "place": text or null,
   "workspace": the workspace the user named, or null,
   "priority": "high" | "medium" | "low" | null,
@@ -149,12 +150,23 @@ Understanding understandAnswer(
   if (string('repeat') case final repeat? when repeat != 'none') {
     final weekdays = _weekdays(answer['weekdays']);
     if (answer['weekdays'] != null && weekdays == null) isOdd = true;
+    final monthDay = answer['month_day'];
+    if (repeat == 'monthly' &&
+        (monthDay == null
+            // The 28th of every month, or the last day?
+            ? time != null && time.day >= 28
+            : monthDay is! int || monthDay < 1 || monthDay > 31)) {
+      isOdd = true;
+    }
     recurrence = time == null
         ? null
         : switch (repeat) {
             'daily' => Recurrence.daily,
             'weekly' => Recurrence.weekly(weekdays ?? [time.weekday]),
-            'monthly' => Recurrence.monthly(time.day),
+            'monthly' => Recurrence.monthly(
+                monthDay is int && monthDay >= 1 && monthDay <= 31
+                    ? monthDay
+                    : time.day),
             _ => null,
           };
     if (recurrence == null) isOdd = true;
@@ -176,6 +188,20 @@ Understanding understandAnswer(
     m == null || m < 0 || m > 60 * 24 * 30
         ? isOdd = true
         : reminders.add(m.toInt());
+  }
+
+  // A reminder without a time would never come.
+  if (time == null &&
+      type != ItemType.note &&
+      (reminders.isNotEmpty ||
+          RegExp(r'\bremind\b', caseSensitive: false).hasMatch(text))) {
+    isOdd = true;
+  }
+  // Just after midnight, "tomorrow" often means the day that has begun.
+  if (date != null &&
+      now.hour < 4 &&
+      dayOf(date).difference(dayOf(now)).inHours < 36) {
+    isOdd = true;
   }
 
   // An alarm needs a clock time, whatever the model says.

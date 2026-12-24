@@ -59,7 +59,7 @@ void main() {
     testWidgets('listens at once, saves, and can undo', (tester) async {
       final db = await openApp(tester, phone, app, prefs: agreed);
       expect(find.text('Listening'), findsOneWidget);
-      await hear('Buy milk tomorrow at 17:00');
+      await hear('Buy milk every day at 17:00');
       await settle(tester);
       expect(find.textContaining('Saved: Buy milk'), findsOneWidget);
       expect(await db.itemDao.getAllActive(), hasLength(1));
@@ -73,7 +73,7 @@ void main() {
 
     testWidgets('starts afresh the next time', (tester) async {
       await openApp(tester, phone, app, prefs: agreed);
-      await hear('Buy milk tomorrow at 17:00');
+      await hear('Buy milk every day at 17:00');
       await settle(tester);
       await tap(tester, 'Close');
 

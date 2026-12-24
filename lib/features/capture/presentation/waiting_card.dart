@@ -22,15 +22,18 @@ class WaitingCard extends ConsumerWidget {
           for (final capture in waiting)
             ListTile(
               key: ValueKey(capture.id),
-              leading: Icon(
-                  capture.status == 'pending' || capture.status == 'processing'
-                      ? Icons.cloud_off_outlined
-                      : Icons.help_outline),
+              leading: Icon(switch (capture.status) {
+                'review' || 'failed' || 'settings' => Icons.help_outline,
+                _ => Icons.cloud_off_outlined,
+              }),
               title: Text(capture.content,
                   maxLines: 3, overflow: TextOverflow.ellipsis),
               subtitle: Text(switch (capture.status) {
                 'review' => 'Tap to check it',
                 'failed' => 'The AI did not answer. Tap to sort it yourself',
+                'settings' =>
+                  'The AI refused. Check its settings, or tap to sort it '
+                      'yourself',
                 _ => 'Waits for a connection',
               }),
               trailing: IconButton(

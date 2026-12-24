@@ -156,7 +156,8 @@ class _Planner {
     final isEvent = item.type == ItemType.event;
     if (item.isAllDay) {
       return '${isEvent ? '' : 'Due '}${text.day(due, now: at)}$where'
-          .replaceFirst('Due T', 'Due t');
+          .replaceFirst('Due Today', 'Due today')
+          .replaceFirst('Due Tomorrow', 'Due tomorrow');
     }
     if (due == at) return '${isEvent ? 'Starts now' : 'Due now'}$where';
     final when = dayOf(due) == dayOf(at)

@@ -57,7 +57,7 @@ void main() {
     await phone.speak({
       'type': 'result',
       'session': phone.lastSession!,
-      'text': 'Call the dentist tomorrow at 10',
+      'text': 'Call the dentist every day at 10 am',
     });
     await settle(tester);
 
@@ -70,6 +70,20 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a capture that waited is saved with a message', (tester) async {
+    final db = await openApp(tester, phone, const AuraApp(),
+        fill: (db) => db.offlineQueueDao.add(
+            id: 'w',
+            text: 'Call the dentist every day at 10 am',
+            spokenAt: DateTime.now()));
+
+    expect(find.textContaining('Saved: Call the dentist'), findsOneWidget);
+    await tap(tester, 'Undo');
+    expect(await db.itemDao.getAllActive(), isEmpty);
+    expect(find.text('Tap to check it'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('without consent the microphone stays off', (tester) async {
     await openApp(tester, phone, const AuraApp());
     await tap(tester, find.byTooltip('Tell AURA'));
@@ -77,7 +91,7 @@ void main() {
     expect(phone.calls, isNot(contains('aura/speech start')));
     await tap(tester, 'Type instead');
     await tester.enterText(
-        find.byType(TextField), 'Remember the milk tomorrow at 9');
+        find.byType(TextField), 'Remember the milk every day at 9 am');
     await tester.pump();
     await tap(tester, 'Save');
     expect(find.textContaining('Saved'), findsOneWidget);

@@ -103,8 +103,21 @@ class Backup {
     }
 
     return _db.transaction(() async {
+      // A workspace with the same name takes in the items of the backup.
+      final sameName = {
+        for (final w in await _db.select(_db.workspaces).get())
+          if (w.deletedAt == null) w.name.trim().toLowerCase(): w.id,
+      };
+      final idHere = <String, String>{};
       for (final w in workspaces) {
         final here = await _db.workspaceDao.getById(w.id);
+        final other = sameName[w.name.trim().toLowerCase()];
+        if (other != null &&
+            other != w.id &&
+            (here == null || here.deletedAt != null)) {
+          idHere[w.id] = other;
+          continue;
+        }
         if (here == null ||
             here.deletedAt != null ||
             w.updatedAt > here.updatedAt) {
@@ -124,7 +137,7 @@ class Backup {
             item.updatedAt <= here.updatedAt) {
           continue;
         }
-        final workspaceId = item.workspaceId;
+        final workspaceId = idHere[item.workspaceId] ?? item.workspaceId;
         await _db.into(_db.items).insertOnConflictUpdate(
               item.toCompanion(false).copyWith(
                     workspaceId:

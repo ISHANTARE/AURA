@@ -40,7 +40,64 @@ void main() {
     expect(nextTimeLike(noon, now), DateTime(2026, 12, 25, 12));
   });
 
+  group('undo', () {
+    test('keeps what was changed since', () async {
+      final item = await service
+          .create(ItemDraft(type: ItemType.task, title: 'Buy milk', time: due));
+      final undo = await service.reschedule(item.id, DateTime(2026, 12, 30, 9));
+      await service.editText(item.id, title: 'Buy oat milk', notes: 'Two');
+      await undo();
+
+      final back = await read(item.id);
+      expect(back.storedTime, due);
+      expect(back.title, 'Buy oat milk');
+      expect(back.notes, 'Two');
+    });
+
+    test('keeps reminders that were chosen since', () async {
+      final item = await service
+          .create(const ItemDraft(type: ItemType.task, title: 'Buy milk'));
+      final undo = await service.moveToDay(item.id, DateTime(2026, 12, 28));
+      await service.edit(
+          item.id,
+          ItemDraft(
+              type: ItemType.task,
+              title: 'Buy milk',
+              time: due,
+              reminders: const {15}));
+      await undo();
+
+      expect(await reminders(item.id), [15]);
+      expect((await read(item.id)).storedTime, due);
+    });
+  });
+
   group('creating', () {
+    test('a repeating item starts with the next time that is still ahead',
+        () async {
+      ItemDraft daily(DateTime time, {DateTime? end, bool allDay = false}) =>
+          ItemDraft(
+            type: ItemType.event,
+            title: 'Class',
+            time: time,
+            end: end,
+            allDay: allDay,
+            recurrence: Recurrence.daily,
+          );
+      final late = await service.create(
+          daily(DateTime(2026, 12, 24, 9), end: DateTime(2026, 12, 24, 10)));
+      expect(late.storedTime, DateTime(2026, 12, 25, 9));
+      expect(late.storedEnd, DateTime(2026, 12, 25, 10));
+
+      final ahead = await service.create(daily(DateTime(2026, 12, 24, 15)));
+      expect(ahead.storedTime, DateTime(2026, 12, 24, 15));
+
+      final today = await service
+          .create(daily(DateTime(2026, 12, 24, 23, 59), allDay: true));
+      expect(today.storedTime, DateTime(2026, 12, 24, 23, 59));
+      expect(today.isAllDay, isTrue);
+    });
+
     test('saves every field and tells the phone', () async {
       final item = await service.create(ItemDraft(
         type: ItemType.event,
@@ -175,6 +232,7 @@ void main() {
     });
 
     test('skipping a repeating task does not count as done', () async {
+      now = DateTime(2026, 12, 24, 7);
       final weekly = await service.create(ItemDraft(
         type: ItemType.task,
         title: 'Bins',
@@ -508,11 +566,13 @@ void main() {
 
     test('opening an older day does not bring back days that are done',
         () async {
+      now = DateTime(2026, 12, 22, 8);
       final daily = await service.create(ItemDraft(
           type: ItemType.task,
           title: 'Read',
           time: DateTime(2026, 12, 22, 9),
           recurrence: Recurrence.daily));
+      now = DateTime(2026, 12, 24, 12);
       for (var day = 22; day <= 24; day++) {
         await service.complete(daily.id,
             occurrence: DateTime(2026, 12, day, 9));

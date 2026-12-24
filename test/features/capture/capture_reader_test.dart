@@ -142,6 +142,46 @@ void main() {
       expect(rule({'repeat': 'custom'}), isNull);
     });
 
+    test('repeats on a day of the month, also on the last one', () {
+      const rent = {
+        'action': 'task',
+        'title': 'Rent',
+        'date': '2027-02-28',
+        'repeat': 'monthly',
+        'sure': true,
+      };
+      expect(
+          item({...rent, 'month_day': 31}).recurrence, Recurrence.monthly(31));
+      expect(
+          item({...rent, 'month_day': 28}).recurrence, Recurrence.monthly(28));
+      expect(read({...rent, 'month_day': 31}).isSure, isTrue);
+      // The 28th or the last day? The user has to say.
+      expect(read(rent).isSure, isFalse);
+      expect(read({...rent, 'month_day': 32}).isSure, isFalse);
+      expect(read({...rent, 'date': '2027-02-05'}).isSure, isTrue);
+    });
+
+    test('without a time is shown first if the user wants a reminder', () {
+      const task = {'action': 'task', 'title': 'Buy milk', 'sure': true};
+      Understanding of(String text, [Map<String, Object?> more = const {}]) =>
+          understandAnswer({...task, ...more}, text: text, now: now);
+      expect(of('buy milk').isSure, isTrue);
+      expect(of('Remind me to buy milk').isSure, isFalse);
+      expect(of('Remind me to buy milk', {'time': '18:00'}).isSure, isTrue);
+      expect(of('buy milk', {'remind_minutes_before': 10}).isSure, isFalse);
+    });
+
+    test('about the next day is shown first in the hours after midnight', () {
+      final late = DateTime(2026, 12, 24, 0, 40);
+      Understanding of(Map<String, Object?> more) => understandAnswer(
+          {'action': 'task', 'title': 'Call', 'sure': true, ...more},
+          text: 'words', now: late);
+      expect(of({'date': '2026-12-25', 'time': '09:00'}).isSure, isFalse);
+      expect(of({'date': '2026-12-24', 'time': '20:00'}).isSure, isFalse);
+      expect(of({'date': '2026-12-28', 'time': '09:00'}).isSure, isTrue);
+      expect(of({'time': '09:00'}).isSure, isTrue);
+    });
+
     test('is not trusted blindly', () {
       expect(read({'action': 'alarm', 'title': 'Up', 'sure': true}).isSure,
           isFalse,
@@ -231,6 +271,24 @@ void main() {
       expect(question, contains('call Zoë at 6 pm'));
       expect(sent.single.headers['Authorization'], 'Bearer test-key');
       expect(body.containsKey('temperature'), isFalse);
+      expect(body['max_tokens'], greaterThan(1000));
+    });
+
+    test('leaves out what a server of the user may not know', () async {
+      await setUpPhone();
+      await AiSettings.save(
+          providerId: 'custom',
+          baseUrl: 'https://ai.example.com/v1',
+          model: 'their-model');
+      await const SecretStore()
+          .writeApiKey('https://ai.example.com/v1', 'test-key');
+
+      await readWith(() async => answer('{"action":"task","title":"Call"}'));
+
+      final body = jsonDecode(sent.single.body) as Map;
+      expect(body['model'], 'their-model');
+      expect(body.containsKey('max_tokens'), isFalse,
+          reason: 'newer models refuse it');
     });
 
     test('sends nothing without consent or without a key', () async {

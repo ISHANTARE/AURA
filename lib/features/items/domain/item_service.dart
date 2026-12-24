@@ -18,6 +18,13 @@ class ItemGone implements Exception {
 /// Takes back one change.
 typedef Undo = Future<void> Function();
 
+/// Items with what belongs to them, at one moment.
+typedef _Snapshot = ({
+  Map<String, Item> items,
+  Set<ItemReminder> reminders,
+  Set<DailyLog> logs,
+});
+
 /// The only place that changes items.
 ///
 /// Every method saves in one transaction and then calls [onChanged], which
@@ -47,7 +54,7 @@ class ItemService {
 
   /// Saves a new item. With an [id] of the caller, saving twice makes one item.
   Future<Item> create(ItemDraft draft, {String? id}) async {
-    draft = _withStandardReminder(draft);
+    draft = _startingAhead(_withStandardReminder(draft));
     id ??= const Uuid().v4();
     final nowMs = _now().millisecondsSinceEpoch;
     await _db.transaction(() async {
@@ -72,6 +79,17 @@ class ItemService {
       draft.reminders != null || draft.type == ItemType.alarm
           ? draft
           : draft.copyWith(reminders: {_standardReminder?.call() ?? 0});
+
+  /// A new repeating item starts with the next time that is still ahead, or it
+  /// would be late at once.
+  ItemDraft _startingAhead(ItemDraft draft) {
+    final (time, rule, now) = (draft.time, draft.recurrence, _now());
+    if (time == null || rule == null) return draft;
+    final due = draft.allDay ? endOfDay(time) : time;
+    return due.isAfter(now)
+        ? draft
+        : draft.movedTo(rule.firstFrom(now, time: due), allDay: draft.allDay);
+  }
 
   Future<void> undoCreate(String id) async {
     final ids = await _withSubtasks(id);
@@ -371,43 +389,71 @@ class ItemService {
         for (final step in await _db.itemDao.subtasks(id).get()) step.id,
       ];
 
-  /// Runs [change] on the items [ids] and returns how to take it back.
+  /// Runs [change] on the items [ids] and returns how to take it back. What
+  /// the user has edited in between stays as it is.
   Future<Undo> _undoable(
     List<String> ids,
     Future<void> Function() change,
   ) async {
-    late final List<Item> items;
-    late final List<ItemReminder> reminders;
-    late final List<DailyLog> logs;
+    late final _Snapshot before, after;
     await _db.transaction(() async {
-      items = await (_db.select(_db.items)..where((t) => t.id.isIn(ids))).get();
-      reminders = await (_db.select(_db.itemReminders)
-            ..where((r) => r.itemId.isIn(ids)))
-          .get();
-      logs = await (_db.select(_db.dailyLogs)..where((l) => l.itemId.isIn(ids)))
-          .get();
+      before = await _snapshot(ids);
       await change();
+      after = await _snapshot(ids);
     });
     await _changed(ids);
     return () async {
       await _db.transaction(() async {
-        for (final item in items) {
+        final now = await _snapshot(ids);
+        for (final MapEntry(key: id, value: item) in before.items.entries) {
+          final old = item.toJson();
+          final changed = after.items[id]?.toJson();
+          final current = now.items[id]?.toJson();
+          final restored = changed == null || current == null
+              ? item
+              : Item.fromJson({
+                  for (final MapEntry(key: column, :value) in current.entries)
+                    column: value == changed[column] ? old[column] : value,
+                });
           // With false, empty fields are restored as well.
           await _db
               .into(_db.items)
-              .insertOnConflictUpdate(item.toCompanion(false));
+              .insertOnConflictUpdate(restored.toCompanion(false));
         }
-        await (_db.delete(_db.itemReminders)..where((r) => r.itemId.isIn(ids)))
-            .go();
-        await (_db.delete(_db.dailyLogs)..where((l) => l.itemId.isIn(ids)))
-            .go();
-        await _db.batch((b) => b
-          ..insertAll(_db.itemReminders, reminders)
-          ..insertAll(_db.dailyLogs, logs));
+        if (setEquals(now.reminders, after.reminders)) {
+          await (_db.delete(_db.itemReminders)
+                ..where((r) => r.itemId.isIn(ids)))
+              .go();
+          await _db
+              .batch((b) => b.insertAll(_db.itemReminders, before.reminders));
+        }
+        for (final log in after.logs.difference(before.logs)) {
+          await _db.delete(_db.dailyLogs).delete(log);
+        }
+        await _db.batch((b) => b.insertAll(
+            _db.dailyLogs, before.logs.difference(after.logs),
+            mode: InsertMode.insertOrReplace));
       });
       await _changed();
     };
   }
+
+  Future<_Snapshot> _snapshot(List<String> ids) async => (
+        items: {
+          for (final item in await (_db.select(_db.items)
+                ..where((t) => t.id.isIn(ids)))
+              .get())
+            item.id: item,
+        },
+        reminders: (await (_db.select(_db.itemReminders)
+                  ..where((r) => r.itemId.isIn(ids)))
+                .get())
+            .toSet(),
+        logs: (await (_db.select(_db.dailyLogs)
+                  ..where((l) => l.itemId.isIn(ids)))
+                .get())
+            .toSet(),
+      );
 
   Future<void> _write(String id, ItemsCompanion changes) =>
       (_db.update(_db.items)..where((t) => t.id.equals(id))).write(

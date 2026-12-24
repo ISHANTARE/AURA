@@ -7,7 +7,7 @@ class OfflineQueues extends Table {
   TextColumn get content => text()();
   TextColumn get contextJson => text().nullable()();
 
-  /// 'pending', 'processing', 'review' or 'failed'.
+  /// 'pending', 'processing', 'review', 'settings' or 'failed'.
   TextColumn get status => text().withDefault(const Constant('pending'))();
   IntColumn get attempts => integer().withDefault(const Constant(0))();
 

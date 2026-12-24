@@ -149,13 +149,15 @@ class AiProvider {
 
   /// [model], or its replacement if the provider at [baseUrl] retired it.
   static String currentModel({required String baseUrl, required String model}) {
-    final host = Uri.tryParse(normalizeBaseUrl(baseUrl))?.host;
-    for (final provider in all) {
-      if (Uri.parse(provider.baseUrl).host == host &&
-          provider.retiredModels.contains(model.trim())) {
-        return provider.defaultModel;
-      }
-    }
-    return model.trim();
+    final provider = ofAddress(baseUrl);
+    return provider != null && provider.retiredModels.contains(model.trim())
+        ? provider.defaultModel
+        : model.trim();
+  }
+
+  /// The provider at [url], or null for a server of the user's own choice.
+  static AiProvider? ofAddress(String url) {
+    final host = Uri.tryParse(normalizeBaseUrl(url))?.host;
+    return all.where((p) => Uri.parse(p.baseUrl).host == host).firstOrNull;
   }
 }
