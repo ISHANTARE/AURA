@@ -233,6 +233,46 @@ void main() {
       expect(at(12, 'call Dad today').isSure, isTrue);
     });
 
+    test('that would lose something is shown first', () {
+      const note = {'action': 'note', 'title': 'Exam', 'sure': true};
+      expect(read(note).isSure, isTrue);
+      for (final lost in <Map<String, Object?>>[
+        {'date': '2027-01-05'},
+        {'time': '10:00'},
+        {'repeat': 'daily'},
+        {
+          'remind_minutes_before': [1440]
+        },
+      ]) {
+        expect(read({...note, ...lost}).isSure, isFalse, reason: '$lost');
+      }
+    });
+
+    test('that repeats on no day in particular is shown first', () {
+      for (final repeat in ['weekly', 'monthly']) {
+        final understood = read({
+          'action': 'task',
+          'title': 'Water the plants',
+          'time': '07:00',
+          'repeat': repeat,
+          'sure': true,
+        });
+        expect(understood.isSure, isFalse, reason: repeat);
+      }
+    });
+
+    test('that reminds some time before an unknown time is shown first', () {
+      Understanding before(int minutes) => read({
+            'action': 'event',
+            'title': 'Exam',
+            'date': '2027-01-05',
+            'remind_minutes_before': [minutes],
+            'sure': true,
+          });
+      expect(before(30).isSure, isFalse);
+      expect(before(1440).isSure, isTrue);
+    });
+
     test('without a time is shown first if the user wants a reminder', () {
       const task = {'action': 'task', 'title': 'Buy milk', 'sure': true};
       Understanding of(String text, [Map<String, Object?> more = const {}]) =>

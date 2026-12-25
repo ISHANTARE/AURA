@@ -120,6 +120,28 @@ void main() {
     expect((await list()).single.status, 'review');
   });
 
+  test('are shown first if their day has no reminder any more', () async {
+    Understanding on(DateTime day) => Understanding(
+        CreateItem(ItemDraft(
+          type: ItemType.task,
+          title: 'Call the bank',
+          time: endOfDay(day),
+          allDay: true,
+        )),
+        isSure: true);
+    // It is noon now, and such a day reminds at nine.
+    answers['said the day before'] = on(now);
+    answers['for tomorrow'] = on(DateTime(2026, 12, 25));
+    answers['said after nine'] = on(now);
+    await waiting.add('said the day before', DateTime(2026, 12, 23, 20));
+    await waiting.add('for tomorrow', DateTime(2026, 12, 23, 20));
+    await waiting.add('said after nine', DateTime(2026, 12, 24, 10));
+    await waiting.run();
+
+    expect((await list()).single.content, 'said the day before');
+    expect((await list()).single.status, 'review');
+  });
+
   test('wait for the user when the AI is not sure', () async {
     answers['milk'] = task('Milk', isSure: false);
     answers['delete all'] =

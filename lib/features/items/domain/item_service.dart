@@ -163,8 +163,11 @@ class ItemService {
           title: draft.title.trim().isEmpty ? const Value.absent() : null,
           fireAt: keepsTime ? const Value.absent() : null,
           snoozedUntil: moved ? const Value(null) : const Value.absent(),
-          // A finished alarm that gets a new time should ring.
-          status: goesOn || draft.type == ItemType.alarm && moved
+          // What is finished and gets a time ahead should remind.
+          status: goesOn ||
+                  moved &&
+                      (draft.type == ItemType.alarm ||
+                          (draft.time?.isAfter(_now()) ?? false))
               ? const Value('pending')
               : const Value.absent(),
         ),
@@ -302,7 +305,8 @@ class ItemService {
         return;
       }
 
-      final due = occurrence ?? item.timeAt(_now())!;
+      final due = occurrence ??
+          (done ? item.timeToComplete(_now()) : item.timeAt(_now()))!;
       // That day was already done, for example from another notification.
       if (dayOf(first).isAfter(dayOf(due))) return;
       final next = rule.firstFrom(DateTime(due.year, due.month, due.day + 1),

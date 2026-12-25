@@ -104,6 +104,43 @@ void main() {
     }
   });
 
+  test('a name that is given is the title', () {
+    for (final (text, title) in [
+      ('set an alarm in 2 minutes called Gym time', 'Gym time'),
+      ('set an alarm for 7 am named gym', 'Gym'),
+      ('alarm at 7 am with the label gym', 'Gym'),
+      ('set a timer for 5 minutes called pasta', 'Pasta'),
+      ('create an event called Party on Friday at 8 pm', 'Party'),
+      ('add an event on Friday at 8 pm called Party', 'Party'),
+      ('add a task called Buy paint', 'Buy paint'),
+      ('add a task for tomorrow titled Buy paint', 'Buy paint'),
+      ('add a task for Monday buy paint', 'Buy paint'),
+      ('set a reminder for 5 pm called Buy paint', 'Buy paint'),
+      ('called mom about the trip', 'Called mom about the trip'),
+    ]) {
+      expect(item(text).title, title, reason: text);
+      expect(read(text).isSure, isTrue, reason: text);
+    }
+  });
+
+  test('"event" and "task" are taken at their word', () {
+    for (final (text, type) in [
+      ('create an event called Launch on Friday at 8 pm', ItemType.event),
+      ('add an event for the launch on Friday at 8 pm', ItemType.event),
+      ('new event tomorrow launch day', ItemType.event),
+      ('schedule an event on Friday at 8 pm called Launch', ItemType.event),
+      ('add a task called Party shopping for tomorrow', ItemType.task),
+      ('add a task for Friday at 8 pm: meeting notes', ItemType.task),
+      ('plan the event on Friday', ItemType.task),
+    ]) {
+      expect(item(text).type, type, reason: text);
+      expect(read(text).isSure, isTrue, reason: text);
+    }
+    expect(item('add an event called Launch').type, ItemType.event);
+    expect(read('add an event called Launch').isSure, isFalse,
+        reason: 'it needs a day');
+  });
+
   test('an alarm without a time is not guessed', () {
     final understood = read('set an alarm');
 
@@ -817,6 +854,351 @@ void main() {
       ]) {
         expect(read(text).action, isA<NotAnAction>(), reason: text);
       }
+    });
+
+    // For the sentences below: the title, the time, and whether it is sure.
+    void expectRead(
+        ItemType type, Map<String, (String, DateTime?, bool)> cases) {
+      cases.forEach((text, expected) {
+        final draft = item(text);
+        expect(
+          (draft.type, draft.title, draft.time, read(text).isSure),
+          (type, expected.$1, expected.$2, expected.$3),
+          reason: text,
+        );
+      });
+    }
+
+    test('an alarm is an alarm however it is asked for', () {
+      final six = DateTime(2026, 12, 25, 6);
+      expectRead(ItemType.alarm, {
+        'Create a morning alarm for 7': (
+          'Alarm',
+          DateTime(2026, 12, 25, 7),
+          true
+        ),
+        'Set another alarm for 7 am': (
+          'Alarm',
+          DateTime(2026, 12, 25, 7),
+          true
+        ),
+        'Set a gym alarm for 6': ('Gym', six, true),
+        'Set an early alarm for 6': ('Alarm', six, true),
+        'Set my wake-up alarm for 6': ('Wake-up', six, true),
+        'Set up an alarm for 6 am': ('Alarm', six, true),
+        'Make an alarm for 6 am': ('Alarm', six, true),
+        'Schedule an alarm for 6 am': ('Alarm', six, true),
+        'Give me an alarm at 6 am': ('Alarm', six, true),
+        'I need an alarm at 6 am': ('Alarm', six, true),
+        'Set a 6 am alarm': ('Alarm', six, true),
+        'Set a 6:30 a.m. alarm': ('Alarm', DateTime(2026, 12, 25, 6, 30), true),
+        '6 am alarm tomorrow': ('Alarm', six, true),
+        // Or this afternoon?
+        '5:30 alarm': ('Alarm', DateTime(2026, 12, 25, 5, 30), false),
+        'Get me up at 6 am': ('Alarm', six, true),
+        'New alarm 6 am': ('Alarm', six, true),
+        'Wake-up alarm at 6 am': ('Alarm', six, true),
+        'Set one more alarm for 6 am': ('Alarm', six, true),
+        // How often?
+        'Set a recurring alarm for 6 am': ('Recurring', six, false),
+        'Please wake me at 6': ('Alarm', six, true),
+        'Set a nap alarm for 30 minutes': ('Nap for 30 minutes', null, false),
+        'Set a 10 minute alarm': (
+          'Timer',
+          DateTime(2026, 12, 24, 12, 10),
+          true
+        ),
+      });
+      for (final text in [
+        'Daily alarm at 5:30',
+        'Everyday alarm at 5:30 am',
+        '5:30 am alarm every day',
+        'Set a daily alarm for 5:30',
+      ]) {
+        expect(item(text).type, ItemType.alarm, reason: text);
+        expect(item(text).time, DateTime(2026, 12, 25, 5, 30), reason: text);
+        expect(item(text).recurrence, Recurrence.daily, reason: text);
+        expect(read(text).isSure, isTrue, reason: text);
+      }
+      expect(item('Set a weekday alarm for 6 am').recurrence,
+          Recurrence.weekly([1, 2, 3, 4, 5]));
+    });
+
+    test('an alarm that is a thing is something to do', () {
+      expectRead(ItemType.task, {
+        'Set the house alarm at 10 pm': (
+          'Set the house alarm',
+          DateTime(2026, 12, 24, 22),
+          true
+        ),
+        'Buy an alarm clock': ('Buy an alarm clock', null, true),
+        'Fix the car alarm tomorrow': (
+          'Fix the car alarm',
+          DateTime(2026, 12, 25, 23, 59),
+          true
+        ),
+      });
+      // What looks like an alarm but was not understood as one is shown.
+      expect(read('Gym alarm at 6 am').isSure, isFalse);
+      expect(read('Turn on my alarm for 6').isSure, isFalse);
+    });
+
+    test('a range with minutes on one side has both ends', () {
+      void range(String text, DateTime start, DateTime end, {bool? isSure}) {
+        expect(item(text).time, start, reason: text);
+        expect(item(text).end, end, reason: text);
+        if (isSure != null) expect(read(text).isSure, isSure, reason: text);
+      }
+
+      range('Meeting 10-11:30 tomorrow', DateTime(2026, 12, 25, 10),
+          DateTime(2026, 12, 25, 11, 30),
+          isSure: true);
+      expect(item('Meeting 10-11:30 tomorrow').title, 'Meeting');
+      range('Lecture every Monday 9 to 10:30 am', DateTime(2026, 12, 28, 9),
+          DateTime(2026, 12, 28, 10, 30),
+          isSure: true);
+      range('Interview 10 to 11:30 tomorrow', DateTime(2026, 12, 25, 10),
+          DateTime(2026, 12, 25, 11, 30));
+      range('Interview 3-4:30 on Friday', DateTime(2026, 12, 25, 15),
+          DateTime(2026, 12, 25, 16, 30),
+          isSure: true);
+      range('Workshop 9-12:30 every Saturday', DateTime(2026, 12, 26, 9),
+          DateTime(2026, 12, 26, 12, 30),
+          isSure: true);
+      range('Shift 06:00-14:00 tomorrow', DateTime(2026, 12, 25, 6),
+          DateTime(2026, 12, 25, 14),
+          isSure: true);
+    });
+
+    test('a name can say which half of the day is meant', () {
+      expectRead(ItemType.task, {
+        'Morning walk at 6': ('Morning walk', DateTime(2026, 12, 25, 6), true),
+        'Morning run tomorrow at 5:30': (
+          'Morning run',
+          DateTime(2026, 12, 25, 5, 30),
+          true
+        ),
+        'Morning prayer at 5 every day': (
+          'Morning prayer',
+          DateTime(2026, 12, 25, 5),
+          true
+        ),
+        'Night pill at 10 every day': (
+          'Night pill',
+          DateTime(2026, 12, 24, 22),
+          true
+        ),
+        'Take the night medicine at 9 every day': (
+          'Take the night medicine',
+          DateTime(2026, 12, 24, 21),
+          true
+        ),
+        'Night shift at 9 tomorrow': (
+          'Night shift',
+          DateTime(2026, 12, 25, 21),
+          true
+        ),
+      });
+      // Here only the report has it in its name.
+      expect(read('Print the morning report at 5').isSure, isFalse);
+    });
+
+    test('a leading zero is written on a clock with 24 hours', () {
+      expectRead(ItemType.task, {
+        'Leave at 06:30': ('Leave', DateTime(2026, 12, 25, 6, 30), true),
+        'Leave at 05:00 tomorrow': ('Leave', DateTime(2026, 12, 25, 5), true),
+        'Dinner at 08:30': ('Dinner', DateTime(2026, 12, 24, 20, 30), true),
+      });
+      expect(read('Meeting at 03:30 tomorrow').isSure, isFalse);
+      expect(read('Meeting from 01:00 to 02:00 tomorrow').isSure, isFalse);
+      expect(read('Take the pill at 00:30').isSure, isTrue);
+    });
+
+    test('"every day but Sunday" leaves Sunday out', () {
+      for (final word in ['but', 'besides', 'without', 'except']) {
+        final text = 'Take the pill every day $word Sunday at 5 pm';
+        expect(item(text).title, 'Take the pill', reason: text);
+        expect(item(text).recurrence, Recurrence.weekly([1, 2, 3, 4, 5, 6]),
+            reason: text);
+        expect(read(text).isSure, isTrue, reason: text);
+      }
+      final wake = item('Wake me up at 6 am every day but Sunday');
+      expect(wake.title, 'Alarm');
+      expect(wake.recurrence, Recurrence.weekly([1, 2, 3, 4, 5, 6]));
+      expect(item('Take the pill every weekday but Friday').recurrence,
+          Recurrence.weekly([1, 2, 3, 4]));
+    });
+
+    test('is shown first if AURA cannot repeat it like that', () {
+      for (final text in [
+        'Take medicine twice daily',
+        'Take medicine 3 times daily',
+        'Take medicine twice daily at 9 am',
+        'Brush teeth twice every day',
+        'Take medicine daily twice',
+        'Take the pill nightly',
+        'Pay the bill quarterly',
+        'Drink water hourly',
+        'Birthday of Asha every 5 June',
+        'Pay the bill each June 5',
+        'Call Raj in 3 working days',
+        'Pay rent by month end',
+      ]) {
+        expect(read(text).isSure, isFalse, reason: text);
+      }
+    });
+
+    test('"this time tomorrow" is the time it is now', () {
+      expectRead(ItemType.task, {
+        'Remind me this time tomorrow to call Raj': (
+          'Call Raj',
+          DateTime(2026, 12, 25, 12),
+          true
+        ),
+        'Call Raj at the same time on Friday': (
+          'Call Raj',
+          DateTime(2026, 12, 25, 12),
+          true
+        ),
+      });
+      expect(read('Call them at the same time').isSure, isFalse);
+    });
+
+    test('a request can be a polite question', () {
+      expectRead(ItemType.task, {
+        'Can you remind me to call mom at 5?': (
+          'Call mom',
+          DateTime(2026, 12, 24, 17),
+          true
+        ),
+        'Tell me to take my pills at 9 pm': (
+          'Take my pills',
+          DateTime(2026, 12, 24, 21),
+          true
+        ),
+        'Pls remind me to call mom at 5': (
+          'Call mom',
+          DateTime(2026, 12, 24, 17),
+          true
+        ),
+        'Remind me please to call mom at 5': (
+          'Call mom',
+          DateTime(2026, 12, 24, 17),
+          true
+        ),
+        'Give me a reminder to call mom at 5': (
+          'Call mom',
+          DateTime(2026, 12, 24, 17),
+          true
+        ),
+        'Notify me to call mom at 5': (
+          'Call mom',
+          DateTime(2026, 12, 24, 17),
+          true
+        ),
+      });
+      expectRead(ItemType.alarm, {
+        'Could you wake me up at 6 tomorrow?': (
+          'Alarm',
+          DateTime(2026, 12, 25, 6),
+          true
+        ),
+        'Can you set an alarm for 6 am?': (
+          'Alarm',
+          DateTime(2026, 12, 25, 6),
+          true
+        ),
+      });
+      for (final text in ['Can you tell me what is due?', 'Tell me a joke']) {
+        expect(read(text).action, isA<NotAnAction>(), reason: text);
+      }
+    });
+
+    test('a reminder that never comes is not saved as sure', () {
+      for (final text in [
+        // Before what time?
+        'Meeting tomorrow remind me 30 minutes before',
+        'Remind me 2 hours before the exam on Friday',
+        'Set a reminder to pay the rent',
+        'Notify me to pay the rent',
+      ]) {
+        expect(read(text).isSure, isFalse, reason: text);
+      }
+      expect(read('Exam on Friday remind me 2 days before').isSure, isTrue);
+    });
+
+    test('a weekday is found after "remind me" and before "about"', () {
+      final friday = DateTime(2026, 12, 25, 23, 59);
+      expectRead(ItemType.task, {
+        'Remind me Friday to call the bank': ('Call the bank', friday, true),
+        'Remind me Friday about the gift': ('The gift', friday, true),
+        'Call the bank Friday about the loan': (
+          'Call the bank about the loan',
+          friday,
+          true
+        ),
+        'Meet Asha Friday for lunch at 1': (
+          'Meet Asha for lunch',
+          DateTime(2026, 12, 25, 13),
+          true
+        ),
+      });
+    });
+
+    test('a weekday and its date are one day', () {
+      final day = DateTime(2027, 1, 8, 17);
+      expectRead(ItemType.task, {
+        'Pay the fee by Friday 8 January at 5 pm': ('Pay the fee', day, true),
+        'Pay the fee on Friday, January 8 at 5 pm': ('Pay the fee', day, true),
+        'Pay the fee on Fri 8 Jan at 5 pm': ('Pay the fee', day, true),
+        'Pay the fee on Friday the 8th at 5 pm': ('Pay the fee', day, true),
+      });
+      // The 9th is a Saturday.
+      expect(read('Pay the fee on Friday 9 January').isSure, isFalse);
+      expect(read('Pay the fee on Friday the 9th').isSure, isFalse);
+      expect(read('Watch Friday the 8th tonight').isSure, isFalse);
+    });
+
+    test('knows more ways to say a time or a repetition', () {
+      expectRead(ItemType.task, {
+        'Call Raj in 1 h 30 min': (
+          'Call Raj',
+          DateTime(2026, 12, 24, 13, 30),
+          true
+        ),
+        'Remind me Friday that the rent is due': (
+          'The rent is due',
+          DateTime(2026, 12, 25, 23, 59),
+          true
+        ),
+        'Call Raj in 1h30': ('Call Raj', DateTime(2026, 12, 24, 13, 30), true),
+        'Gym at 18h30': ('Gym', DateTime(2026, 12, 24, 18, 30), true),
+        'Call Raj in about 20 minutes': (
+          'Call Raj',
+          DateTime(2026, 12, 24, 12, 20),
+          true
+        ),
+        'Remind me in an hour or so to call Raj': (
+          'Call Raj',
+          DateTime(2026, 12, 24, 13),
+          true
+        ),
+        'Weekly review every Sunday at 6 pm': (
+          'Weekly review',
+          DateTime(2026, 12, 27, 18),
+          true
+        ),
+      });
+      expect(item('Take tablets every single morning').recurrence,
+          Recurrence.daily);
+      final walk = item('Daily walk at 6 am');
+      expect(walk.title, 'Daily walk');
+      expect(walk.recurrence, Recurrence.daily);
+      final water = item('Set a daily reminder to drink water at 9 am');
+      expect(water.title, 'Drink water');
+      expect(water.recurrence, Recurrence.daily);
+      expect(
+          read('Set a daily reminder to drink water at 9 am').isSure, isTrue);
     });
 
     test('is quick with everyday sentences', () {

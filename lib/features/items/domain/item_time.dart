@@ -70,9 +70,18 @@ extension ItemTime on Item {
     final rule = recurrence;
     if (first == null || rule == null || first.isAfter(now)) return first;
     final today = DateTime(now.year, now.month, now.day);
-    if (type != ItemType.task || rule.includes(today)) {
-      return rule.firstFrom(today, time: first);
-    }
+    if (type != ItemType.task) return rule.firstFrom(today, time: first);
+    return timeToComplete(now);
+  }
+
+  /// The occurrence that is done if the user says so at [now]: the one of
+  /// today, else the last one, also for an event.
+  DateTime? timeToComplete(DateTime now) {
+    final first = storedTime;
+    final rule = recurrence;
+    if (first == null || rule == null || first.isAfter(now)) return first;
+    final today = DateTime(now.year, now.month, now.day);
+    if (rule.includes(today)) return rule.firstFrom(today, time: first);
     final last = rule.lastUntil(now, time: first);
     return last.isBefore(first) ? first : last;
   }

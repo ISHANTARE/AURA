@@ -13,8 +13,30 @@ Understanding parseLocally(
   required DateTime now,
   List<String> workspaces = const [],
 }) =>
-    _Parser(text.trim().replaceAll('’', "'"), text.trim(), now, workspaces)
+    _Parser(_plain(text.trim().replaceAll('’', "'")), text.trim(), now,
+            workspaces)
         .parse();
+
+/// "Can you please remind me to call?" says "remind me to call".
+String _plain(String text) {
+  final command = text.replaceFirst(
+      caseless(r'^(?:(?:(?:hey |hi |ok(?:ay)? )?aura|please|pls|plz|kindly)\b'
+          r'[,!: ]*)+'),
+      '');
+  final question = caseless(r'^(?:can|could|will|would) you '
+          r'(?:please |pls |kindly )?((?:remind|notify|alert|wake|get me up|set|'
+          r'add|create|make|schedule|put|note|write|save|give me|tell me to|'
+          r'delete|remove|cancel)\b.+?)[?\s]*$')
+      .firstMatch(command);
+  return (question?[1] ?? (command.isEmpty ? text : command))
+      // "Set a daily reminder to" says "set a reminder daily to".
+      .replaceFirstMapped(
+          caseless('^($_add(?: an?| the| my)?)(?: new)? '
+              r'(daily|every ?day|weekly|monthly) (task|reminder|event|to-?do)\b'),
+          (m) => '${m[1]} ${m[3]} ${m[2]}');
+}
+
+const _add = '(?:add|create|make|new|set(?: up)?|schedule|give me|send me)';
 
 /// Events are named by what they are, tasks by what to do.
 const _event = "(?:(?:a|an|the|my|our|team|project|client|staff|family|"
@@ -38,9 +60,9 @@ class _Parser {
 
   Understanding parse() {
     // A dictated page is not one task, and would take long to search.
-    if (text.length > 400) return _note(text, isSure: false);
+    if (text.length > 400) return _note(original, isSure: false);
 
-    final workspace = caseless(r'^(?:please )?(?:create|add|make|new)(?: an?)?'
+    final workspace = caseless(r'^(?:create|add|make|new)(?: an?)?'
             r'(?: new)? workspace(?: named| called| for)? (.+)$')
         .firstMatch(text);
     if (workspace != null) {
@@ -48,11 +70,10 @@ class _Parser {
           isSure: true);
     }
 
-    final deletion =
-        caseless(r'^(?:please )?(?:delete|remove|cancel)(?: the| my)?'
-                r'(?: (task|reminder|event|note|alarm|workspace))?'
-                r'(?: named| called| to)? (.+)$')
-            .firstMatch(text);
+    final deletion = caseless(r'^(?:delete|remove|cancel)(?: the| my)?'
+            r'(?: (task|reminder|event|note|alarm|workspace))?'
+            r'(?: named| called| to)? (.+)$')
+        .firstMatch(text);
     if (deletion != null) {
       final kind = deletion[1]?.toLowerCase();
       return Understanding(
@@ -70,12 +91,12 @@ class _Parser {
     const verb = '(?:is|are|was|were|do|does|did|will|can|should|have|has)';
     if (caseless("^(?:when|why)(?:'s| $verb)\\b|"
             "^(?:what|where|who|how|which)(?:'s| (?:\\w+ ){0,2}?$verb)\\b|"
-            r'^(?:do i|did i|am i|is there|are there|show me|tell me)\b|\?$')
+            r'^(?:do i|did i|am i|is there|are there|show me|tell me(?! to\b))\b|\?$')
         .hasMatch(text)) {
       return const Understanding(NotAnAction(), isSure: false);
     }
 
-    final note = caseless(r'^(?:just |please )?(?:note(?: down)?(?: to self)?|'
+    final note = caseless(r'^(?:just )?(?:note(?: down)?(?: to self)?|'
                 r'take a note|(?:add|make|write)(?: down)?(?: an?)? note)'
                 r'(?: that| about| to|:)*\s+(.+)$')
             .firstMatch(text) ??
@@ -119,28 +140,24 @@ class _Parser {
   }
 
   Understanding _taskEventOrAlarm() {
-    final spoken = SpokenTime(text, now: now);
+    // "Add a task for Monday": the day belongs to the task, not to a name as in
+    // "the slides for Monday".
+    final spoken = SpokenTime(
+        text
+            .replaceFirstMapped(_requestForDay, (m) => '${m[1]} on ')
+            .replaceFirst(caseless(r'\bon (?=today|tomorrow)'), ''),
+        now: now);
     final isTimer = spoken.readTimer();
     // Alarms and items that exist already. AURA can only add new ones.
     final isAboutOld = caseless(
             r"\b(?:don'?t|do not|never|no need to) (?:wake|ring|remind)\b|"
-            r'^(?:please )?(?:turn off|switch off|stop|disable|skip|change|move|'
+            r'^(?:turn (?:off|on)|switch (?:off|on)|enable|stop|disable|skip|change|move|'
             r'postpone|reschedule|shift|snooze|push|delay) (?:my |the |that )?'
             r'(?:\w+ ){0,3}?'
             r'(?:alarm|reminder|meeting|appointment|class|event|task)s?\b')
         .hasMatch(text);
-    const set = r'\b(?:please )?(?:set|add|create|put|keep|need|want)(?: me)?';
-    final isSeveral = !isAboutOld &&
-        spoken.take('$set(?: my| \\d| two| three| four| five| some| a few)?'
-            r'(?: new)? alarms\b');
-    final isAlarm = spoken.isAlarm = isTimer ||
-        isSeveral ||
-        !isAboutOld &&
-            spoken.take('$set(?: an?| the| my)?(?: new)? alarm\\b|'
-                r'\bwake me(?: up)?\b|'
-                r'\b(?:wake|get) up\b(?= (?:at|by|early|before|around|on|every|'
-                r'tomorrow)\b)|'
-                r'^(?:an? |my |the )?alarm\b(?! clock)');
+    final isAlarm =
+        spoken.isAlarm = isTimer || !isAboutOld && spoken.readAlarm();
     final isUrgent = spoken.take(r'^urgent\b[:, ]*|[, ]*\burgent(?:ly)?\b') ||
         caseless(r'\bimportant\b').hasMatch(text);
     final lead = spoken.readLead();
@@ -148,11 +165,18 @@ class _Parser {
 
     var time = spoken.time;
     var title = _title(spoken.leftover);
+    // "Add an event called Launch" says what it is, and what its name is.
+    final asked = _request.firstMatch(text)?[1]?.toLowerCase();
+    if (isAlarm || asked != null) {
+      title = _capital(title.replaceFirst(_naming, ''));
+    }
     final isEvent = !isAlarm &&
-        time != null &&
-        (spoken.end != null || caseless('^$_event').hasMatch(title));
+        (asked == 'event' ||
+            (asked == null || asked == 'reminder') &&
+                time != null &&
+                (spoken.end != null || caseless('^$_event').hasMatch(title)));
     var end = isAlarm ? null : spoken.end;
-    if (isEvent && end == null && !spoken.allDay) {
+    if (isEvent && time != null && end == null && !spoken.allDay) {
       final length = spoken.readLength();
       if (length != null) {
         end = time.add(length);
@@ -174,7 +198,7 @@ class _Parser {
     // An alarm needs a time that was said, not one that was assumed.
     final hasNoTime = isAlarm && !spoken.hasClock;
     if (hasNoTime) time = null;
-    final wantsReminder = caseless(r'\bremind\b').hasMatch(text);
+    final wantsReminder = asksForReminder(text);
     // A day without a time reminds in the morning, and that is over.
     final isTooLate = wantsReminder &&
         time != null &&
@@ -182,7 +206,10 @@ class _Parser {
         spoken.recurrence == null &&
         isTooLateToRemind(time, now);
     final isOpenQuestion =
-        time == null && (isAlarm || wantsReminder) || isTooLate;
+        time == null && (isAlarm || isEvent || wantsReminder) ||
+            isTooLate ||
+            // Half an hour before what?
+            lead != null && isLeadInDay(lead) && spoken.allDay;
     return Understanding(
       CreateItem(
         ItemDraft(
@@ -205,9 +232,10 @@ class _Parser {
       isSure: !hasNoName &&
           !isOpenQuestion &&
           !isAboutOld &&
-          !isSeveral &&
+          !spoken.isSeveral &&
+          !spoken.mayBeAlarm &&
           !spoken.isUnclear,
-      notice: isSeveral
+      notice: spoken.isSeveral
           ? 'AURA sets one alarm at a time. This is the first one.'
           : isTooLate
               ? noReminderToday
@@ -227,13 +255,23 @@ class _Parser {
     return null;
   }
 
-  static final _opening = caseless(r'^(?:(?:hey |hi |ok(?:ay)? )?aura\b[, ]*)?'
-      r'(?:please |can you |could you )*'
-      r'(?:remind me(?: to| about| that)?|'
+  static final _opening = caseless(r'^(?:can you |could you )*'
+      r'(?:remind me(?: please)?(?: to| about| that)?|'
+      r'(?:notify|alert) me(?: to| about| that)?|tell me to|'
       r"(?:(?:i|we) )?(?:need|have|want) to|i must|i'?ve (?:got )?to|don'?t forget to|"
       r'remember to|'
-      r'(?:add|create|make|new|set)(?: an?| the)?(?: new)? '
+      '$_add(?: an?| the)?(?: new)? '
       r'(?:task|reminder|event|to-?do)(?: to| for| about|:)?)\b[:, ]*');
+
+  static final _request = caseless('^$_add(?: an?| the)?(?: new)? '
+      r'(task|reminder|event|to-?do)\b');
+
+  static final _requestForDay = caseless('(${_request.pattern}) for '
+      '(?=(?:today|tomorrow|(?:this |next )?'
+      '(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b)');
+
+  static final _naming = caseless(r'^(?:called|named|titled|labell?ed|'
+      r'with (?:the |an? )?(?:name|title|label))(?: of)?\b[:, ]*(?=\S)');
 
   /// "Schedule a meeting" adds the meeting. "Book" is something to do.
   static final _scheduling = caseless('^(?:schedule|set up|add|create|'
@@ -247,7 +285,7 @@ class _Parser {
             'and|,)\\s*(?=$gap)');
     var title =
         text.replaceAll(caseless(r'\s+'), ' ').trim().replaceFirstMapped(
-            caseless(r'^(?:please )?(?:add|put) (.+) (?:to|on) my '
+            caseless(r'^(?:add|put) (.+) (?:to|on) my '
                 r'(?:to-?do |task |shopping )?(?:list|tasks)$'),
             (m) => m[1]!);
     for (var before = ''; before != title;) {
@@ -256,7 +294,8 @@ class _Parser {
           .replaceAll(joint, '')
           .replaceAll(caseless('$gap\\s*(?=$gap)'), '')
           .replaceFirst(
-              caseless('^[\\s$gap,.;:-]+(?:(?:and|to|for|at)\\b)?'), '')
+              caseless('^[\\s$gap,.;:-]+(?:(?:and|to|for|at|about|that)\\b)?'),
+              '')
           .replaceFirst(caseless('^(?:to|and) (?=\\w)'), '')
           .replaceFirst(_opening, '')
           .replaceFirst(_scheduling, '')

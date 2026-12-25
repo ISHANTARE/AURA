@@ -185,6 +185,15 @@ class SpokenTime {
       left = left.replaceAll(
           hasClock ? _howLong : caseless('${_howLong.pattern}|$_howManyDays'),
           'x');
+    } else {
+      // "The weekly review every Sunday" says the same twice.
+      final word = recurrence!.dayOfMonth != null
+          ? 'monthly'
+          : recurrence == Recurrence.daily
+              ? 'daily'
+              : 'weekly';
+      left =
+          left.replaceAll(caseless('\\b(?:$word|repeating|recurring)\\b'), 'x');
     }
     return _unread.hasMatch(left) ||
         time != null && _loose.hasMatch(left) ||
@@ -203,6 +212,12 @@ class SpokenTime {
       .replaceAllMapped(
           caseless(r'(?<=\bin )(?:(\d{1,2}) ?h ?)?(\d{1,3}) ?m\b'),
           (m) => '${m[1] == null ? '' : '${m[1]} hours '}${m[2]} minutes')
+      // "In 1h30" is a span, "at 18h30" a time.
+      .replaceAllMapped(
+          caseless(r'(?<=\b(?:in|for) )(\d{1,2}) ?h ?([0-5]\d)\b(?! ?m)'),
+          (m) => '${m[1]} hours ${m[2]} minutes')
+      .replaceAllMapped(
+          caseless(r'\b(\d{1,2})h([0-5]\d)\b'), (m) => '${m[1]}:${m[2]}')
       .replaceAllMapped(
           caseless(r'\b(\d{1,2}(?:\.\d)?) ?h\b'), (m) => '${m[1]} hours')
       .replaceAll(
@@ -244,7 +259,8 @@ class SpokenTime {
       '\\b(?:every|each) (?:\\d+|other|few|alternate|$_countWords|'
           '$_ordinalWords|(?:\\w+ )?$unit|$_parts|$_anyDay|$_months)\\b',
       '(?<!\\b(?:the|this|my|our|your) )'
-          '\\b(?:daily|(?:bi-?)?weekly|(?:bi-?)?monthly|yearly|annually)\\b',
+          '\\b(?:daily|(?:bi-?)?weekly|(?:bi-?)?monthly|yearly|annually|'
+          'hourly|nightly|quarterly|repeating|recurring)\\b',
       '\\b(?:once|twice|thrice|times) (?:a|an|every|per|in)\\b',
       '\\b(?:alternate days?|fortnight(?:ly)?|except (?:for |on )?$_anyDay)\\b',
       // Days
@@ -253,6 +269,8 @@ class SpokenTime {
       '\\b(?:last|past|previous|next|this|coming|mid|early|late)[ -]'
           '(?:$unit|$_parts|$_months)\\b',
       '\\b(?:end|start|beginning|middle) of\\b|\\b(?:eod|eow|eom)\\b',
+      '\\b(?:week|month|year)[ -]end\\b|\\b(?:working|business) days?\\b',
+      '\\bsame time\\b|\\bthis time (?:on|next|last)\\b',
       '\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:$_months)\\b',
       '\\b(?:$_months) (?:\\d{1,2}|$_ordinalWords)\\b',
       '\\b(?:in|by|before|until|till|from|since|of) (?:$_months)\\b',
@@ -279,7 +297,8 @@ class SpokenTime {
       '\\b(?:before|after|around) (?:lunch|dinner|breakfast|work|office|school|'
           'college|sunset|sunrise)\\b',
       // A word that led to something and now leads nowhere.
-      '\\b(?:not|last|except|than|or|between|since|mid|early|late)\\s*$gap',
+      '\\b(?:not|last|except|than|or|between|since|mid|early|late|every|each)'
+          '\\s*$gap',
     ].join('|'));
   }();
 
@@ -298,16 +317,28 @@ class SpokenTime {
     var rule = _repetition((p) => part = p);
     if (rule != null) rule = _withoutExceptions(rule);
     if (rule != null) _readLimit();
+    // "Twice daily": AURA reminds once a day.
+    if (_says('\\b(?:twice|thrice|times|\\d ?x) '
+        '(?:daily|weekly|monthly|every|each)\\b|'
+        '\\b(?:daily|every ?day|each day) '
+        '(?:twice|thrice|\\d ?x|$_countWords times)\\b')) {
+      _isGuess = true;
+    }
     final moment = _moment();
     var day = moment == null ? _day() : null;
     part ??= _part();
-    if (moment == null && day == null && _isToday) day = _inDays(0);
+    if (moment == null && _isToday) {
+      day ??= _inDays(0);
+      // "Watch Friday the 13th tonight"
+      if (day != _inDays(0)) _isGuess = true;
+    }
     if (rule != null && _isWeekly && day != null) {
       rule = Recurrence.weekly([day.weekday]);
     }
     final range = moment == null ? _range(part) : null;
-    final clock =
+    var clock =
         moment == null ? range?.$1 ?? _clock(part, day: day, rule: rule) : null;
+    if (clock != null && part == null) clock = _asNamed(clock);
     if (_isRepetitionAssumed && clock == null) _isGuess = true;
     // "Until 5" says when something ends, not when it is.
     if (range == null && _says(r'\b(?:until|till|til)\b')) _isGuess = true;
@@ -353,8 +384,8 @@ class SpokenTime {
   bool _isRepetitionAssumed = false;
 
   Recurrence? _repetition(void Function(String part) onPart) {
-    final part =
-        read('\\b(?:every|each) $_parts\\b', (m) => m[1]!.toLowerCase());
+    final part = read(
+        '\\b(?:every|each) (?:single )?$_parts\\b', (m) => m[1]!.toLowerCase());
     if (part != null) {
       onPart(part);
       return Recurrence.daily;
@@ -362,10 +393,13 @@ class SpokenTime {
     if (take('\\b(?:every ?(?:single )?day|each day|daily$_pause)\\b')) {
       return Recurrence.daily;
     }
-    if (take(r'\b(?:(?:on |every )(?:weekdays?|working days?)|weekdays)\b')) {
+    // "A weekday alarm"
+    final isKind = isAlarm ? '(?=\\s*$gap)' : '(?!)';
+    if (take('\\b(?:(?:on |every )(?:weekdays?|working days?)|weekdays|'
+        'weekday$isKind)\\b')) {
       return Recurrence.weekly([1, 2, 3, 4, 5]);
     }
-    if (take(r'\b(?:on (?:the )?weekends|every weekend)\b')) {
+    if (take('\\b(?:on (?:the )?weekends|every weekend|weekend$isKind)\\b')) {
       return Recurrence.weekly([6, 7]);
     }
     final span = read(
@@ -412,14 +446,23 @@ class SpokenTime {
           _isWeekly = true;
           if (!caseless('\\b$_anyDay\\b').hasMatch(rest)) _isGuess = true;
           return Recurrence.weekly([now.weekday]);
-        });
+        }) ??
+        _dailyHabit();
+  }
+
+  /// "Daily walk at 6". The daily report may be due only once.
+  Recurrence? _dailyHabit() {
+    if (!_says(r'^(?:my )?daily\b')) return null;
+    _isGuess = true;
+    return Recurrence.daily;
   }
 
   /// "Every day except Sunday".
   Recurrence? _withoutExceptions(Recurrence rule) {
     const name = '(?:(?:$_dayNames|$_shortDays)s?|weekends?|weekdays?)';
     final left = read(
-        '(?:,? ?)\\b(?:except|excluding|but not|not on|apart from|other than)'
+        '(?:,? ?)\\b(?:except|excluding|but(?: not)?|not on|apart from|other than|'
+        'besides|save|without)'
         '(?: for| on)?(?: the)? $name(?:(?:,? (?:and|or) |, ?| )$name)*\\b',
         (m) {
       final out = {
@@ -497,7 +540,9 @@ class SpokenTime {
     }
 
     return read(
-            "\\b(?:in|after|within) ($_span)\\b(?:(?:'s?)? time\\b)?", after) ??
+            '\\b(?:in|after|within) (?:about |around |roughly |exactly |just )?'
+            "($_span)\\b(?:(?:'s?)? time\\b| or so\\b)?",
+            after) ??
         read('\\b($_span) from now\\b', after);
   }
 
@@ -506,13 +551,63 @@ class SpokenTime {
     const start = '(?:(?:set|start|put)(?: me)?(?: an?| the)? )?';
     final span = read('\\b${start}timer (?:for |of )?($_span)\\b',
             (m) => _length(m[1]!)) ??
-        read('\\b$start($_span) timer\\b', (m) => _length(m[1]!)) ??
+        read('\\b$start($_span) (?:timer|alarm)\\b', (m) => _length(m[1]!)) ??
         // "A 10-minute timer"
-        read('\\b$start($_countWords)[ -](min(?:ute)?|hour) timer\\b',
+        read('\\b$start($_countWords)[ -](min(?:ute)?|hour) (?:timer|alarm)\\b',
             (m) => _length('${m[1]} ${m[2]}'));
     if (span == null) return false;
     time = now.add(span);
     hasClock = true;
+    return true;
+  }
+
+  /// "Set two alarms": AURA sets one at a time.
+  bool isSeveral = false;
+
+  /// "Wake me up", "set a gym alarm", "6 am alarm". What stands between the
+  /// verb and "alarm" stays in the sentence.
+  bool readAlarm() {
+    const set =
+        r'\b(?:i )?(?:set(?: ?up| me up)?|add|create|make|put|keep|need|'
+        r'want|schedule|give|start|ring)(?: me)?';
+    const which = '(?: an?| the| my| another| one(?: more)?)?'
+        '(?: new| early| quick| separate| second| one-time)?';
+    const time = '(?:\\d[\\w:.]*|[ap]\\.?m\\.?|early|tomorrow|daily|'
+        'every ?day|weekday|weekend|morning|afternoon|evening|night|$_anyDay)';
+    // "The fire alarm", "alarm system", "set the table before the alarm rings"
+    const end =
+        '\\balarm\\b(?=\\s*(?:\$|[,.!;:]|\\d|(?:for|at|to|on|in|by|every|each|'
+        'today|tomorrow|tonight|called|named|titled|labell?ed|with|after|'
+        'before|around|from|and|so|because|please|daily|weekdays|'
+        '$_anyDay|$_parts)\\b))';
+    if (_isDevice) return false;
+    isSeveral = take('$set(?: my| \\d| two| three| four| five| some| a few)?'
+        r'(?: new)? alarms\b');
+    return isAlarm = isSeveral ||
+        take('$set$which alarm(?: clock)?\\b(?! system)|'
+            r'\bwake me(?: up)?\b|\bget me up\b|'
+            r'\b(?:wake|get) up\b(?= (?:at|by|early|before|around|on|every|'
+            r'tomorrow)\b)|'
+            r'^(?:an? |my |the |new )?(?:wake[- ]?up )?alarm\b(?! (?:clock|system))') ||
+        _takeAround('$set(?: an?| the| my| another)?'
+            "((?: (?!to\\b|alarm)[\\w:.'-]+){1,3}) $end") ||
+        _takeAround('^(?:an? |my |the )?((?:$time ){1,4})$end');
+  }
+
+  /// A thing that makes a noise, not something AURA can set.
+  late final bool _isDevice = _says('\\b(?:fire|smoke|gas|car|bike|house|home|'
+      'door|burglar|security)[ -]alarms?\\b');
+
+  /// "Gym alarm at 6": perhaps an alarm, perhaps something to do.
+  bool get mayBeAlarm =>
+      !isAlarm && !_isDevice && _says(r'\balarm\b(?! (?:clock|system))');
+
+  /// Takes out the first match of [pattern], except for what its group holds.
+  bool _takeAround(String pattern) {
+    final match = caseless(pattern).firstMatch(rest);
+    if (match == null) return false;
+    rest = rest.replaceRange(
+        match.start, match.end, ' $gap ${match[1]!.trim()} $gap ');
     return true;
   }
 
@@ -564,7 +659,7 @@ class SpokenTime {
           _isGuess = true;
           return _inDays(2);
         }) ??
-        _date() ??
+        _weekdayAndDate() ??
         _weekdayAhead() ??
         read(r'\b(?:by )?next week\b', (_) {
           _isGuess = true;
@@ -616,8 +711,16 @@ class SpokenTime {
         read(
             "(?<!black |good |last |past |previous )\\b($_dayNames)\\b(?!'s)"
             '(?=\\s*(?:\$|[,.$gap]|at\\b|by\\b|from\\b|\\d|$_parts\\b))'
-            "|^($_dayNames)\\b(?!'s)",
+            "|(?:^|(?<=\\bremind me ))($_dayNames)\\b(?!'s)",
             (m) => ahead(m[1] ?? m[3]!)) ??
+        // "Call the bank Friday about the loan"
+        read(
+            '(?<!\\b(?:the|an?|black|good|last|past|previous) )'
+            '\\b($_dayNames)(?= (?:about|for)\\b)', (m) {
+          // "Plan Friday for the team"
+          if (!rest.substring(0, m.start).trim().contains(' ')) _isGuess = true;
+          return ahead(m[1]!);
+        }) ??
         // "Dentist mon 10am"
         read(
             "(?<!\\b(?:the|an?|my|he|she|it|we|they|i|last) )\\b($_shortDays)\\b"
@@ -638,6 +741,26 @@ class SpokenTime {
       if (!date.isBefore(dayOf(now))) return date;
     }
     return null;
+  }
+
+  /// "Friday the 13th", "Friday, 13 March". The two have to agree.
+  DateTime? _weekdayAndDate() {
+    DateTime? check(DateTime? date, String weekday) {
+      if (date?.weekday != _weekday(weekday)) _isGuess = true;
+      return date;
+    }
+
+    const lead = '(?:$_before|on |due |for |this )?';
+    final day = read(
+        '\\b$lead($_dayNames|$_shortDays),? (?:the )?$_ordinal\\b'
+        '(?! (?:of )?(?:$_months)\\b)',
+        (m) => check(_ahead(int.parse(m[2]!), null), m[1]!));
+    if (day != null) return day;
+    final date = _date();
+    if (date == null) return null;
+    read('\\b$lead($_dayNames|$_shortDays)\\b,?(?=\\s*$gap)',
+        (m) => check(date, m[1]!));
+    return date;
   }
 
   DateTime? _date() {
@@ -769,11 +892,24 @@ class SpokenTime {
     }
   }
 
+  /// "03:30" can also be typed for the afternoon.
+  _Clock? _on24Hours(int hour, int minute) {
+    if (minute > 59) return null;
+    if (!isAlarm && hour > 0 && (hour < 5 || _isWork && hour < 7)) {
+      _isGuess = true;
+    }
+    return _exact(hour, minute);
+  }
+
   _Clock? _clock(String? part, {DateTime? day, Recurrence? rule}) {
     _Clock? face(String hour, [String? minute, String? half]) =>
         _face(_number(hour), _number(minute ?? '0'), half, part);
 
-    final named = read('\\b$_before?(?:12 )?(?:noon|midday)\\b', (m) {
+    final named = (day == null
+            ? null
+            : read('\\b(?:$_before)?(?:this|the same|same) time\\b',
+                (_) => _exact(now.hour, now.minute))) ??
+        read('\\b$_before?(?:12 )?(?:noon|midday)\\b', (m) {
           _checkIsTime(m);
           return _exact(12);
         }) ??
@@ -814,7 +950,12 @@ class SpokenTime {
           return face(m[1]!, m[2] ?? m[3], m[4]);
         }) ??
         read('(?<![\\d:./])\\b$_before?(?:for )?(\\d{1,2}):(\\d{2})\\b(?!:)',
-            (m) => face(m[1]!, m[2])) ??
+            (m) {
+          // "06:30" is how a clock with 24 hours shows it.
+          return m[1]!.startsWith('0') && part == null && _mayBeMorning
+              ? _on24Hours(int.parse(m[1]!), int.parse(m[2]!))
+              : face(m[1]!, m[2]);
+        }) ??
         read("\\b$_before?$_hour o'clock\\b", (m) => face(m[1]!));
     if (sure != null) return sure;
 
@@ -879,7 +1020,15 @@ class SpokenTime {
       // "At 10 to 5" is ten minutes before.
       if (lead == 'at' && m[4] == null) _isGuess = true;
       final hasSign = m[4] != null || m[8] != null;
-      final hasMinutes = m[3] != null && m[7] != null;
+      final hasMinutes = m[3] != null || m[7] != null;
+      // "From room 10 to 11:30"
+      if (lead == null && hasMinutes && (m[3] == null || m[7] == null)) {
+        if (caseless(r'\bon$')
+            .hasMatch(rest.substring(0, m.start).trimRight())) {
+          return null;
+        }
+        if (m[5]!.length > 1 && !hasSign) _isGuess = true;
+      }
       if (!hasSign && !hasMinutes) {
         final isNextToDay =
             rest.substring(0, m.start).trimRight().endsWith(gap) &&
@@ -903,6 +1052,12 @@ class SpokenTime {
       }
       var start = _face(startHour, startMinute, m[4], part);
       if (start == null) return null;
+      if (!start.isExact && part == null) {
+        // "9:00-17:00" is written on a clock with 24 hours.
+        start = m[4] == null && (m[2]!.startsWith('0') || endHour > 12)
+            ? _on24Hours(startHour, startMinute) ?? start
+            : _asNamed(start);
+      }
       if (!start.isExact) {
         if (_isOpen(start.hour)) _isGuess = true;
         start = _usual(start);
@@ -952,6 +1107,28 @@ class SpokenTime {
   late final bool _isWork = _says(
       r'\b(?:class|exam|lecture|school|college|office|interview|meeting)\b');
   late final bool _isTravel = _says(r'\b(?:flight|train|bus|cab|taxi)\b');
+
+  static final _partInName = caseless(r'\b(morning|afternoon|evening|night)\b');
+
+  bool get _mayBeMorning =>
+      !_isEvening &&
+      const [null, 'morning']
+          .contains(_partInName.firstMatch(text)?[1]?.toLowerCase());
+
+  /// "Morning walk at 6", "take the night pill at 10": the name says which
+  /// half of the day is meant. In "print the morning report at 5" it does not.
+  _Clock _asNamed(_Clock clock) {
+    final word = _partInName.firstMatch(text);
+    if (word == null || clock.isExact) return clock;
+    final named =
+        _face(clock.hour, clock.minute, null, word[1]!.toLowerCase())!;
+    final isWhole = caseless(r'^(?:remind me (?:to|about|of|for) )?'
+            r'(?:(?:take|do|have|go (?:for|on)|start|attend|my|the|an?) )*$')
+        .hasMatch(text.substring(0, word.start));
+    if (isWhole || named.hour == _usual(clock).hour) return named;
+    _isGuess = true;
+    return clock;
+  }
 
   /// People do things at 7 in the morning and at 7 in the evening, and travel
   /// at any hour.

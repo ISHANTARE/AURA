@@ -133,7 +133,12 @@ Understanding understandAnswer(
 
   final date = field('date', _date);
   final clock = field('time', _time);
-  final repeat = string('repeat');
+  final repeat = switch (string('repeat')) { 'none' => null, final r => r };
+  // A note keeps none of this.
+  if (type == ItemType.note &&
+      (date != null || clock != null || repeat != null)) {
+    isOdd = true;
+  }
   DateTime? time;
   if (type != ItemType.note && (date != null || clock != null)) {
     final day = date ?? now;
@@ -147,14 +152,14 @@ Understanding understandAnswer(
   }
 
   Recurrence? recurrence;
-  if (repeat != null && repeat != 'none' && type != ItemType.note) {
+  if (repeat != null && type != ItemType.note) {
     final weekdays = _weekdays(answer['weekdays']);
     if (answer['weekdays'] != null && weekdays == null) isOdd = true;
     final monthDay = answer['month_day'];
     // "Every Monday" names no date: it starts on the next one.
     final hasNoStart = time == null;
     time ??= endOfDay(now);
-    if (hasNoStart &&
+    if (date == null &&
         (repeat == 'weekly' && weekdays == null ||
             repeat == 'monthly' && monthDay == null)) {
       isOdd = true;
@@ -209,9 +214,14 @@ Understanding understandAnswer(
   }
 
   // A reminder without a time would never come.
-  final wantsReminder = reminders.isNotEmpty ||
-      RegExp(r'\bremind\b', caseSensitive: false).hasMatch(text);
-  if (time == null && type != ItemType.note && wantsReminder) isOdd = true;
+  final wantsReminder = reminders.isNotEmpty || asksForReminder(text);
+  if (type == ItemType.note
+      ? reminders.isNotEmpty
+      : time == null && wantsReminder) {
+    isOdd = true;
+  }
+  // Half an hour before what?
+  if (allDay && reminders.any(isLeadInDay)) isOdd = true;
   final isTooLate = wantsReminder &&
       time != null &&
       allDay &&

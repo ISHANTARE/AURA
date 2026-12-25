@@ -43,6 +43,17 @@ class NotAnAction extends CaptureAction {
 const noReminderToday =
     'Choose a time. Without one, no reminder will come today.';
 
+/// Whether the user expects a reminder. One without a time would never come.
+bool asksForReminder(String text) => RegExp(
+        r'\bremind\b|\b(?:notify|alert) me\b|\btell me to\b|'
+        r'\b(?:set|add|create|make|schedule|give me)(?: up)?(?: an?| the)?'
+        r'(?: \w+)? reminder\b',
+        caseSensitive: false)
+    .hasMatch(text);
+
+/// Whether a reminder of [minutes] before needs a time of day to count from.
+bool isLeadInDay(int minutes) => minutes > 0 && minutes < 24 * 60;
+
 /// An action, and how far it can be trusted.
 class Understanding {
   const Understanding(this.action, {required this.isSure, this.notice});

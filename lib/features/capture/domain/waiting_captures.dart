@@ -2,7 +2,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/log.dart';
 import '../../../database/app_database.dart';
+import '../../items/domain/item_draft.dart';
 import '../../items/domain/item_service.dart';
+import '../../items/domain/item_time.dart';
 import '../data/ai_client.dart';
 import 'capture_action.dart';
 import 'capture_saver.dart';
@@ -85,7 +87,7 @@ class WaitingCaptures {
         final understood = await _read(capture.content, spokenAt);
         // The user may have sorted or removed it while the AI was reading.
         if (!await _queue.isClaimed(capture.id)) continue;
-        final saved = _isOver(understood)
+        final saved = _isOver(understood, spokenAt)
             ? null
             : await _saver.saveIfClear(understood, id: capture.id);
         if (saved == null) {
@@ -114,10 +116,24 @@ class WaitingCaptures {
     }
   }
 
-  /// "Wake me at 7", read at 8: the user has to say what they want now.
-  bool _isOver(Understanding understood) => switch (understood.action) {
-        CreateItem(:final draft) =>
-          draft.recurrence == null && !(draft.time?.isAfter(_now()) ?? true),
-        _ => false,
-      };
+  /// "Wake me at 7", read at 8: the user has to say what they want now. So
+  /// does who said "tomorrow", if the reminder of that day would have come by
+  /// now.
+  bool _isOver(Understanding understood, DateTime spokenAt) {
+    if (understood.action
+        case CreateItem(
+          draft: ItemDraft(
+            :final time?,
+            :final allDay,
+            recurrence: null,
+          )
+        )) {
+      final now = _now();
+      return !time.isAfter(now) ||
+          allDay &&
+              isTooLateToRemind(time, now) &&
+              !isTooLateToRemind(time, spokenAt);
+    }
+    return false;
+  }
 }

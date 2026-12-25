@@ -635,6 +635,48 @@ void main() {
       expect((await read(sync.id)).storedTime, DateTime(2027, 1, 4, 10));
     });
 
+    test('completing a repeating event completes the one that is over',
+        () async {
+      now = DateTime(2026, 12, 21, 8); // Monday
+      final sync = await service.create(ItemDraft(
+          type: ItemType.event,
+          title: 'Sync',
+          time: DateTime(2026, 12, 14, 10),
+          recurrence: Recurrence.weekly([1])));
+      now = DateTime(2026, 12, 24, 12);
+
+      await service.complete(sync.id);
+
+      expect((await read(sync.id)).storedTime, DateTime(2026, 12, 28, 10));
+      expect(await db.itemDao.watchCompletedOn(20261221).first, {sync.id});
+
+      now = DateTime(2026, 12, 28, 9);
+      await service.complete(sync.id);
+      expect((await read(sync.id)).storedTime, DateTime(2027, 1, 4, 10),
+          reason: 'the one of today may be done before its time');
+    });
+
+    test('what is done and gets a time ahead is open again', () async {
+      for (final type in [ItemType.task, ItemType.event]) {
+        final item = await service.create(ItemDraft(
+            type: type, title: 'Exam', time: DateTime(2026, 12, 24, 9)));
+        await service.complete(item.id);
+
+        final draft = ItemDraft.of(await read(item.id), reminders: const {0});
+        await service.edit(item.id, draft.copyWith(title: 'Maths exam'));
+        expect((await read(item.id)).isDone, isTrue);
+
+        await service.edit(
+            item.id, draft.copyWith(time: DateTime(2026, 12, 23, 9)));
+        expect((await read(item.id)).isDone, isTrue,
+            reason: 'a correction of the past');
+
+        await service.edit(
+            item.id, draft.copyWith(time: DateTime(2026, 12, 28, 10)));
+        expect((await read(item.id)).isOpen, isTrue);
+      }
+    });
+
     test('opening an older day does not bring back days that are done',
         () async {
       now = DateTime(2026, 12, 22, 8);
