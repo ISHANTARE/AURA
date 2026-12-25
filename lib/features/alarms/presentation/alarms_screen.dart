@@ -23,10 +23,7 @@ class AlarmsScreen extends ConsumerWidget {
         titleSpacing: Gaps.l,
         title: const Text('Alarms'),
         actions: [
-          IconButton(
-              tooltip: 'New alarm',
-              icon: const Icon(Icons.add),
-              onPressed: add),
+          IconAction('New alarm', Icons.add, onPressed: add),
         ],
       ),
       body: Live(ref.watch(itemsProvider), builder: (items) {

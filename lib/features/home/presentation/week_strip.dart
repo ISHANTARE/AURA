@@ -61,14 +61,14 @@ class WeekStrip extends StatelessWidget {
                 TextButton(
                     onPressed: () => onSelected(today),
                     child: const Text('Today')),
-              IconButton(
-                tooltip: 'A week earlier',
-                icon: const Icon(Icons.chevron_left),
+              IconAction(
+                'A week earlier',
+                Icons.chevron_left,
                 onPressed: () => onSelected(_plus(selected, -7)),
               ),
-              IconButton(
-                tooltip: 'A week later',
-                icon: const Icon(Icons.chevron_right),
+              IconAction(
+                'A week later',
+                Icons.chevron_right,
                 onPressed: () => onSelected(_plus(selected, 7)),
               ),
             ],

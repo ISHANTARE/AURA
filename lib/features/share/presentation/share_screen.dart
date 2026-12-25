@@ -244,10 +244,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     final content = _content;
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-            tooltip: 'Discard',
-            icon: const Icon(Icons.close),
-            onPressed: _close),
+        leading: IconAction('Discard', Icons.close, onPressed: _close),
         title: const Text('Save to AURA'),
         actions: [
           if (content != null && !content.isEmpty)

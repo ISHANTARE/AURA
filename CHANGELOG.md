@@ -9,7 +9,9 @@ Entries before 2.1.1 were rebuilt from git history in December 2026. No version 
 A rebuild of nearly the whole app on one tested core. Saved items, reminders and settings of older versions are taken over.
 
 ### Added
-- **Alarms ring.** With sound and vibration until Stop or Snooze, over the locked screen, also right after a restart and without the app. Each alarm can have its own sound (K-10, K-23).
+- **Alarms ring.** With sound and vibration until Stop or Snooze, over the locked screen, also right after a restart and without the app. Each alarm can have its own sound, and one that was interrupted goes on (K-10, K-23).
+- AURA says so, when something is saved or moved whose reminder will not come because its time has passed.
+- One day of something that repeats can be skipped.
 - Undo for everything that is saved, completed, moved or deleted (K-31, K-50, K-104).
 - Tasks can be typed in from anywhere, and everything about an item can be edited: time, end, repetition, reminders, priority, place, steps and files (K-35, K-108, K-109, K-110).
 - Workspaces can be renamed, coloured, archived and deleted (K-106).
@@ -21,6 +23,8 @@ A rebuild of nearly the whole app on one tested core. Saved items, reminders and
 
 ### Changed
 - One place decides about items, one plans all reminders, and Kotlin delivers them without the app (K-12 to K-22, K-60 to K-75, K-83, K-142).
+- Reminders follow the phone into another time zone. What was skipped on the way is delivered late, and says so.
+- Every date shows its weekday. Past events are listed apart from what is open in a workspace.
 - Sentences are read by a new reader. It invents nothing: if a word about time is left over, the user checks before it is saved (K-16, K-17, K-33, K-76).
 - The first start is three pages and can be finished with its buttons (K-38).
 - A capture without a connection is read at once if it names a time. Otherwise it waits, keeps the time at which it was said, and is never saved twice (K-29, K-30, K-52 to K-55).

@@ -299,9 +299,9 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                       hintText: 'Name of the model',
                       suffixIcon: provider == null
                           ? null
-                          : IconButton(
-                              tooltip: 'Suggested models',
-                              icon: const Icon(Icons.expand_more),
+                          : IconAction(
+                              'Suggested models',
+                              Icons.expand_more,
                               onPressed: _chooseModel,
                             ),
                     ),
@@ -318,11 +318,11 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                     enableSuggestions: false,
                     decoration: InputDecoration(
                       hintText: 'Paste your key',
-                      suffixIcon: IconButton(
-                        tooltip: _showKey ? 'Hide the key' : 'Show the key',
-                        icon: Icon(_showKey
+                      suffixIcon: IconAction(
+                        _showKey ? 'Hide the key' : 'Show the key',
+                        _showKey
                             ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
+                            : Icons.visibility_outlined,
                         onPressed: () => setState(() => _showKey = !_showKey),
                       ),
                     ),

@@ -22,7 +22,7 @@ class AppShell extends StatelessWidget {
             tooltip: 'Tell AURA',
             shape: const CircleBorder(),
             onPressed: () => showCaptureSheet(context),
-            child: const Icon(Icons.mic_none),
+            child: const Icon(Icons.mic_none, semanticLabel: 'Tell AURA'),
           ),
           bottomNavigationBar: MediaQuery.withClampedTextScaling(
             // A quarter of a narrow screen is not wide enough for larger names.

@@ -38,10 +38,7 @@ class WorkspacesScreen extends ConsumerWidget {
         titleSpacing: Gaps.l,
         title: const Text('Workspaces'),
         actions: [
-          IconButton(
-              tooltip: 'New workspace',
-              icon: const Icon(Icons.add),
-              onPressed: add),
+          IconAction('New workspace', Icons.add, onPressed: add),
         ],
       ),
       body: Live(ref.watch(workspacesProvider), builder: (workspaces) {
@@ -84,9 +81,9 @@ class WorkspacesScreen extends ConsumerWidget {
                     key: ValueKey(w.id),
                     leading: WorkspaceBadge.of(w),
                     title: Text(w.name),
-                    trailing: IconButton(
-                      tooltip: 'Bring back ${w.name}',
-                      icon: const Icon(Icons.unarchive_outlined),
+                    trailing: IconAction(
+                      'Bring back ${w.name}',
+                      Icons.unarchive_outlined,
                       onPressed: () => attempt(
                           context,
                           () => ref

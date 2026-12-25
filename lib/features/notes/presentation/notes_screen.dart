@@ -22,8 +22,7 @@ class NotesScreen extends ConsumerWidget {
         titleSpacing: Gaps.l,
         title: const Text('Notes'),
         actions: [
-          IconButton(
-              tooltip: 'New note', icon: const Icon(Icons.add), onPressed: add),
+          IconAction('New note', Icons.add, onPressed: add),
         ],
       ),
       body: Live(ref.watch(itemsProvider), builder: (items) {

@@ -526,9 +526,10 @@ class FormRow extends StatelessWidget {
               style: TextStyle(color: StatusColors.of(context).warning)),
       trailing: onClear == null
           ? null
-          : IconButton(
-              tooltip: 'Remove ${label.toLowerCase()}',
-              icon: const Icon(Icons.close, size: 20),
+          : IconAction(
+              'Remove ${label.toLowerCase()}',
+              Icons.close,
+              size: 20,
               onPressed: onClear,
             ),
       contentPadding:

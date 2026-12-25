@@ -468,9 +468,10 @@ class _StepsState extends ConsumerState<_Steps> {
                           decoration: TextDecoration.lineThrough)
                       : null,
                 ),
-                trailing: IconButton(
-                  tooltip: 'Delete ${step.title}',
-                  icon: const Icon(Icons.close, size: 20),
+                trailing: IconAction(
+                  'Delete ${step.title}',
+                  Icons.close,
+                  size: 20,
                   onPressed: () => deleteItem(context, ref, step),
                 ),
                 onTap: () => _rename(step),
@@ -489,9 +490,9 @@ class _StepsState extends ConsumerState<_Steps> {
                       contentPadding: const EdgeInsets.symmetric(vertical: 14),
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
-                      suffixIcon: IconButton(
-                        tooltip: 'Add step',
-                        icon: const Icon(Icons.add),
+                      suffixIcon: IconAction(
+                        'Add step',
+                        Icons.add,
                         onPressed: _add,
                       ),
                     ),

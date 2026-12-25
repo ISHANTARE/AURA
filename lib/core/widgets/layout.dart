@@ -57,6 +57,30 @@ Future<T?> showSheet<T>(
       ),
     );
 
+/// A button with only an icon. Its [name] appears on a long press, and a screen
+/// reader says it. Android needs it in both places.
+class IconAction extends StatelessWidget {
+  const IconAction(
+    this.name,
+    this.icon, {
+    super.key,
+    this.size,
+    required this.onPressed,
+  });
+
+  final String name;
+  final IconData icon;
+  final double? size;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: name,
+        icon: Icon(icon, size: size, semanticLabel: name),
+        onPressed: onPressed,
+      );
+}
+
 /// Closes a sheet, unless something in it wants to ask first.
 class SheetCloseButton extends StatelessWidget {
   const SheetCloseButton({super.key});
@@ -66,9 +90,9 @@ class SheetCloseButton extends StatelessWidget {
         alignment: Alignment.centerRight,
         child: Padding(
           padding: const EdgeInsets.only(top: Gaps.xs, right: Gaps.xs),
-          child: IconButton(
-            tooltip: 'Close',
-            icon: const Icon(Icons.close),
+          child: IconAction(
+            'Close',
+            Icons.close,
             onPressed: () => Navigator.maybePop(context),
           ),
         ),
@@ -91,7 +115,7 @@ class ActionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuButton<VoidCallback>(
         tooltip: tooltip,
-        icon: Icon(icon),
+        icon: Icon(icon, semanticLabel: tooltip),
         position: PopupMenuPosition.under,
         onSelected: (action) => action(),
         itemBuilder: (_) => [

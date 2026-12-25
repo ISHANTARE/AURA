@@ -57,9 +57,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   filled: false,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
-                  suffixIcon: IconButton(
-                    tooltip: 'Clear',
-                    icon: const Icon(Icons.close),
+                  suffixIcon: IconAction(
+                    'Clear',
+                    Icons.close,
                     onPressed: () {
                       _controller.clear();
                       _changed('');

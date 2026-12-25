@@ -51,22 +51,22 @@ class HomeScreen extends ConsumerWidget {
           child: Text(greeting(now.hour, name)),
         ),
         actions: [
-          IconButton(
-            tooltip: 'New task',
-            icon: const Icon(Icons.add),
+          IconAction(
+            'New task',
+            Icons.add,
             onPressed: () => context.push(Uri(path: '/new', queryParameters: {
               'type': 'task',
               if (!isToday) 'day': DateFormat('yyyy-MM-dd').format(day),
             }).toString()),
           ),
-          IconButton(
-            tooltip: 'Search',
-            icon: const Icon(Icons.search),
+          IconAction(
+            'Search',
+            Icons.search,
             onPressed: () => context.push('/search'),
           ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
+          IconAction(
+            'Settings',
+            Icons.settings_outlined,
             onPressed: () => context.push('/settings'),
           ),
         ],

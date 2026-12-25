@@ -6,6 +6,7 @@ import 'package:aura/features/items/domain/item_time.dart';
 import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:aura/features/workspaces/domain/workspace_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_phone.dart';
@@ -55,6 +56,23 @@ void main() {
         .add(id: 'q', text: 'Something said offline', spokenAt: today);
   }
 
+  // A tooltip is not enough: Android reads the label.
+  void expectNames(WidgetTester tester) {
+    final nameless = <String>[];
+    bool look(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (data.hasAction(SemanticsAction.tap) &&
+          '${data.label}${data.value}${data.hint}'.trim().isEmpty) {
+        nameless.add('${data.tooltip} ${data.rect}');
+      }
+      if (!node.mergeAllDescendantsIntoThisNode) node.visitChildren(look);
+      return true;
+    }
+
+    look(tester.getSemantics(find.byType(MaterialApp)));
+    expect(nameless, isEmpty, reason: 'a screen reader has no name for these');
+  }
+
   // Every screen, on a small phone with large text and on a tablet, in both
   // themes. Flutter reports any text or button that does not fit.
   for (final (name, size, scale, mode) in const [
@@ -63,7 +81,7 @@ void main() {
     ('phone on its side', Size(890, 411), 1.3, 'dark'),
     ('tablet', Size(1280, 800), 1.0, 'light'),
   ]) {
-    testWidgets('everything fits: $name', (tester) async {
+    testWidgets('everything fits and has a name: $name', (tester) async {
       // Say where it is while the page is still there.
       final report = FlutterError.onError;
       FlutterError.onError = (details) {
@@ -91,10 +109,12 @@ void main() {
       }
 
       Future<void> back() async {
+        expectNames(tester);
         await tester.binding.handlePopRoute();
         await settle(tester);
       }
 
+      expectNames(tester);
       await scroll();
       await tap(tester, 'Undated');
       await scroll();
@@ -102,6 +122,7 @@ void main() {
       for (final tab in ['Alarms', 'Workspaces', 'Notes']) {
         await tap(tester, tab);
         await scroll();
+        expectNames(tester);
         await tap(tester, find.byIcon(Icons.add));
         await scroll();
         await back();

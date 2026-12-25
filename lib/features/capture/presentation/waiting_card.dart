@@ -36,9 +36,10 @@ class WaitingCard extends ConsumerWidget {
                       'yourself',
                 _ => 'Waits for a connection',
               }),
-              trailing: IconButton(
-                tooltip: 'Delete “${capture.content}”',
-                icon: const Icon(Icons.close, size: 20),
+              trailing: IconAction(
+                'Delete “${capture.content}”',
+                Icons.close,
+                size: 20,
                 onPressed: () => changeWithUndo(context, 'Deleted',
                     () => ref.read(waitingCapturesProvider).remove(capture)),
               ),

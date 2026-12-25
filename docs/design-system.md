@@ -53,7 +53,7 @@ They are in [core/widgets](../lib/core/widgets/).
 
 1. Colours and text styles from the theme.
 2. A standard Material control where there is one. It brings names, states and sizes for screen readers.
-3. A tooltip on every button that has only an icon. It is also its spoken name.
+3. `IconAction` for a button that has only an icon. Its name is the tooltip and also the label, which Android needs. The layout test finds buttons without a name.
 4. Touch targets of 48 or more.
 5. State never by colour alone. "Late" is also written.
 6. Nothing works only by swiping or holding.
