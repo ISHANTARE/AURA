@@ -116,11 +116,12 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     final now = ref.read(nowProvider);
     final current = _draft.time;
     final first = current != null && current.isBefore(now) ? current : now;
+    final last = DateTime(now.year + 20, 12, 31);
     final day = await showDatePicker(
       context: context,
       initialDate: current ?? now,
       firstDate: dayOf(first),
-      lastDate: DateTime(now.year + 20, 12, 31),
+      lastDate: current != null && current.isAfter(last) ? current : last,
     );
     if (day == null) return;
     final time = current ?? endOfDay(day);
@@ -153,15 +154,21 @@ class _ItemFormState extends ConsumerState<ItemForm> {
 
   Future<void> _pickEnd() async {
     final start = _draft.time!;
+    final before = _draft.end;
     final picked = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(
-          _draft.end ?? start.add(const Duration(hours: 1))),
+      initialTime:
+          TimeOfDay.fromDateTime(before ?? start.add(const Duration(hours: 1))),
       helpText: 'Ends at',
     );
     if (picked == null) return;
-    var end = DateTime(
-        start.year, start.month, start.day, picked.hour, picked.minute);
+    // One that goes on for days keeps its last day.
+    final day =
+        before != null && before.difference(start) > const Duration(days: 1)
+            ? before
+            : start;
+    var end =
+        DateTime(day.year, day.month, day.day, picked.hour, picked.minute);
     if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
     _set(_draft.copyWith(end: end));
   }

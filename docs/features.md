@@ -34,7 +34,7 @@ Ticking a repeating task completes that day only. It cannot be ticked ahead here
 
 Title, notes, date, time, repetition, reminders, priority, workspace, steps and files on one page. Changes are saved as they are made. The kind can be changed, for example from a task into an event. If one tap changes more than it seems, such as the repetition together with the date, the page says so and offers Undo.
 
-If something should remind but its time has passed, the page and the message after saving say that no reminder will come.
+If something should remind but its time has passed, the page and the message after saving say that no reminder will come. The same goes for what is moved to today after its time.
 
 The menu offers Duplicate and Delete. For repeating items it also names the day that can be skipped, such as "Skip today" or "Skip Mon, 28 Dec".
 
@@ -51,6 +51,8 @@ All notes, the last changed one first.
 ## Workspaces
 
 Groups such as College, Work or Home, with a colour and an icon. A workspace can be edited, archived and brought back, with Undo. Deleting one asks what should happen to its items.
+
+Its page shows what is open, notes, past events and what is done. Events that are over do not count as open.
 
 ## Search
 

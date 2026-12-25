@@ -156,7 +156,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         ];
         final open = [
           for (final i in parts)
-            if (i.isOpen && i.type != ItemType.note) i,
+            if (i.isOpen && i.type != ItemType.note && !i.isOverAt(now)) i,
         ]..sort((a, b) {
             final first = a.timeAt(now), second = b.timeAt(now);
             if (first == null || second == null) {
@@ -165,6 +165,10 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
             return first.compareTo(second);
           });
         final notes = parts.where((i) => i.type == ItemType.note).toList();
+        final past = [
+          for (final i in parts)
+            if (i.isOpen && i.isOverAt(now)) i,
+        ]..sort((a, b) => b.storedTime!.compareTo(a.storedTime!));
         final done = [
           for (final i in parts)
             if (i.isDone && i.type != ItemType.note) i,
@@ -194,6 +198,13 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                 padding: const EdgeInsets.only(bottom: Gaps.s),
                 child: NoteCard(n, key: ValueKey(n.id)),
               ),
+          ],
+          if (past.isNotEmpty) ...[
+            const SectionTitle('Past'),
+            CardGroup(children: [
+              for (final i in past)
+                ItemTile(i, key: ValueKey(i.id), showWorkspace: false),
+            ]),
           ],
           if (done.isNotEmpty) ...[
             const SectionTitle('Done'),

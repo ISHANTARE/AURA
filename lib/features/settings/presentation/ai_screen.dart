@@ -33,7 +33,10 @@ class _AiScreenState extends ConsumerState<AiScreen> {
   String? _providerId;
   bool _showKey = false;
   bool _isBusy = false;
-  bool _isDirty = false;
+  final _resultKey = GlobalKey();
+
+  /// What the fields held when they were loaded or saved.
+  ({String? id, String address, String model, String key})? _saved;
 
   /// The key as it is stored for the current address.
   String _storedKey = '';
@@ -67,6 +70,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
       _address.text = settings.baseUrl;
       _model.text = settings.model;
       _key.text = _storedKey = settings.apiKey;
+      _saved = _fields;
     });
   }
 
@@ -76,10 +80,27 @@ class _AiScreenState extends ConsumerState<AiScreen> {
   bool get _hasOwnAddress =>
       _provider == null || AiProvider.isLocalAddress(_provider!.baseUrl);
 
-  void _changed() => setState(() {
-        _isDirty = true;
-        _result = null;
-      });
+  ({String? id, String address, String model, String key}) get _fields => (
+        id: _providerId,
+        address: _address.text,
+        model: _model.text,
+        key: _key.text,
+      );
+
+  void _changed() => setState(() => _result = null);
+
+  void _show(({bool worked, String text}) result) {
+    setState(() => _result = result);
+    // It appears below the button, which can be the last thing in sight.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final place = _resultKey.currentContext;
+      if (place != null && place.mounted) {
+        Scrollable.ensureVisible(place,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            duration: const Duration(milliseconds: 200));
+      }
+    });
+  }
 
   Future<void> _chooseProvider() async {
     final id = await chooseOne(
@@ -148,7 +169,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
     final problem = settings.addressProblem ??
         (settings.model.isEmpty ? 'Enter the name of the model.' : null);
     if (problem != null) {
-      setState(() => _result = (worked: false, text: problem));
+      _show((worked: false, text: problem));
       return false;
     }
     try {
@@ -160,11 +181,11 @@ class _AiScreenState extends ConsumerState<AiScreen> {
           baseUrl: settings.baseUrl,
           model: settings.model);
     } on SecretStoreException catch (e) {
-      if (mounted) setState(() => _result = (worked: false, text: '$e'));
+      if (mounted) _show((worked: false, text: '$e'));
       return false;
     }
     _storedKey = settings.apiKey;
-    if (mounted) setState(() => _isDirty = false);
+    if (mounted) setState(() => _saved = _fields);
     return true;
   }
 
@@ -197,7 +218,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
           result = (worked: false, text: 'Saved, but it does not work yet. $e');
         }
       }
-      if (mounted) setState(() => _result = result);
+      if (mounted) _show(result);
     }
     if (mounted) setState(() => _isBusy = false);
   }
@@ -210,7 +231,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
     final keyUrl = provider?.keyUrl;
     final isLocal = AiProvider.isLocalAddress(_address.text);
     return LeaveGuard(
-      isUnsaved: _isDirty,
+      isUnsaved: _saved != null && _fields != _saved,
       onLeave: () => confirm(context,
           title: 'Discard your changes?',
           text: 'The AI settings have not been saved.',
@@ -335,6 +356,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                 if (_result case final result?) ...[
                   const SizedBox(height: Gaps.m),
                   Semantics(
+                    key: _resultKey,
                     liveRegion: true,
                     child: Text(
                       result.text,

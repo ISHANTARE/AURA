@@ -1,5 +1,7 @@
 import 'package:aura/app.dart';
+import 'package:aura/features/capture/domain/capture_saver.dart';
 import 'package:aura/features/capture/presentation/capture_controller.dart';
+import 'package:aura/features/capture/presentation/capture_sheet.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
@@ -8,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_phone.dart';
+import '../helpers/items.dart';
 import '../helpers/run_app.dart';
 
 /// Walks through the whole app as a user does.
@@ -84,6 +87,22 @@ void main() {
     expect(await db.itemDao.getAllActive(), isEmpty);
     expect(find.text('Tap to check it'), findsOneWidget);
     await closeApp(tester);
+  });
+
+  testWidgets('the message about a capture says if no reminder will come',
+      (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      context = c;
+      return const SizedBox();
+    })));
+    final item = makeItem(
+        title: 'Buy milk',
+        time: DateTime.now().subtract(const Duration(minutes: 5)));
+    String message(Set<int> reminders) => savedMessage(
+        context, Saved(undo: null, item: item, reminders: reminders));
+    expect(message(const {0}), endsWith('no reminder will come.'));
+    expect(message(const {}), isNot(contains('reminder')));
   });
 
   testWidgets('without consent the microphone stays off', (tester) async {

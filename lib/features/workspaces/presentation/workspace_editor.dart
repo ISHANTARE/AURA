@@ -31,6 +31,7 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   late final _name = TextEditingController(text: widget.workspace?.name);
   late String _color = widget.workspace?.colorHex ?? workspaceColors.keys.first;
   late IconData _icon = widget.workspace?.icon ?? Icons.folder_outlined;
+  final _nameKey = GlobalKey();
   String? _problem;
   bool _isSaving = false;
 
@@ -62,6 +63,14 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
         setState(() => _problem = namesake.isArchived
             ? 'A workspace with this name is in the archive.'
             : 'You already have a workspace with this name.');
+        // On a small phone the field has been scrolled out of sight.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final field = _nameKey.currentContext;
+          if (field != null && field.mounted) {
+            Scrollable.ensureVisible(field,
+                duration: const Duration(milliseconds: 200));
+          }
+        });
         return null;
       }
       if (existing == null) {
@@ -113,6 +122,7 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
             const SizedBox(height: Gaps.l),
             Named(
               'Name',
+              key: _nameKey,
               child: TextField(
                 controller: _name,
                 autofocus: widget.workspace == null,

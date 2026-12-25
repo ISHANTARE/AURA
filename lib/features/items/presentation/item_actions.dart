@@ -87,23 +87,30 @@ Future<void> moveItems(
   final dao = ref.read(databaseProvider).itemDao;
   final text = context.timeText;
   final now = DateTime.now();
-  final label = text.day(day, now: now);
+  final before = <Item>[];
   return changeWithUndo(
     context,
-    'Moved to ${label.startsWith('To') ? label.toLowerCase() : label}',
-    () => ids.length == 1
-        ? service.moveToDay(ids.single, day)
-        : service.moveToToday(ids),
-    warning: () async {
+    'Moved to ${inSentence(text.day(day, now: now))}',
+    () async {
       for (final id in ids) {
-        final item = await dao.getById(id);
-        if (item == null) continue;
-        final reminders = (await dao.reminderMinutes(id).get()).toSet();
-        final problem = noReminderText(ItemDraft.of(item, reminders: reminders),
-            now: now, text: text);
-        if (problem != null) return problem;
+        if (await dao.getById(id) case final item?) before.add(item);
       }
-      return null;
+      return ids.length == 1
+          ? service.moveToDay(ids.single, day)
+          : service.moveToToday(ids);
+    },
+    warning: () async {
+      final moved = <({Item before, ItemDraft after})>[];
+      for (final old in before) {
+        final item = await dao.getById(old.id);
+        if (item == null) continue;
+        final reminders = await dao.reminderMinutes(old.id).get();
+        moved.add((
+          before: old,
+          after: ItemDraft.of(item, reminders: reminders.toSet()),
+        ));
+      }
+      return problemAfterMove(moved, now: now, text: text);
     },
   );
 }

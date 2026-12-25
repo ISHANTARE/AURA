@@ -68,7 +68,7 @@ void main() {
         '${'${day.month}'.padLeft(2, '0')}/${'${day.day}'.padLeft(2, '0')}/${day.year}');
     await tap(tester, 'OK');
     expect((await saved(db)).recurrence, Recurrence.weekly(const [2, 3, 5]));
-    expect(find.text('Repeats: Tue, Wed, Fri'), findsOneWidget);
+    expect(find.text('Repeats: Tue, Wed, Fri · Gym'), findsOneWidget);
     await tap(tester, 'Undo');
     final after = await saved(db);
     expect(after.recurrence, before.recurrence);
@@ -81,7 +81,7 @@ void main() {
     final before = await saved(db);
     await tap(tester, find.byTooltip('Remove date'));
     expect((await saved(db)).storedTime, isNull);
-    expect(find.text('Date and repetition removed'), findsOneWidget);
+    expect(find.text('Date and repetition removed · Gym'), findsOneWidget);
     await tap(tester, 'Undo');
     final after = await saved(db);
     expect(after.storedTime, before.storedTime);
@@ -141,6 +141,42 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('an end some days later is not cut by a look at it',
+      (tester) async {
+    final db = await open(
+        tester,
+        ItemDraft(
+            type: ItemType.event,
+            title: 'Fair',
+            time: inDays(1, 7),
+            end: inDays(3, 9)));
+    expect(find.textContaining(' 9:00 AM'), findsWidgets);
+    await tap(tester, 'Ends');
+    await tap(tester, 'OK');
+    await tester.pump(const Duration(seconds: 1));
+    expect((await saved(db)).storedEnd, inDays(3, 9));
+    // Another time stays on that day.
+    await tap(tester, 'Ends');
+    await tap(tester, 'PM');
+    await tap(tester, 'OK');
+    await tester.pump(const Duration(seconds: 1));
+    expect((await saved(db)).storedEnd, inDays(3, 21));
+    await closeApp(tester);
+  });
+
+  testWidgets('a date far ahead can be changed', (tester) async {
+    await open(
+        tester,
+        ItemDraft(
+            type: ItemType.task,
+            title: 'Open the time capsule',
+            time: DateTime(today.year + 60, 5, 5, 10)));
+    await tap(tester, 'Date');
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('a first date takes nothing away', (tester) async {
     await open(tester, const ItemDraft(type: ItemType.task, title: 'Call'));
     await tap(tester, 'Date');
@@ -150,7 +186,7 @@ void main() {
     await tap(tester, 'Time');
     await tap(tester, 'OK');
     await tap(tester, find.byTooltip('Remove time'));
-    expect(find.text('Time removed'), findsOneWidget);
+    expect(find.text('Time removed · Call'), findsOneWidget);
     // There is time to read the message and to reach the button.
     await tester.pump(const Duration(seconds: 6));
     await tap(tester, 'Undo');

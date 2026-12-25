@@ -366,6 +366,23 @@ void main() {
       await closeApp(tester);
     });
 
+    testWidgets('no way back is offered once more was typed', (tester) async {
+      phone.shared = {'text': 'You owe us 42'};
+      await openApp(tester, phone, app, prefs: {
+        'CAPTURE_CONSENT_GIVEN': true,
+        'LLM_BASE_URL': 'http://127.0.0.1:11434/v1',
+      }, overrides: [
+        captureReaderProvider.overrideWithValue(_Reader()),
+      ]);
+      await tap(tester, 'Fill in with AI');
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Pay 42');
+      await settle(tester);
+      expect(find.text('Undo'), findsNothing,
+          reason: 'it would remove the new title as well');
+      await closeApp(tester);
+    });
+
     testWidgets('the AI keeps what the user chose', (tester) async {
       phone.shared = {'text': 'You owe us 42'};
       final db = await openApp(tester, phone, app, prefs: {

@@ -39,6 +39,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   ItemDraft _draft = const ItemDraft(type: ItemType.note, title: '');
   bool _titleTouched = false;
   bool _isTouched = false;
+
+  /// The AI has changed the fields, and the user nothing since.
+  bool _wasFilledIn = false;
   bool _usesAi = false;
   bool _isBusy = false;
 
@@ -123,11 +126,16 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     setState(() => _draft = _draft.copyWith(title: title));
   }
 
-  void _change(ItemDraft draft) => setState(() {
-        if (draft.title != _draft.title) _titleTouched = true;
-        _isTouched = true;
-        _draft = draft;
-      });
+  void _change(ItemDraft draft) {
+    // "Undo" would take this change away as well.
+    if (_wasFilledIn) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    setState(() {
+      if (draft.title != _draft.title) _titleTouched = true;
+      _isTouched = true;
+      _wasFilledIn = false;
+      _draft = draft;
+    });
+  }
 
   Future<void> _fillIn() async {
     // The answer would overwrite what is typed while it is on its way.
@@ -162,7 +170,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
               before.priority == ItemPriority.medium ? null : before.priority,
           reminders: draft.reminders ?? before.reminders,
         );
-        _titleTouched = _isTouched = true;
+        _titleTouched = _isTouched = _wasFilledIn = true;
         showDone(context, 'Filled in. Please check it.', undo: () async {
           if (mounted) setState(() => _draft = before);
         });

@@ -196,6 +196,7 @@ Understanding understandAnswer(
     final day = endDay ?? time;
     end = DateTime(day.year, day.month, day.day, endClock.$1, endClock.$2);
     if (!end.isAfter(time)) end = end.add(const Duration(days: 1));
+    if (end.difference(time) > const Duration(days: 1)) end = null;
   }
 
   final hasMoreDays = end == null &&

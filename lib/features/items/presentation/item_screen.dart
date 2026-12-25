@@ -130,7 +130,10 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
 
   void _change(ItemDraft draft) {
     final before = _draft;
-    final message = _newPlan(before, draft);
+    final change = _newPlan(before, draft);
+    // The message is still there when another item is opened.
+    final name = draft.title.trim();
+    final message = change == null || name.isEmpty ? change : '$change · $name';
     final isTyping = _timer != null;
     _timer?.cancel();
     _timer = null;
@@ -144,13 +147,15 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     }
   }
 
-  /// What one tap has changed that takes more than one to put back.
+  /// What one tap has changed, if it takes more than one to put back.
   String? _newPlan(ItemDraft before, ItemDraft after) {
     if (after.type != before.type) {
       final label = after.type.label.toLowerCase();
       final steps = ref.read(_stepsProvider(widget.item.id)).valueOrNull;
-      return 'Now ${label.startsWith(RegExp('[aeiou]')) ? 'an' : 'a'} $label.'
-          '${before.type == ItemType.task && (steps?.isNotEmpty ?? false) ? ' Its steps are hidden until it is a task again.' : ''}';
+      final hidesSteps =
+          before.type == ItemType.task && (steps?.isNotEmpty ?? false);
+      return 'Now ${label.startsWith(RegExp('[aeiou]')) ? 'an' : 'a'} $label'
+          '${hidesSteps ? '. Its steps are hidden until it is a task again' : ''}';
     }
     if (before.time != null && after.time == null) {
       return before.recurrence == null

@@ -209,6 +209,32 @@ void main() {
       expect(trip.isSure, isFalse);
       expect(trip.notice, contains('one day'));
 
+      // Also with clock times. Only the first day would be shown.
+      final fair = read({
+        'action': 'event',
+        'title': 'Fair',
+        'date': '2027-06-12',
+        'time': '09:00',
+        'end_date': '2027-06-14',
+        'end_time': '17:00',
+        'sure': true,
+      });
+      expect((fair.action as CreateItem).draft.end, isNull);
+      expect(fair.isSure, isFalse);
+      expect(fair.notice, contains('one day'));
+
+      final party = read({
+        'action': 'event',
+        'title': 'Party',
+        'date': '2027-06-12',
+        'time': '20:00',
+        'end_date': '2027-06-13',
+        'end_time': '02:00',
+        'sure': true,
+      });
+      expect((party.action as CreateItem).draft.end, DateTime(2027, 6, 13, 2));
+      expect(party.isSure, isTrue);
+
       final exam = read({
         'action': 'event',
         'title': 'Exam',

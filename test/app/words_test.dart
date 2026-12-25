@@ -1,32 +1,15 @@
-import 'dart:io';
-
 import 'package:aura/app.dart';
+import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
+import 'package:aura/features/items/domain/item_time.dart';
 import 'package:aura/features/workspaces/domain/workspace_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_phone.dart';
+import '../helpers/roboto.dart';
 import '../helpers/run_app.dart';
-
-/// Loads the font of Android. The one that tests use by default draws every
-/// letter as a square, so no word would be as wide as on a phone.
-Future<void> loadRoboto() async {
-  final fonts = Directory('${Platform.environment['FLUTTER_ROOT']}'
-      '/bin/cache/artifacts/material_fonts');
-  final loader = FontLoader('Roboto');
-  for (final file in fonts.listSync().whereType<File>()) {
-    // The case of the names is not the same in every version of Flutter.
-    if (RegExp(r'roboto-(regular|medium|bold)\.ttf$', caseSensitive: false)
-        .hasMatch(file.path)) {
-      loader
-          .addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
-    }
-  }
-  await loader.load();
-}
 
 /// Flutter reports a button that does not fit, but not a word that is broken
 /// into two lines or cut off.
@@ -69,6 +52,27 @@ void main() {
       if (scale < 2) expect(linesOf(tester, 'Electronics'), 1);
       await tap(tester, find.byTooltip('Bring back Electronics'));
       expect(find.text('Archived'), findsNothing);
+      await closeApp(tester);
+    });
+  }
+
+  for (final size in const [Size(360, 740), Size(740, 360)]) {
+    testWidgets('a long message is not cut with large text, $size',
+        (tester) async {
+      final today = DateTime.now();
+      await openApp(tester, FakePhone(), const AuraApp(),
+          size: size, textScale: size.width > 500 ? 1.3 : 2, fill: (db) async {
+        await ItemService(db, onChanged: (_) async {}).create(ItemDraft(
+            type: ItemType.task,
+            title: 'Call the dentist about the invoice of November',
+            time: DateTime(today.year, today.month, today.day - 1)));
+      });
+      await tap(tester, 'Move to today');
+      final message = find.textContaining('Moved to today');
+      final text = tester.renderObject<RenderParagraph>(
+          find.descendant(of: message, matching: find.byType(RichText)));
+      expect(text.didExceedMaxLines, isFalse);
+      expect(tester.getTopLeft(find.byType(SnackBar)).dy, greaterThan(0));
       await closeApp(tester);
     });
   }

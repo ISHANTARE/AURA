@@ -64,6 +64,29 @@ String? noReminderText(
   return '$what has passed, so no reminder will come.';
 }
 
+/// What items lose that were [moved] to another day, or null.
+String? problemAfterMove(
+  List<({Item before, ItemDraft after})> moved, {
+  required DateTime now,
+  required TimeText text,
+}) {
+  final silent = moved.where((m) => m.after.isTooLateToRemind(now)).length;
+  if (moved case [final one]) {
+    final time = one.before.storedTime;
+    if (time == null || one.before.isAllDay || !one.after.allDay) {
+      return noReminderText(one.after, now: now, text: text);
+    }
+    return '${text.time(time)} has passed, so it has no time now'
+        '${silent == 0 ? '' : ' and no reminder will come'}.';
+  }
+  return switch (silent) {
+    0 => null,
+    1 => '1 of ${moved.length} gets no reminder, because its time has passed.',
+    _ => '${silent == moved.length ? 'They' : '$silent of ${moved.length}'} '
+        'get no reminder, because their times have passed.',
+  };
+}
+
 /// When the item is due, in a few words, or null if it has no time.
 String? whenLabel(Item item, {required DateTime now, required TimeText text}) {
   final time = item.timeAt(now);

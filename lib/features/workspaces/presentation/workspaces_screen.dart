@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
@@ -11,7 +12,10 @@ import 'workspace_editor.dart';
 import 'workspace_look.dart';
 
 final _openCountsProvider = StreamProvider.autoDispose<Map<String, int>>(
-    (ref) => ref.watch(databaseProvider).workspaceDao.watchOpenCounts());
+    (ref) => ref
+        .watch(databaseProvider)
+        .workspaceDao
+        .watchOpenCounts(ref.watch(nowProvider)));
 
 final _archivedProvider = StreamProvider.autoDispose<List<Workspace>>(
     (ref) => ref.watch(databaseProvider).workspaceDao.archived().watch());

@@ -172,6 +172,35 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a look at another AI service is not a change', (tester) async {
+    await open(tester, reader: _Reader());
+    await tap(tester, 'AI service');
+    for (final label in ['Another service', AiProvider.all.first.label]) {
+      await tap(tester, 'Service');
+      await tap(tester, label);
+    }
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Discard your changes?'), findsNothing);
+    expect(find.text('Save and test'), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('the result of the test is in sight', (tester) async {
+    await open(tester,
+        reader: _Reader()
+          ..problem = const AiException(AiProblem.settings,
+              'The service does not accept this key. Please check it.'));
+    tester.view.physicalSize = const Size(320, 568) * 3;
+    await settle(tester);
+    await tap(tester, 'AI service');
+    await tester.enterText(find.byType(TextField).last, 'test-key');
+    await tap(tester, 'Save and test');
+    expect(tester.getRect(find.textContaining('does not accept')).bottom,
+        lessThanOrEqualTo(568));
+    await closeApp(tester);
+  });
+
   testWidgets('the floating button needs permission first', (tester) async {
     phone.orbIsAllowed = false;
     await open(tester);

@@ -35,10 +35,13 @@ void _show(
   Future<void> Function()? undo,
 ) {
   final textScale = MediaQuery.textScalerOf(messenger.context).scale(1);
+  // Large text needs more lines, but not more than half of the screen.
+  final half = MediaQuery.sizeOf(messenger.context).height / 2;
+  final lines = (half / (20 * textScale)).floor().clamp(4, 8);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(message, maxLines: 4, overflow: TextOverflow.ellipsis),
+      content: Text(message, maxLines: lines, overflow: TextOverflow.ellipsis),
       // Flutter does not count large text here, and would squeeze the message
       // into a narrow column beside "Undo".
       actionOverflowThreshold: (.25 / textScale).clamp(0, 1),

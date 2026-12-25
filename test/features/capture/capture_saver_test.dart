@@ -38,6 +38,19 @@ void main() {
     expect(await db.itemDao.getAllActive(), isEmpty);
   });
 
+  test('knows whether a reminder was asked for', () async {
+    Future<Set<int>> remindersOf(Set<int>? chosen) async =>
+        (await saver.saveItem(ItemDraft(
+                type: ItemType.task,
+                title: 'Buy milk',
+                time: DateTime(2026, 12, 24, 17),
+                reminders: chosen)))
+            .reminders;
+    expect(await remindersOf(null), {0});
+    expect(await remindersOf(const {}), isEmpty);
+    expect(await remindersOf(const {30}), {30});
+  });
+
   test('puts it into the workspace that was named', () async {
     final college = await workspaces.create('College');
     final saved = await saver.saveIfClear(milk(workspace: 'college'));

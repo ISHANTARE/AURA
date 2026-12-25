@@ -7,20 +7,33 @@ import 'capture_action.dart';
 
 /// What a capture changed, and how to take it back.
 class Saved {
-  const Saved({required this.undo, this.item, this.workspaceId, this.message});
+  const Saved({
+    required this.undo,
+    this.item,
+    this.reminders = const {},
+    this.workspaceId,
+    this.message,
+  });
 
   /// Null if nothing has changed.
   final Undo? undo;
 
   /// The item that was created, if one was.
   final Item? item;
+
+  /// How many minutes before its time it reminds.
+  final Set<int> reminders;
   final String? workspaceId;
 
   /// What happened, if no item was created.
   final String? message;
 
-  Saved withUndo(Undo undo) =>
-      Saved(undo: undo, item: item, workspaceId: workspaceId, message: message);
+  Saved withUndo(Undo undo) => Saved(
+      undo: undo,
+      item: item,
+      reminders: reminders,
+      workspaceId: workspaceId,
+      message: message);
 }
 
 /// Carries out what a capture asked for.
@@ -43,16 +56,18 @@ class CaptureSaver {
     final workspace = name == null ? null : await _workspaces.find(name);
     if (name != null && workspace == null) return null;
     final existing = id == null ? null : await _db.itemDao.getById(id);
-    if (existing != null) {
-      return Saved(item: existing, undo: () => _items.undoCreate(existing.id));
-    }
+    if (existing != null) return _saved(existing);
     return saveItem(action.draft.copyWith(workspaceId: workspace?.id), id: id);
   }
 
-  Future<Saved> saveItem(ItemDraft draft, {String? id}) async {
-    final item = await _items.create(draft, id: id);
-    return Saved(item: item, undo: () => _items.undoCreate(item.id));
-  }
+  Future<Saved> saveItem(ItemDraft draft, {String? id}) async =>
+      _saved(await _items.create(draft, id: id));
+
+  Future<Saved> _saved(Item item) async => Saved(
+        item: item,
+        reminders: (await _db.itemDao.reminderMinutes(item.id).get()).toSet(),
+        undo: () => _items.undoCreate(item.id),
+      );
 
   /// Saves what the user has checked, in a [newWorkspace] if they want one.
   Future<Saved> saveReviewed(

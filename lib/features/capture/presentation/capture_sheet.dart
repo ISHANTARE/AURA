@@ -10,6 +10,7 @@ import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
+import '../../items/domain/item_draft.dart';
 import '../../items/domain/item_service.dart';
 import '../../items/presentation/item_look.dart';
 import '../../reminders/presentation/notification_question.dart';
@@ -57,12 +58,16 @@ Future<void> showCaptureSheet(BuildContext context,
   showDone(context, savedMessage(context, saved), undo: saved.undo);
 }
 
-/// "Saved: Buy milk, tomorrow at 17:00".
+/// "Saved: Buy milk · Tomorrow, 17:00".
 String savedMessage(BuildContext context, Saved saved) {
   final item = saved.item;
   if (item == null) return saved.message ?? 'Done';
-  final when = whenLabel(item, now: DateTime.now(), text: context.timeText);
-  return 'Saved: ${item.title}${when == null ? '' : ' · $when'}';
+  final (now, text) = (DateTime.now(), context.timeText);
+  final when = whenLabel(item, now: now, text: text);
+  final problem = noReminderText(ItemDraft.of(item, reminders: saved.reminders),
+      now: now, text: text);
+  return 'Saved: ${item.title}${when == null ? '' : ' · $when'}'
+      '${problem == null ? '' : '. $problem'}';
 }
 
 /// Speak or type, and see what AURA made of it.

@@ -33,9 +33,11 @@ class WorkspaceDao extends DatabaseAccessor<AppDatabase>
       (select(workspaces)..where((w) => w.id.equals(id) & w.deletedAt.isNull()))
           .watchSingleOrNull();
 
-  /// Open items per workspace, without notes, alarms and subtasks.
-  Stream<Map<String, int>> watchOpenCounts() {
+  /// Open items per workspace, without notes, alarms and subtasks, and without
+  /// events that are over at [now].
+  Stream<Map<String, int>> watchOpenCounts(DateTime now) {
     final count = items.id.count();
+    final end = coalesce([items.endTime, items.startTime]);
     return (selectOnly(items)
           ..addColumns([items.workspaceId, count])
           ..where(items.deletedAt.isNull() &
@@ -43,7 +45,10 @@ class WorkspaceDao extends DatabaseAccessor<AppDatabase>
               items.parentId.isNull() &
               items.status.equals('pending') &
               items.category.isNotValue('alarm') &
-              items.kind.isNotValue('note'))
+              items.kind.isNotValue('note') &
+              (items.startTime.isNull() |
+                  items.isRecurring |
+                  end.isBiggerOrEqualValue(now.millisecondsSinceEpoch)))
           ..groupBy([items.workspaceId]))
         .watch()
         .map((rows) => {

@@ -57,7 +57,7 @@ They are in [core/widgets](../lib/core/widgets/).
 4. Touch targets of 48 or more.
 5. State never by colour alone. "Late" is also written.
 6. Nothing works only by swiping or holding.
-7. Add the screen to [layout_test.dart](../test/app/layout_test.dart). It opens every page on a small phone, with double text size, in landscape and on a tablet, and fails if something does not fit. [words_test.dart](../test/app/words_test.dart) uses the real font and finds words that are cut or broken.
+7. Add the screen to [layout_test.dart](../test/app/layout_test.dart). It opens every page on a small phone, with double text size, in landscape and on a tablet, and fails if something does not fit. [words_test.dart](../test/app/words_test.dart) uses the real font and finds words and messages that are cut or broken.
 
 ## Words
 

@@ -155,6 +155,12 @@ class ItemTile extends ConsumerWidget {
     final end = item.storedEnd;
     final start = item.storedTime;
     if (end == null || start == null) return text.time(time);
-    return '${text.time(time)} – ${text.time(time.add(end.difference(start)))}';
+    final length = end.difference(start);
+    final until = time.add(length);
+    // From a backup, or made by an older version.
+    final lastDay = length > const Duration(days: 1)
+        ? '${text.day(until, now: ref.watch(nowProvider))}, '
+        : '';
+    return '${text.time(time)} – $lastDay${text.time(until)}';
   }
 }
