@@ -42,7 +42,7 @@ void _show(
       // Flutter does not count large text here, and would squeeze the message
       // into a narrow column beside "Undo".
       actionOverflowThreshold: (.25 / textScale).clamp(0, 1),
-      duration: const Duration(seconds: 5),
+      duration: Duration(seconds: undo == null ? 5 : 8),
       action: undo == null
           ? null
           : SnackBarAction(

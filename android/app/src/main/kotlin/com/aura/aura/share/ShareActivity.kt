@@ -24,8 +24,6 @@ class ShareActivity : AuraActivity() {
 
     override fun getBackgroundMode() = BackgroundMode.opaque
 
-    override fun shouldDestroyEngineWithHost() = true
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         content = SharedContent(applicationContext, intent)

@@ -11,8 +11,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
-import android.util.Log
 import com.aura.aura.MainActivity
+import com.aura.aura.logFailure
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -198,7 +198,7 @@ class AlertScheduler(context: Context) {
                 else -> notifier.show(alert, isLate)
             }
         } catch (e: RuntimeException) {
-            Log.e(TAG, "Could not deliver ${alert.id}", e)
+            logFailure(TAG, "Could not deliver ${alert.id}", e)
         }
         if (alert.kind == AlertKind.REMINDER && alert.itemId != null && isQuiet()) {
             store.quietItems += alert.itemId
@@ -245,7 +245,7 @@ class AlertScheduler(context: Context) {
         try {
             if (canBeExact()) return set()
         } catch (e: SecurityException) {
-            Log.w(TAG, "The permission was withdrawn a moment ago", e)
+            logFailure(TAG, "The permission was withdrawn a moment ago", e)
         }
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
     }

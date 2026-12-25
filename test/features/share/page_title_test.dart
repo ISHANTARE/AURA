@@ -37,6 +37,34 @@ void main() {
         isNull);
   });
 
+  test('no page is opened without encryption', () async {
+    final asked = <String>[];
+    Future<String?> of(String link, Map<String, String> redirects) => PageTitle(
+        newClient: () => MockClient((request) async {
+              asked.add('${request.url}');
+              final to = redirects['${request.url}'];
+              return to == null
+                  ? http.Response('<title>Hi</title>', 200,
+                      headers: {'content-type': 'text/html'})
+                  : http.Response('', 301, headers: {'location': to});
+            })).of(Uri.parse(link));
+
+    expect(await of('http://a.org/x', {}), 'Hi');
+    expect(asked, ['https://a.org/x']);
+
+    asked.clear();
+    expect(await of('https://a.org/x', {'https://a.org/x': '/y'}), 'Hi');
+    expect(asked, ['https://a.org/x', 'https://a.org/y']);
+
+    asked.clear();
+    expect(await of('https://a.org', {'https://a.org': 'http://b.org'}), 'Hi');
+    expect(asked, ['https://a.org', 'https://b.org']);
+
+    asked.clear();
+    expect(await of('https://a.org/', {'https://a.org/': '/'}), isNull);
+    expect(asked.length, lessThan(10));
+  });
+
   test('does not load a huge page to its end', () async {
     final page = '<title>Top</title>${'x' * 600000}<meta property="og:title" '
         'content="Bottom">';

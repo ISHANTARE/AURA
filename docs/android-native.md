@@ -21,7 +21,7 @@ Kotlin code in [android/app/src/main/kotlin/com/aura/aura](../android/app/src/ma
 | `CaptureTileService` | The Quick Settings tile |
 | `SpeechChannel` | The phone's speech service |
 | **`share/`** | |
-| `ShareActivity`, `SharedContent` | What another app shared. Files are copied first |
+| `ShareActivity`, `SharedContent` | What another app shared. Files are copied first. Each share opens a page of its own, or Android would only show an earlier one again. A page left open stays in the list of recent apps |
 
 How alerts work is in [reminders-and-notifications.md](reminders-and-notifications.md).
 
@@ -41,7 +41,7 @@ How alerts work is in [reminders-and-notifications.md](reminders-and-notificatio
 | Permission | Why |
 |---|---|
 | `RECORD_AUDIO` | Speaking |
-| `INTERNET` | AI provider, title of a shared link |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | AI provider, title of a shared link. The second one comes from `connectivity_plus` |
 | `POST_NOTIFICATIONS` | Reminders and alarms |
 | `SCHEDULE_EXACT_ALARM` | The right minute |
 | `USE_FULL_SCREEN_INTENT` | An alarm over the locked screen |
@@ -49,6 +49,7 @@ How alerts work is in [reminders-and-notifications.md](reminders-and-notificatio
 | `WAKE_LOCK`, `VIBRATE` | Ringing |
 | `RECEIVE_BOOT_COMPLETED` | Alerts and the floating button after a restart |
 | `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE_SPECIAL_USE` | The floating button |
+| `FOREGROUND_SERVICE` | Both services |
 
 `USE_EXACT_ALARM` is left out on purpose. Google Play allows it only to apps whose main purpose is an alarm, a timer or a calendar.
 

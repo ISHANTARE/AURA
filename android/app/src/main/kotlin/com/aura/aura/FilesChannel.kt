@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
-import android.util.Log
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -133,7 +132,7 @@ fun discardUnfinished(resolver: ContentResolver, file: Uri, whole: ByteArray = B
         }
     } catch (e: Exception) {
         // Whatever the app that keeps the file does wrong.
-        Log.w("FilesChannel", "The unfinished file stays", e)
+        logFailure("FilesChannel", "The unfinished file stays", e)
     }
 }
 

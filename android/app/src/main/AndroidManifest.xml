@@ -74,7 +74,7 @@
         <activity
             android:name=".share.ShareActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-            android:excludeFromRecents="true"
+            android:documentLaunchMode="always"
             android:exported="true"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"

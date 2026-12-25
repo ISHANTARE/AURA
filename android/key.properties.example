@@ -3,17 +3,19 @@
 # Copy this file to android/key.properties and fill in your values.
 # key.properties is in .gitignore — NEVER commit it.
 #
-# To generate a keystore (run once, store the .jks file somewhere safe outside the repo):
+# To make a key (once), first create a folder outside this repository, such as
+# C:/keys. Then run this line. It works in PowerShell and in other shells:
 #
-#   keytool -genkey -v \
-#     -keystore ~/.keystores/aura-release.jks \
-#     -alias aura \
-#     -keyalg RSA \
-#     -keysize 4096 \
-#     -validity 10000
+#   keytool -genkeypair -v -keystore C:/keys/aura-release.jks -alias aura -keyalg RSA -keysize 4096 -validity 10000
+#
+# Keep a copy of the .jks file and of the password somewhere safe.
+#
+# In this file a backslash has a special meaning. Write paths with forward
+# slashes, and a backslash in a password twice. If keytool asked for only one
+# password, use it for both entries.
 #
 storePassword=<your-keystore-password>
 keyPassword=<your-key-password>
 keyAlias=aura
-storeFile=<absolute-path-to-aura-release.jks>
+storeFile=C:/keys/aura-release.jks
 

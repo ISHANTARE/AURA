@@ -19,11 +19,11 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
-import android.util.Log
 import com.aura.aura.R
 import com.aura.aura.capture.OrbService
-import org.json.JSONObject
+import com.aura.aura.logFailure
 import java.io.IOException
+import org.json.JSONObject
 
 /** Rings and vibrates until the user presses Stop or Snooze. */
 class AlarmRingService : Service() {
@@ -106,7 +106,7 @@ class AlarmRingService : Service() {
                 startForeground(NOTIFICATION, notification)
             }
         } catch (e: RuntimeException) {
-            Log.w(TAG, "Android refused the ringing service", e)
+            logFailure(TAG, "Android refused the ringing service", e)
             AlertNotifier(this).ringWithoutService(alert)
             stopRinging()
             return
@@ -156,10 +156,10 @@ class AlarmRingService : Service() {
                 candidate.start()
                 return
             } catch (e: IOException) {
-                Log.w(TAG, "Cannot play $uri", e)
+                logFailure(TAG, "Cannot play a sound", e)
             } catch (e: RuntimeException) {
                 // A sound on an SD card, or one that was deleted.
-                Log.w(TAG, "Cannot play $uri", e)
+                logFailure(TAG, "Cannot play a sound", e)
             }
             player = null
             candidate.release()
@@ -278,7 +278,7 @@ class AlarmRingService : Service() {
                 context.startForegroundService(intent(context, RING, alert)) != null
             } catch (e: IllegalStateException) {
                 // Not allowed from the background without exact alarms.
-                Log.w(TAG, "Android refused to start the ringing service", e)
+                logFailure(TAG, "Android refused to start the ringing service", e)
                 false
             }
         }

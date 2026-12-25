@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/features/capture/presentation/capture_controller.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
@@ -156,6 +157,24 @@ void main() {
     await tap(tester, 'Not now');
     expect(find.textContaining('Asha'), findsOneWidget);
     expect(find.textContaining('Rao'), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('the microphone is asked for right after its explanation',
+      (tester) async {
+    var asked = 0;
+    await openApp(tester, phone, const AuraApp(), prefs: {}, overrides: [
+      microphoneProvider.overrideWithValue(() async {
+        asked++;
+        return false;
+      }),
+    ]);
+    await tap(tester, 'Continue');
+    await tap(tester, 'Continue');
+    expect(asked, 0);
+    await tap(tester, 'Agree and start');
+    expect(asked, 1);
+    expect(find.text('Nothing planned today'), findsOneWidget);
     await closeApp(tester);
   });
 }

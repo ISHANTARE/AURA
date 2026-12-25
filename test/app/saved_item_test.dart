@@ -88,6 +88,23 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a first date takes nothing away', (tester) async {
+    await open(tester, const ItemDraft(type: ItemType.task, title: 'Call'));
+    await tap(tester, 'Date');
+    await tap(tester, 'OK');
+    expect(find.text('Undo'), findsNothing);
+    // The time of a day is something that can be missed.
+    await tap(tester, 'Time');
+    await tap(tester, 'OK');
+    await tap(tester, find.byTooltip('Remove time'));
+    expect(find.text('Time removed'), findsOneWidget);
+    // There is time to read the message and to reach the button.
+    await tester.pump(const Duration(seconds: 6));
+    await tap(tester, 'Undo');
+    expect(find.byTooltip('Remove time'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('undoing a new type keeps what was changed since',
       (tester) async {
     final db = await open(

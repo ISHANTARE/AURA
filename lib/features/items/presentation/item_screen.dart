@@ -155,7 +155,9 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
         final rule => 'Repeats: ${rule.label}',
       };
     }
-    return after.allDay && !before.allDay ? 'Time removed' : null;
+    return before.time != null && !before.allDay && after.allDay
+        ? 'Time removed'
+        : null;
   }
 
   Future<void> _offerWayBack(ItemDraft before, String message) async {

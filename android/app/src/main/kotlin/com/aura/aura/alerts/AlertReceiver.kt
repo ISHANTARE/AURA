@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.aura.aura.logFailure
 import org.json.JSONObject
 
 /** Alerts that are due, and buttons on their notifications. */
@@ -89,7 +90,7 @@ fun BroadcastReceiver.runAsync(work: () -> Boolean) {
         val planAgain = try {
             work()
         } catch (e: RuntimeException) {
-            android.util.Log.e("AlertReceiver", "Alert failed", e)
+            logFailure("AlertReceiver", "Alert failed", e)
             false
         }
         if (!planAgain) {

@@ -27,7 +27,9 @@ Android keeps other apps out of this data. The database is not encrypted separat
 
 ## Voice and AI
 
-AURA asks for your agreement the first time you use the microphone button or "Fill in with AI". Until you agree, the microphone stays off and nothing is sent to an AI service. What you type is then read on your phone only. You can change your mind at any time in Settings, with "Process my words".
+AURA asks for your agreement at the first start, and again when you first use the microphone button if you have not agreed by then. Until you agree, the microphone stays off and none of your words are sent to an AI service. What you type is then read on your phone only. You can change your mind at any time in Settings, with "Process my words".
+
+When you save the key of an AI service, AURA tests it with a fixed question that holds nothing of yours.
 
 ### Your voice
 
@@ -53,7 +55,7 @@ You can also use an AI model on your own computer. The text then goes to that co
 
 - Text in pictures is recognised on your phone. The pictures are not uploaded.
 - Shared files are copied into AURA's private storage.
-- If you share a link and nothing else, AURA opens that page once to read its title. The website sees your internet address, as it does with a browser.
+- If you share a link and nothing else, AURA opens that page once, with encryption, to read its title. The website sees your internet address, as it does with a browser.
 
 ## Google components
 

@@ -25,10 +25,13 @@ class PageTitle {
   }
 
   /// The title, or null if the page has none or does not answer.
+  ///
+  /// Every page is opened with encryption, also if the link says `http`.
   Future<String?> of(Uri link) async {
     final client = newClient();
     try {
-      return await _load(client, link).timeout(_timeout);
+      return await _load(client, link.replace(scheme: 'https'))
+          .timeout(_timeout);
     } catch (e) {
       logFailure('No page title', e);
       return null;
@@ -37,10 +40,19 @@ class PageTitle {
     }
   }
 
-  Future<String?> _load(http.Client client, Uri link) async {
+  Future<String?> _load(http.Client client, Uri link, [int moves = 0]) async {
+    // Follows a page that has moved by itself, because the new address could
+    // be one without encryption.
     final response = await client.send(http.Request('GET', link)
+      ..followRedirects = false
       ..headers['Accept'] = 'text/html'
       ..headers['User-Agent'] = 'Mozilla/5.0 (Android) AURA');
+    final newAddress = response.headers['location'];
+    if (response.statusCode ~/ 100 == 3 && newAddress != null) {
+      if (moves == 5) return null;
+      final next = link.resolve(newAddress).replace(scheme: 'https');
+      return _load(client, next, moves + 1);
+    }
     final type = response.headers['content-type'] ?? '';
     if (response.statusCode != 200 || !type.contains('html')) return null;
     final bytes = <int>[];

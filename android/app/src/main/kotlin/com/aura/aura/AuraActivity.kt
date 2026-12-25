@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import android.widget.Toast
 import com.aura.aura.alerts.AlertsChannel
 import com.aura.aura.capture.OrbChannel
@@ -41,6 +40,7 @@ abstract class AuraActivity : FlutterActivity() {
     override fun getCachedEngineId(): String? = null
     override fun getCachedEngineGroupId(): String? = null
     override fun getDartEntrypointArgs(): List<String>? = null
+    override fun shouldDestroyEngineWithHost() = true
     override fun getFlutterShellArgs(): FlutterShellArgs {
         val isDebug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         // "flutter run" needs them.
@@ -101,7 +101,7 @@ abstract class AuraActivity : FlutterActivity() {
             this.onResult = null
             false
         } catch (e: SecurityException) {
-            Log.w(TAG, "Another app refused to open", e)
+            logFailure(TAG, "Another app refused to open", e)
             this.onResult = null
             false
         }

@@ -47,7 +47,7 @@ Every step raises a number. An answer that belongs to an older number is ignored
 
 ## Consent
 
-The first use of the microphone button explains that the voice goes to the phone's speech service and the words to the chosen AI service. Only "Agree and speak" counts as a yes. Without it, the microphone stays off, nothing is sent, and typed text is read on the phone.
+The first start explains that the voice goes to the phone's speech service and the words to the chosen AI service. If the user does not agree there, the first use of the microphone button explains it again. Only "Agree and start" or "Agree and speak" counts as a yes, and Android's request for the microphone comes right after it. Without it, the microphone stays off, none of the words are sent, and typed text is read on the phone.
 
 The text and the answer are in [capture_consent.dart](../lib/features/capture/domain/capture_consent.dart). It has to say the same as the [privacy policy](../PRIVACY_POLICY.md). **If it ever covers more, use a new storage key,** so that everyone is asked again.
 
@@ -135,7 +135,7 @@ An engine claims a capture before it reads it, so that two cannot save the same 
 | Shared | Result |
 |---|---|
 | Text | In the notes |
-| A link and nothing else | The title of the page is looked up. Only the first 256 KB are read |
+| A link and nothing else | The title of the page is looked up, always over `https`. Only the first 256 KB are read |
 | Pictures | Attached. Their text is recognised on the phone and added to the notes. Latin letters only |
 | Other files | Attached |
 

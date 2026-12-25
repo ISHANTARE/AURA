@@ -2,8 +2,8 @@ package com.aura.aura.alerts
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
 import androidx.core.content.edit
+import com.aura.aura.logFailure
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -38,7 +38,7 @@ class AlertStore(context: Context) {
         get() = try {
             prefs.getString(RINGING, null)?.let { Ringing.fromJson(JSONObject(it)) }
         } catch (e: JSONException) {
-            Log.e(TAG, "Unreadable $RINGING", e)
+            logFailure(TAG, "Unreadable $RINGING", e)
             null
         }
         set(value) = prefs.edit(commit = true) {
@@ -60,7 +60,7 @@ class AlertStore(context: Context) {
         List(array.length()) { parse(array.getJSONObject(it)) }
     } catch (e: JSONException) {
         // The next plan from Dart writes it again.
-        Log.e(TAG, "Unreadable $key", e)
+        logFailure(TAG, "Unreadable $key", e)
         emptyList()
     }
 

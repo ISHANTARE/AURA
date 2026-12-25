@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.UserManager
 import android.provider.Settings
-import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +26,7 @@ import androidx.core.content.ContextCompat
 import com.aura.aura.MainActivity
 import com.aura.aura.R
 import com.aura.aura.alerts.AlertNotifier
+import com.aura.aura.logFailure
 import kotlin.math.hypot
 
 /**
@@ -61,7 +61,7 @@ class OrbService : Service() {
             )
         } catch (e: RuntimeException) {
             // Android does not allow it at this moment.
-            Log.w(TAG, "Not started", e)
+            logFailure(TAG, "Not started", e)
             return stopSelf()
         }
         if (!store.isOn || !Settings.canDrawOverlays(this)) return stopSelf()
@@ -118,7 +118,7 @@ class OrbService : Service() {
             updateVisibility()
         } catch (e: RuntimeException) {
             // The permission was taken away a moment ago.
-            Log.w(TAG, "Not shown", e)
+            logFailure(TAG, "Not shown", e)
             stopSelf()
         }
     }
@@ -251,7 +251,7 @@ class OrbService : Service() {
                 )
                 true
             } catch (e: RuntimeException) {
-                Log.w(TAG, "Not allowed now", e)
+                logFailure(TAG, "Not allowed now", e)
                 false
             }
         }

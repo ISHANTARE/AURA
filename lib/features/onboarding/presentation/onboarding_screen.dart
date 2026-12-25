@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../capture/domain/capture_consent.dart';
+import '../../capture/presentation/capture_controller.dart';
 import '../../reminders/data/alerts_channel.dart';
 import '../../reminders/presentation/alert_status.dart';
 
@@ -44,6 +45,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Future<void> _agree() async {
     await CaptureConsent.set(true);
+    // Right after the explanation, as Google Play wants it. A no is fine: the
+    // capture sheet says how to go on.
+    await ref.read(microphoneProvider)();
     await _finish();
   }
 

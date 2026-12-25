@@ -50,6 +50,26 @@ void main() {
         contains('BIND_QUICK_SETTINGS_TILE'));
   });
 
+  test('every share opens a page of its own', () {
+    // Android would only bring an earlier page to the front, with the old text.
+    final share = component('activity', '.share.ShareActivity');
+    expect(share, contains('android:documentLaunchMode="always"'));
+    // Or a page that was left for a moment could never be reached again.
+    expect(share, isNot(contains('excludeFromRecents')));
+  });
+
+  test('the log of the phone never gets the text of an error', () {
+    // It can hold what the user wrote. Only `logFailure` notes one.
+    for (final file in Directory('$main/kotlin')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => !f.path.endsWith('LogFailure.kt'))) {
+      expect(file.readAsStringSync(),
+          isNot(contains(RegExp(r'Log\.\w\([^)]*,\s*(e|reason)\)'))),
+          reason: file.path);
+    }
+  });
+
   test('alarms come back after a restart, an update and a new time zone', () {
     final receiver = RegExp(r'SystemEventReceiver"[\s\S]*?</receiver>')
         .stringMatch(manifest);

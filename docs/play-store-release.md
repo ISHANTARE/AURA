@@ -79,7 +79,7 @@ If any key or token was ever committed to this repository, revoke it before rele
 - Because speech goes to a third party, the app must explain this on a screen of its own, right before the microphone request, and get a clear yes. The policy alone is not enough, and closing the screen is not consent.
 - Since 15 July 2026 the policy expressly covers data sent to AI services.
 
-The app does this before the first capture. See [consent](capture-and-ai.md#consent).
+The app does this at the first start and, if that was skipped, before the first capture. See [consent](capture-and-ai.md#consent).
 
 ### Data safety form
 
@@ -92,7 +92,7 @@ These are suggestions. The declaration is yours.
 | Device IDs and diagnostics | Collected, for analytics, because of ML Kit's own usage metrics |
 | Tasks, notes, text read from pictures | Not declared while they stay on the phone |
 
-"Encrypted in transit" is right: AURA refuses plain `http://` for anything outside the user's own network.
+"Encrypted in transit" is right: AURA refuses a plain `http://` address for an AI service outside the user's own network, and it reads the title of a shared page over `https://` only. That request sends nothing but the address of the page.
 
 ### Declarations
 
@@ -118,10 +118,14 @@ On Android 17, sound from the background can be silenced. Test alarms with the a
 |---|---|
 | Target audience | 18 and over only. Gemini's terms require it |
 | Ads | None |
+| Financial features | None. Every app has to fill this in, before a closed test already |
+| Health apps | None. The same applies |
 | Content rating | Fill in the questionnaire |
 | Account deletion | Not applicable, there are no accounts |
 | Access for reviewers | No login. Say that an AI key is optional, and give a sentence to try, such as "Call the dentist tomorrow at 5 pm" |
 | AI-generated content | Probably exempt, because the AI only structures the user's own words. It would apply if you add chat |
+
+Play Console lists every form under "App content". Work through all of them, because the list changes.
 
 ### Store listing
 

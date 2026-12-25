@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Log
 import androidx.core.content.IntentCompat
+import com.aura.aura.logFailure
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -42,7 +42,7 @@ class SharedContent(private val context: Context, private val intent: Intent) {
         val addresses = try {
             addresses()
         } catch (e: RuntimeException) {
-            Log.w(TAG, "The share cannot be read", e)
+            logFailure(TAG, "The share cannot be read", e)
             emptyList()
         }
         val files = addresses.take(MAX_FILES).mapNotNull(::copy)
@@ -110,7 +110,7 @@ class SharedContent(private val context: Context, private val intent: Intent) {
     }
 
     private fun skip(target: File, reason: Exception): Map<String, String>? {
-        Log.w(TAG, "Not copied", reason)
+        logFailure(TAG, "Not copied", reason)
         target.delete()
         return null
     }
