@@ -40,8 +40,8 @@ Future<void> toggleDone(
     warning: () async {
       final next = (await dao.getById(item.id))?.storedTime;
       if (next == null || !dayOf(next).isAfter(dayOf(day))) return null;
-      final when = inSentence(text.day(next, now: now));
-      return 'Later days are done, so the next time is $when.';
+      // Later days are done, or it is not on this day any more.
+      return 'The next time is still ${inSentence(text.day(next, now: now))}.';
     },
   );
 }

@@ -24,6 +24,9 @@ class FakeAlerts {
   /// Set to pretend that the phone has moved to another time zone.
   Duration? zoneShift;
 
+  /// How long Android needs to take over a plan.
+  Duration delay = Duration.zero;
+
   /// Set to make the list of pressed buttons impossible to read.
   bool failsToTellActions = false;
 
@@ -41,6 +44,7 @@ class FakeAlerts {
   Future<Object?> _handle(MethodCall call) async {
     switch (call.method) {
       case 'replaceAll':
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
         final args = call.arguments as Map<Object?, Object?>;
         alerts = (args['alerts']! as List).cast();
         closed = (args['closed']! as List).toSet();

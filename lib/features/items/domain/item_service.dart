@@ -405,6 +405,12 @@ class ItemService {
         for (final step in await _db.itemDao.subtasks(id).get()) step.id,
       ];
 
+  /// What says when an item is. One of these is wrong without the others.
+  static const _plan = {
+    'category', 'kind', 'fireAt', 'startTime', 'deadline', 'endTime', //
+    'isAllDay', 'isRecurring', 'recurrenceRule',
+  };
+
   /// Runs [change] on the items [ids] and returns how to take it back. What
   /// the user has edited in between stays as it is.
   Future<Undo> _undoable(
@@ -425,11 +431,16 @@ class ItemService {
           final old = item.toJson();
           final changed = after.items[id]?.toJson();
           final current = now.items[id]?.toJson();
+          final hasNewPlan =
+              _plan.any((column) => current?[column] != changed?[column]);
           final restored = changed == null || current == null
               ? item
               : Item.fromJson({
                   for (final MapEntry(key: column, :value) in current.entries)
-                    column: value == changed[column] ? old[column] : value,
+                    column: value != changed[column] ||
+                            hasNewPlan && _plan.contains(column)
+                        ? value
+                        : old[column],
                 });
           // With false, empty fields are restored as well.
           await _db

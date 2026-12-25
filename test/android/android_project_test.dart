@@ -56,6 +56,8 @@ void main() {
     expect(share, contains('android:documentLaunchMode="always"'));
     // Or a page that was left for a moment could never be reached again.
     expect(share, isNot(contains('excludeFromRecents')));
+    // One that is finished would open again from there and save a second copy.
+    expect(share, contains('android:autoRemoveFromRecents="true"'));
   });
 
   test('the log of the phone never gets the text of an error', () {

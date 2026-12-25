@@ -77,7 +77,7 @@ Kotlin acts at once and writes the press down in `AlertStore`. Dart applies it t
 7 o'clock stays 7 o'clock. When the phone changes its zone, `followTimeZone` moves every saved time so that the clock shows the same, and plans again. The new zone is confirmed only after the database has been changed.
 
 - **Going east,** the clock skips some hours. What lay in them is planned in the past, so Android delivers it at once as late.
-- **Going west,** an alarm that has rung stays off, although its time comes a second time.
+- **Going west,** a one-time alarm that has rung stays off, although its time comes a second time. What repeats, and reminders for what is still open, come at that time again.
 
 A time that does not exist on the day the clocks go forward comes one hour later (K-148).
 

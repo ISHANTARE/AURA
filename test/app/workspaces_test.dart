@@ -36,12 +36,19 @@ void main() {
       await add(ItemType.event, 'Lecture 3', 7);
       await add(ItemType.event, 'Lab', 1, Recurrence.daily);
       await add(ItemType.task, 'Essay', -2);
+      // Without an end nobody knows when it is over, so the day decides.
+      await items.create(ItemDraft(
+          type: ItemType.event,
+          title: 'Meeting',
+          time: DateTime(today.year, today.month, today.day),
+          workspaceId: college.id));
+      await add(ItemType.alarm, 'Get up', 2);
     });
     await tap(tester, 'Workspaces');
-    expect(find.text('3 open'), findsOneWidget);
+    expect(find.text('5 open'), findsOneWidget);
     await tap(tester, 'College');
     double y(String text) => tester.getTopLeft(find.text(text)).dy;
-    for (final open in ['Lecture 3', 'Lab', 'Essay']) {
+    for (final open in ['Lecture 3', 'Lab', 'Essay', 'Meeting', 'Get up']) {
       expect(y(open), inExclusiveRange(y('Open'), y('Past')), reason: open);
     }
     expect(y('Lecture 2'), greaterThan(y('Past')));

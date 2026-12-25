@@ -97,6 +97,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   final _steps = GlobalKey<_StepsState>();
   Timer? _timer;
   int _saves = 0;
+  int _plans = 0;
   Future<void> _lastSave = Future.value();
   bool _isLeaving = false;
 
@@ -115,10 +116,13 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     super.didUpdateWidget(old);
     // Follow changes made elsewhere, unless the user is just typing. While it
     // is being saved, what arrives is older than what is on the screen.
-    if (_timer != null || _saves > 0) return;
+    if (_timer == null && _saves == 0) _follow(_saved);
+  }
+
+  void _follow(ItemDraft saved) {
     // A name that was just removed is about to be typed anew.
     final isNameless = _draft.title.trim().isEmpty;
-    _draft = isNameless ? _saved.copyWith(title: _draft.title) : _saved;
+    _draft = isNameless ? saved.copyWith(title: _draft.title) : saved;
   }
 
   @override
@@ -138,6 +142,11 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     _timer?.cancel();
     _timer = null;
     setState(() => _draft = draft);
+    if (!draft.hasPlanOf(before)) {
+      _plans++;
+      // It is too late to take back the change before this one.
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
     if (message == null) {
       _timer = Timer(const Duration(milliseconds: 600), _saveNow);
     } else {
@@ -174,8 +183,9 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   }
 
   Future<void> _offerWayBack(Future<Undo?> change, String message) async {
+    final plan = _plans;
     final undo = await change;
-    if (undo == null || !mounted) return;
+    if (undo == null || !mounted || plan != _plans) return;
     showDone(context, message, undo: () async {
       // Whatever else was changed since then stays.
       await _saveNow();
@@ -198,17 +208,38 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     _saves++;
     final id = widget.item.id;
     final save = _lastSave.then((_) async {
+      Undo? undo;
+      ItemDraft? saved;
       try {
-        return await _service.edit(id, draft);
+        undo = await _service.edit(id, draft);
+        if (mounted) saved = await _load();
       } catch (e) {
         if (mounted) showDone(context, 'Your change could not be saved.');
-        return null;
-      } finally {
-        _saves--;
       }
+      _saves--;
+      if (mounted && saved != null) _catchUp(sent: draft, saved: saved);
+      return undo;
     });
     _lastSave = save;
     return save;
+  }
+
+  Future<ItemDraft?> _load() async {
+    final dao = ref.read(databaseProvider).itemDao;
+    final item = await dao.getById(widget.item.id);
+    if (item == null) return null;
+    final reminders = await dao.reminderMinutes(item.id).get();
+    return ItemDraft.of(item, reminders: reminders.toSet());
+  }
+
+  /// What was saved can have another time than what was sent: something that
+  /// repeats starts with the next time ahead.
+  void _catchUp({required ItemDraft sent, required ItemDraft saved}) {
+    if (_timer == null && _saves == 0) {
+      setState(() => _follow(saved));
+    } else if (_draft.hasPlanOf(sent)) {
+      setState(() => _draft = _draft.withPlanOf(saved));
+    }
   }
 
   /// A repeating item moves on when it is done, so a second visit would do the

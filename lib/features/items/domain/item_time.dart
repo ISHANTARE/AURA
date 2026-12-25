@@ -95,11 +95,15 @@ extension ItemTime on Item {
     return isAllDay ? dayOf(due).isBefore(dayOf(now)) : due.isBefore(now);
   }
 
-  /// Whether this is an event that has taken place. One that repeats goes on.
-  bool isOverAt(DateTime now) =>
-      type == ItemType.event &&
-      recurrence == null &&
-      ((storedEnd ?? storedTime)?.isBefore(now) ?? false);
+  /// Whether this is an event that has taken place. One that repeats goes on,
+  /// and one without an end lasts until its day is over.
+  bool isOverAt(DateTime now) {
+    final start = storedTime;
+    if (type != ItemType.event || recurrence != null || start == null) {
+      return false;
+    }
+    return storedEnd?.isBefore(now) ?? dayOf(start).isBefore(dayOf(now));
+  }
 
   /// The time this item has on the calendar day [day], or null if it is not on
   /// that day.

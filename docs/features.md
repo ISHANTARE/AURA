@@ -32,7 +32,7 @@ Ticking a repeating task completes that day only. It cannot be ticked ahead here
 
 ## One item
 
-Title, notes, date, time, repetition, reminders, priority, workspace, steps and files on one page. Changes are saved as they are made. The kind can be changed, for example from a task into an event. If one tap changes more than it seems, such as the repetition together with the date, the page says so and offers Undo.
+Title, notes, date, time, repetition, reminders, priority, workspace, steps and files on one page. Changes are saved as they are made. The kind can be changed, for example from a task into an event. If one tap changes more than it seems, such as the repetition together with the date, the page says so and offers Undo, until the date, time, repetition or kind is changed again.
 
 If something should remind but its time has passed, the page and the message after saving say that no reminder will come. The same goes for what is moved to today after its time.
 
@@ -52,7 +52,7 @@ All notes, the last changed one first.
 
 Groups such as College, Work or Home, with a colour and an icon. A workspace can be edited, archived and brought back, with Undo. Deleting one asks what should happen to its items.
 
-Its page shows what is open, notes, past events and what is done. Events that are over do not count as open.
+Its page shows what is open, notes, past events and what is done. Events that are over do not count as open. An event without an end is over when its day is.
 
 ## Search
 

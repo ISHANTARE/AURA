@@ -90,6 +90,57 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a way back is not offered any more after the next change',
+      (tester) async {
+    await open(tester, gym);
+    await tap(tester, find.byTooltip('Remove repeat'));
+    expect(find.text('Undo'), findsOneWidget);
+    // Words are not part of it.
+    await tester.enterText(find.widgetWithText(TextField, 'Gym'), 'Gym 2');
+    await settle(tester);
+    expect(find.text('Undo'), findsOneWidget);
+    await tap(tester, 'Time');
+    await tap(tester, 'AM');
+    await tap(tester, 'OK');
+    expect(find.text('Undo'), findsNothing);
+    await closeApp(tester);
+  });
+
+  for (final typesAtOnce in [false, true]) {
+    testWidgets(
+        'typing does not bring back an old time'
+        '${typesAtOnce ? ', even while it is being saved' : ''}',
+        (tester) async {
+      // Android needs a moment for the new plan, so what the database says
+      // arrives before the change is finished.
+      phone.alerts.delay = const Duration(milliseconds: 100);
+      final db =
+          await openApp(tester, phone, const AuraApp(), fill: (db) async {
+        final items =
+            ItemService(db, onChanged: (_) async {}, now: () => inDays(-31));
+        id = (await items.create(ItemDraft(
+                type: ItemType.alarm,
+                title: 'Pills',
+                time: inDays(-30, 0),
+                recurrence: Recurrence.weekly([inDays(3).weekday]))))
+            .id;
+        phone.route = '/item/$id';
+      });
+      await tester.tap(find.text('Task'));
+      await tester.pump(const Duration(milliseconds: 10));
+      if (!typesAtOnce) await settle(tester);
+      await tester.enterText(
+          find.widgetWithText(TextField, 'Pills'), 'Pills at breakfast');
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      final item = await saved(db);
+      expect(item.title, 'Pills at breakfast');
+      expect(item.storedTime, inDays(3, 0));
+      expect(item.isOverdueAt(DateTime.now()), isFalse);
+      await closeApp(tester);
+    });
+  }
+
   testWidgets('undoing a change also brings back on, done and snoozed',
       (tester) async {
     // An alarm that is off stays off.

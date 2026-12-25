@@ -33,22 +33,27 @@ class WorkspaceDao extends DatabaseAccessor<AppDatabase>
       (select(workspaces)..where((w) => w.id.equals(id) & w.deletedAt.isNull()))
           .watchSingleOrNull();
 
-  /// Open items per workspace, without notes, alarms and subtasks, and without
-  /// events that are over at [now].
+  /// How many items the page of each workspace lists as open: no notes, no
+  /// subtasks, and no events that are over at [now].
   Stream<Map<String, int>> watchOpenCounts(DateTime now) {
     final count = items.id.count();
-    final end = coalesce([items.endTime, items.startTime]);
+    final today = DateTime(now.year, now.month, now.day);
     return (selectOnly(items)
           ..addColumns([items.workspaceId, count])
           ..where(items.deletedAt.isNull() &
               items.workspaceId.isNotNull() &
               items.parentId.isNull() &
               items.status.equals('pending') &
-              items.category.isNotValue('alarm') &
               items.kind.isNotValue('note') &
-              (items.startTime.isNull() |
+              items.category.isNotValue('note') &
+              (items.kind.isNotValue('event') |
+                  items.startTime.isNull() |
                   items.isRecurring |
-                  end.isBiggerOrEqualValue(now.millisecondsSinceEpoch)))
+                  items.endTime
+                      .isBiggerOrEqualValue(now.millisecondsSinceEpoch) |
+                  items.endTime.isNull() &
+                      items.startTime
+                          .isBiggerOrEqualValue(today.millisecondsSinceEpoch)))
           ..groupBy([items.workspaceId]))
         .watch()
         .map((rows) => {

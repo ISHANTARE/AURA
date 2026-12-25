@@ -21,7 +21,7 @@ Kotlin code in [android/app/src/main/kotlin/com/aura/aura](../android/app/src/ma
 | `CaptureTileService` | The Quick Settings tile |
 | `SpeechChannel` | The phone's speech service |
 | **`share/`** | |
-| `ShareActivity`, `SharedContent` | What another app shared. Files are copied first. Each share opens a page of its own, or Android would only show an earlier one again. A page left open stays in the list of recent apps |
+| `ShareActivity`, `SharedContent` | What another app shared. Files are copied first. Each share opens a page of its own, or Android would only show an earlier one again. A page left open stays in the list of recent apps, a finished one leaves it |
 
 How alerts work is in [reminders-and-notifications.md](reminders-and-notifications.md).
 

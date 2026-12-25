@@ -73,6 +73,7 @@
         <!-- Share to AURA -->
         <activity
             android:name=".share.ShareActivity"
+            android:autoRemoveFromRecents="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:documentLaunchMode="always"
             android:exported="true"

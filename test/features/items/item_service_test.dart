@@ -55,6 +55,51 @@ void main() {
       expect(back.notes, 'Two');
     });
 
+    test('never mixes the old plan with a new one', () async {
+      // Day, time, end, repetition and type only make sense together.
+      Future<Item> undoAfter(
+        ItemDraft draft, {
+        required ItemDraft Function(ItemDraft) first,
+        required ItemDraft Function(ItemDraft) then,
+      }) async {
+        final id = (await service.create(draft)).id;
+        Future<ItemDraft> current() async => ItemDraft.of(await read(id),
+            reminders: (await reminders(id)).toSet());
+        final undo = await service.edit(id, first(await current()));
+        final wanted = then(await current());
+        await service.edit(id, wanted);
+        await undo();
+        final back = ItemDraft.of(await read(id), reminders: const {});
+        expect(back.hasPlanOf(wanted), isTrue, reason: draft.title);
+        return read(id);
+      }
+
+      final exam = ItemDraft(
+          type: ItemType.event,
+          title: 'Exam',
+          time: DateTime(2026, 12, 26, 0),
+          end: DateTime(2026, 12, 26, 0, 30));
+      await undoAfter(exam,
+          first: (d) => d.movedTo(endOfDay(d.time!), allDay: true),
+          then: (d) => d.at(hour: 15, minute: 0, now: now));
+      await undoAfter(exam,
+          first: (d) => d.copyWith(clearTime: true),
+          then: (d) => d.movedTo(endOfDay(DateTime(2027, 1, 5)), allDay: true));
+      await undoAfter(
+          ItemDraft(
+              type: ItemType.task,
+              title: 'Gym on Mondays',
+              time: DateTime(2026, 12, 28, 18),
+              recurrence: Recurrence.weekly(const [1])),
+          first: (d) => d.copyWith(clearRecurrence: true),
+          then: (d) => d.movedTo(DateTime(2026, 12, 30, 18), allDay: false));
+      final lab = await undoAfter(
+          ItemDraft(type: ItemType.task, title: 'Lab', time: due),
+          first: (d) => d.copyWith(type: ItemType.event),
+          then: (d) => d.movedTo(DateTime(2026, 12, 27, 18), allDay: false));
+      expect(lab.deadline, isNull, reason: 'only one time is kept');
+    });
+
     test('keeps reminders that were chosen since', () async {
       final item = await service
           .create(const ItemDraft(type: ItemType.task, title: 'Buy milk'));

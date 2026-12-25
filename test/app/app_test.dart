@@ -175,8 +175,7 @@ void main() {
           occurrence: DateTime(today.year, today.month, today.day + 1));
     });
     await tap(tester, find.byType(Checkbox));
-    expect(find.textContaining('Later days are done, so the next time is'),
-        findsOneWidget);
+    expect(find.textContaining('The next time is still'), findsOneWidget);
     await tap(tester, 'Undo');
     expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
     await closeApp(tester);

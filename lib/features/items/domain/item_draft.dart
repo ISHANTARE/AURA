@@ -149,6 +149,25 @@ class ItemDraft {
     );
   }
 
+  /// Whether this has the type, time and repetition of [other].
+  bool hasPlanOf(ItemDraft other) =>
+      type == other.type &&
+      time == other.time &&
+      end == other.end &&
+      allDay == other.allDay &&
+      recurrence == other.recurrence;
+
+  ItemDraft withPlanOf(ItemDraft other) => copyWith(
+        type: other.type,
+        time: other.time,
+        clearTime: other.time == null,
+        end: other.end,
+        clearEnd: other.end == null,
+        allDay: other.allDay,
+        recurrence: other.recurrence,
+        clearRecurrence: other.recurrence == null,
+      );
+
   /// Without a time, "30 minutes before" and "at the time" are the same.
   static Set<int>? _wholeDays(Set<int>? minutes) =>
       minutes?.map((m) => m ~/ _day * _day).toSet();

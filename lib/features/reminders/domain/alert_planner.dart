@@ -85,7 +85,7 @@ class _Planner {
       next = rule.firstFrom(now, time: first);
     }
     if (next.isAfter(now) && leads.isNotEmpty) {
-      final last = next.subtract(Duration(minutes: leads.reduce(min)));
+      final last = _before(next, leads.reduce(min));
       final edited = DateTime.fromMillisecondsSinceEpoch(item.updatedAt);
       if (!last.isAfter(now) && !edited.isBefore(last)) {
         yield _alert(item, 'late', next, due: next);
@@ -93,8 +93,7 @@ class _Planner {
     }
 
     for (final lead in leads) {
-      DateTime before(DateTime due) => DateTime(due.year, due.month, due.day,
-          due.hour, due.minute - lead, due.second, due.millisecond);
+      DateTime before(DateTime due) => _before(due, lead);
 
       if (rule == null) {
         if (before(first).isAfter(now)) {
@@ -129,6 +128,17 @@ class _Planner {
       }
     }
   }
+
+  /// On the clock, so that "a day before" 9:00 is 9:00, also in the night when
+  /// the clocks change.
+  static DateTime _before(DateTime due, int lead) => DateTime(
+      due.year,
+      due.month,
+      due.day,
+      due.hour,
+      due.minute - lead,
+      due.second,
+      due.millisecond);
 
   Alert _alert(
     Item item,
