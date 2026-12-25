@@ -33,7 +33,8 @@ class ItemDao extends DatabaseAccessor<AppDatabase> with _$ItemDaoMixin {
     ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]));
 
   /// Items whose title, notes or original words contain [query], best match
-  /// first.
+  /// first. Only a task shows its steps, so those of anything else are left
+  /// out.
   Future<List<Item>> search(String query, {int limit = 100}) {
     final escaped = query
         .replaceAll(r'\', r'\\')
@@ -41,9 +42,16 @@ class ItemDao extends DatabaseAccessor<AppDatabase> with _$ItemDaoMixin {
         .replaceAll('_', r'\_');
     Expression<bool> has(Expression<String> column, [String before = '%']) =>
         column.like('$before$escaped%', escapeChar: r'\');
+    final parents = alias(items, 'parents');
+    final tasks = selectOnly(parents)
+      ..addColumns([parents.id])
+      ..where(parents.deletedAt.isNull() &
+          parents.category.isIn(const ['alarm', 'note']).not() &
+          parents.kind.isIn(const ['alarm', 'note', 'event']).not());
     return (select(items)
           ..where((t) =>
               t.deletedAt.isNull() &
+              (t.parentId.isNull() | t.parentId.isInQuery(tasks)) &
               (has(t.title) | has(t.notes) | has(t.aiTranscript)))
           ..orderBy([
             (t) => OrderingTerm.desc(has(t.title, '')),

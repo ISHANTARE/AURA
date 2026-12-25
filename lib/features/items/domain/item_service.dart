@@ -6,7 +6,6 @@ import '../../../core/log.dart';
 import '../../../database/app_database.dart';
 import 'item_draft.dart';
 import 'item_time.dart';
-import 'recurrence.dart';
 
 /// The item was deleted for good in the meantime.
 class ItemGone implements Exception {
@@ -542,16 +541,9 @@ class ItemService {
       endTime: Value(start == null || end == null
           ? null
           : time.add(end.difference(start)).millisecondsSinceEpoch),
-      // A day outside the rule would never come up again.
-      recurrenceRule: rule == null || rule.includes(time)
+      recurrenceRule: rule == null
           ? const Value.absent()
-          : Value((rule.dayOfMonth != null
-                  ? Recurrence.monthly(time.day)
-                  : Recurrence.weekly({
-                      ...rule.weekdays.where((d) => d != start?.weekday),
-                      time.weekday,
-                    }))
-              .toRule()),
+          : Value(rule.moved(start, time).toRule()),
       snoozedUntil: const Value(null),
     );
   }

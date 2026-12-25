@@ -14,7 +14,6 @@ import '../../workspaces/presentation/workspace_picker.dart';
 import '../domain/item_draft.dart';
 import '../domain/item_service.dart';
 import '../domain/item_time.dart';
-import '../domain/recurrence.dart';
 import 'form_sheets.dart';
 import 'item_look.dart';
 
@@ -27,12 +26,16 @@ class ItemForm extends ConsumerStatefulWidget {
     required this.onChanged,
     this.canChangeType = true,
     this.autofocus = false,
+    this.needsReminder = true,
   });
 
   final ItemDraft draft;
   final ValueChanged<ItemDraft> onChanged;
   final bool canChangeType;
   final bool autofocus;
+
+  /// Off for what is done, or reminds in a moment because it was snoozed.
+  final bool needsReminder;
 
   @override
   ConsumerState<ItemForm> createState() => _ItemFormState();
@@ -73,7 +76,14 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     super.dispose();
   }
 
-  void _set(ItemDraft draft) => widget.onChanged(draft);
+  void _set(ItemDraft draft) {
+    if (!mounted) return;
+    final isMoved = draft.time != _draft.time ||
+        draft.type != _draft.type ||
+        draft.recurrence != _draft.recurrence;
+    widget
+        .onChanged(isMoved ? draft.ringingAfter(ref.read(nowProvider)) : draft);
+  }
 
   // ── Changes ───────────────────────────────────────────────────────────────
 
@@ -114,19 +124,11 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     );
     if (day == null) return;
     final time = current ?? endOfDay(day);
-    var draft = _draft.movedTo(
+    final draft = _draft.movedTo(
       DateTime(day.year, day.month, day.day, time.hour, time.minute),
       allDay: current == null || _draft.allDay,
     );
-    final rule = draft.recurrence;
-    if (rule != null && !rule.includes(day)) {
-      // The new day decides on which day it repeats.
-      draft = draft.copyWith(
-          recurrence: rule.dayOfMonth != null
-              ? Recurrence.monthly(day.day)
-              : Recurrence.weekly([day.weekday]));
-    }
-    _set(draft);
+    _set(draft.copyWith(recurrence: draft.recurrence?.moved(current, day)));
   }
 
   Future<void> _pickTime() async {
@@ -177,6 +179,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
         current: draft.recurrence, day: draft.time ?? now);
     if (choice == null) return;
     final rule = choice.recurrence;
+    if (rule == draft.recurrence) return;
     if (rule == null) return _set(draft.copyWith(clearRecurrence: true));
     final time = draft.time ?? endOfDay(now);
     _set(draft
@@ -427,6 +430,10 @@ class _ItemFormState extends ConsumerState<ItemForm> {
               .toSet()
               .join(', '),
       empty: 'Never',
+      note: widget.needsReminder
+          ? noReminderText(_draft,
+              now: ref.watch(nowProvider), text: context.timeText)
+          : null,
       onTap: _pickReminders,
     );
   }
@@ -474,6 +481,7 @@ class FormRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.empty = 'None',
+    this.note,
     required this.onTap,
     this.onClear,
   });
@@ -482,6 +490,9 @@ class FormRow extends StatelessWidget {
   final String label;
   final String? value;
   final String empty;
+
+  /// What the user should know about the choice.
+  final String? note;
   final VoidCallback onTap;
   final VoidCallback? onClear;
 
@@ -502,6 +513,10 @@ class FormRow extends StatelessWidget {
           ),
         ),
       ),
+      subtitle: note == null
+          ? null
+          : Text(note!,
+              style: TextStyle(color: StatusColors.of(context).warning)),
       trailing: onClear == null
           ? null
           : IconButton(

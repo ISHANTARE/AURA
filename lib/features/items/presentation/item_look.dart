@@ -49,6 +49,21 @@ String reminderLabel(int minutes) {
   return count(minutes, 'minute');
 }
 
+/// Said where the user counts on a reminder that cannot come any more, or null
+/// if there is no need.
+String? noReminderText(
+  ItemDraft draft, {
+  required DateTime now,
+  required TimeText text,
+}) {
+  final time = draft.time;
+  if (time == null || !draft.isTooLateToRemind(now)) return null;
+  final what = draft.allDay && dayOf(time) == dayOf(now)
+      ? text.time(morningOf(time))
+      : 'This time';
+  return '$what has passed, so no reminder will come.';
+}
+
 /// When the item is due, in a few words, or null if it has no time.
 String? whenLabel(Item item, {required DateTime now, required TimeText text}) {
   final time = item.timeAt(now);

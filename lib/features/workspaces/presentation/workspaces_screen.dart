@@ -80,13 +80,14 @@ class WorkspacesScreen extends ConsumerWidget {
                     key: ValueKey(w.id),
                     leading: WorkspaceBadge.of(w),
                     title: Text(w.name),
-                    trailing: TextButton(
+                    trailing: IconButton(
+                      tooltip: 'Bring back ${w.name}',
+                      icon: const Icon(Icons.unarchive_outlined),
                       onPressed: () => attempt(
                           context,
                           () => ref
                               .read(workspaceServiceProvider)
                               .setArchived(w.id, archived: false)),
-                      child: const Text('Bring back'),
                     ),
                     onTap: () => context.push('/workspace/${w.id}'),
                   ),

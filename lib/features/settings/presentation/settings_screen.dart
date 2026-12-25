@@ -18,6 +18,7 @@ import '../../../core/version.dart';
 import '../../../core/widgets/choice_sheet.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
+import '../../../core/widgets/text_dialog.dart';
 import '../../capture/domain/capture_consent.dart';
 import '../../items/data/attachment_store.dart';
 import '../../items/presentation/item_look.dart';
@@ -79,31 +80,11 @@ class _You extends ConsumerWidget {
 
   Future<void> _editName(BuildContext context, WidgetRef ref) async {
     final settings = ref.read(settingsProvider.notifier);
-    final controller =
-        TextEditingController(text: ref.read(settingsProvider).userName);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Your name'),
-        content: Named('Your name',
-            child: TextField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 40,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(counterText: ''),
-              onSubmitted: (text) => Navigator.pop(context, text),
-            )),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text),
-              child: const Text('Save')),
-        ],
-      ),
-    );
+    final name = await askForText(context,
+        title: 'Your name',
+        current: ref.read(settingsProvider).userName,
+        maxLength: 40,
+        capitalization: TextCapitalization.words);
     if (name != null) await settings.setUserName(name);
   }
 
@@ -504,11 +485,16 @@ class _DataState extends ConsumerState<_Data> {
         isDangerous: true);
     if (!sure || !mounted) return;
     final db = ref.read(databaseProvider);
+    // A notification may lead away from this page meanwhile.
+    final router = GoRouter.of(context);
     final navigator = Navigator.of(context, rootNavigator: true);
+    var isCovered = true;
     unawaited(showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const _Deleting()));
+        builder: (_) => const _Deleting()).whenComplete(() {
+      isCovered = false;
+    }));
     final done = await attempt(context, () async {
       await AppReset(
         db: db,
@@ -518,8 +504,11 @@ class _DataState extends ConsumerState<_Data> {
       ).run();
       return true;
     });
-    navigator.pop();
-    if (done == true && mounted) context.go('/onboarding');
+    if (done == true) {
+      router.go('/onboarding');
+    } else if (isCovered) {
+      navigator.pop();
+    }
   }
 
   @override

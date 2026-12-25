@@ -228,6 +228,36 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a choice counts as much as words', (tester) async {
+    await open(tester);
+    await tap(tester, find.byTooltip('New task'));
+    await tap(tester, 'Priority');
+    await tap(tester, 'High');
+    await back(tester);
+    expect(find.text('Discard this task?'), findsOneWidget);
+    await tap(tester, 'Discard');
+    await tap(tester, find.byTooltip('New task'));
+    await tap(tester, 'Workspace');
+    await tap(tester, 'College');
+    await back(tester);
+    expect(find.text('Discard this task?'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('says how many more there are to delete', (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final items = ItemService(db, onChanged: (_) async {});
+      for (var i = 0; i < 11; i++) {
+        await items.create(
+            ItemDraft(type: ItemType.task, title: 'Call number $i back'));
+      }
+    });
+    await say(tester, 'Delete call');
+    expect(find.text('Which one should go?'), findsOneWidget);
+    expect(find.textContaining('3 more'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('a workspace that is being named is kept', (tester) async {
     await open(tester);
     await tap(tester, 'Workspaces');

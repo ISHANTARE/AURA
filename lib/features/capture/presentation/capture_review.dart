@@ -193,6 +193,8 @@ class _ReviewDeleteItem extends ConsumerStatefulWidget {
 }
 
 class _ReviewDeleteItemState extends ConsumerState<_ReviewDeleteItem> {
+  static const _shown = 8;
+
   late final Future<List<Item>> _matches =
       ref.read(captureSaverProvider).findItems(widget.name);
 
@@ -211,7 +213,7 @@ class _ReviewDeleteItemState extends ConsumerState<_ReviewDeleteItem> {
             children: [
               const _Title('Which one should go?'),
               CardGroup(children: [
-                for (final item in items.take(8))
+                for (final item in items.take(_shown))
                   ListTile(
                     leading: Icon(item.type.icon),
                     title: Text(item.title),
@@ -228,6 +230,14 @@ class _ReviewDeleteItemState extends ConsumerState<_ReviewDeleteItem> {
                         .confirm((saver, _) => saver.deleteItem(item)),
                   ),
               ]),
+              if (items.length > _shown)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gaps.m),
+                  child: Text(
+                      'And ${items.length - _shown} more. Say the name more '
+                      'exactly to see them.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                ),
               if (widget.canBeNew) ...[
                 const SizedBox(height: Gaps.l),
                 OutlinedButton(

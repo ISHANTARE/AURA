@@ -8,7 +8,6 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
-import '../../items/domain/item_time.dart';
 import '../../items/presentation/item_tile.dart';
 
 /// Results follow the items, so something completed here changes at once.
@@ -85,10 +84,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   const SizedBox(height: Gaps.s),
                   CardGroup(children: [
                     for (final item in items)
-                      ItemTile(item,
-                          key: ValueKey(item.id),
-                          day:
-                              item.recurrence == null ? null : item.storedTime),
+                      ItemTile(item, key: ValueKey(item.id)),
                   ]),
                 ]);
               }),

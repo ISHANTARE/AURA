@@ -443,6 +443,31 @@ void main() {
       });
     });
 
+    testWidgets('it cannot be discarded while it is saved', (tester) async {
+      phone.shared = const {
+        'text': 'One line',
+        'files': [
+          {'path': '/nowhere', 'name': 'bill.jpg', 'mimeType': 'image/jpeg'},
+        ],
+      };
+      await openApp(tester, phone, app, prefs: {}, overrides: [
+        imageTextProvider.overrideWithValue(_Text(const Duration(seconds: 3))),
+      ]);
+      await tester.enterText(find.byType(TextField).first, 'Mine');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Discard'));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Discard “Mine”?'), findsNothing);
+      expect(phone.calls, isNot(contains('aura/share close')));
+      await tester.pump(const Duration(seconds: 3));
+      await filesAreDone(tester);
+      await closeApp(tester);
+      tester.takeException();
+    });
+
     testWidgets('a note without a title gets its first line', (tester) async {
       phone.shared = {'text': 'First line\nand more'};
       final db = await openApp(tester, phone, app, prefs: {});

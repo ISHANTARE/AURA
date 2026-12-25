@@ -108,6 +108,23 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('a question that is open is answered first', (tester) async {
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, find.byTooltip('New task'));
+    await tester.enterText(find.byType(TextField).first, 'Half a thought');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.text('Discard “Half a thought”?'), findsOneWidget);
+
+    await tapNotification(tester, '/alarms');
+    expect(find.text('Discard “Half a thought”?'), findsOneWidget);
+    await tap(tester, 'Discard');
+    expect(isOnTabs(tester), isTrue);
+    expect(tab(tester), 1, reason: 'the screen that was asked for');
+    await closeApp(tester);
+  });
+
   testWidgets('the morning summary shows today', (tester) async {
     await openApp(tester, phone, const AuraApp());
     await tap(tester, find.byTooltip('A week later'));

@@ -111,7 +111,7 @@ GoRouter, in [router.dart](../lib/core/navigation/router.dart).
 
 **From outside.** Notifications open screens through `openRoute`. It accepts only tabs, items and settings.
 
-**Unsaved input.** A page that may hold some is wrapped in [`LeaveGuard`](../lib/core/navigation/leave_guard.dart). Back asks it, and so does a notification that leads elsewhere. Close such pages with `closePage`, which ignores a second tap.
+**Unsaved input.** A page that may hold some is wrapped in [`LeaveGuard`](../lib/core/navigation/leave_guard.dart). Back asks it, and so does a notification that leads elsewhere. A question that is open already is answered first. Close such pages with `closePage`, which ignores a second tap.
 
 ## State
 

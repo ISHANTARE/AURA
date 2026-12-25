@@ -11,18 +11,22 @@ void showDone(
 }) =>
     _show(ScaffoldMessenger.of(context), message, undo);
 
-/// Runs [change] and offers to take it back.
+/// Runs [change] and offers to take it back. [warning] looks afterwards
+/// whether there is something else to say.
 ///
 /// The row that was tapped is often gone when the change is saved, so nothing
 /// here needs [context] afterwards.
 Future<void> changeWithUndo(
   BuildContext context,
   String message,
-  Future<Future<void> Function()> Function() change,
-) async {
+  Future<Future<void> Function()> Function() change, {
+  Future<String?> Function()? warning,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   final undo = await _guard(messenger, change);
-  if (undo != null && messenger.mounted) _show(messenger, message, undo);
+  final also = undo == null ? null : await warning?.call();
+  if (undo == null || !messenger.mounted) return;
+  _show(messenger, also == null ? message : '$message. $also', undo);
 }
 
 void _show(

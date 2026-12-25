@@ -73,6 +73,19 @@ void main() {
     });
   });
 
+  test('another date moves the day that it was on', () {
+    /// Friday, 25 December 2026.
+    final friday = DateTime(2026, 12, 25);
+    final saturday = DateTime(2026, 12, 26);
+    Recurrence moved(Recurrence rule) => rule.moved(friday, saturday);
+    expect(moved(Recurrence.weekly([5])), Recurrence.weekly([6]));
+    expect(moved(Recurrence.weekly([1, 3, 5])), Recurrence.weekly([1, 3, 6]));
+    expect(moved(Recurrence.weekly([5, 6])), Recurrence.weekly([5, 6]),
+        reason: 'it falls on that day anyway');
+    expect(moved(Recurrence.daily), Recurrence.daily);
+    expect(moved(Recurrence.monthly(25)), Recurrence.monthly(26));
+  });
+
   test('names the common sets of days', () {
     expect(Recurrence.daily.label, 'Every day');
     expect(Recurrence.weekly([1, 2, 3, 4, 5]).label, 'Weekdays');

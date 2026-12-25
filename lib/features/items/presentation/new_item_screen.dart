@@ -97,6 +97,9 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
       _draft.type != ItemType.note &&
           (_draft.time != widget.day ||
               _draft.recurrence != null ||
+              _draft.reminders != null ||
+              _draft.workspaceId != widget.workspaceId ||
+              _draft.priority != ItemPriority.medium ||
               (_draft.place?.trim().isNotEmpty ?? false));
 
   /// Returns whether it is saved. Pressing twice saves once.
@@ -121,7 +124,13 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
     await askForReminders(context, item);
     if (!mounted) return false;
     final when = whenLabel(item, now: now, text: text);
-    showDone(context, when == null ? 'Saved' : 'Saved · $when',
+    final problem = noReminderText(_draft, now: now, text: text);
+    showDone(
+        context,
+        [
+          if (when == null) 'Saved' else 'Saved · $when',
+          if (problem != null) problem,
+        ].join('. '),
         undo: () => _service.undoCreate(item.id));
     return true;
   }

@@ -32,7 +32,9 @@ Ticking a repeating task completes that day only. It cannot be ticked ahead here
 
 ## One item
 
-Title, notes, date, time, repetition, reminders, priority, workspace, steps and files on one page. Changes are saved as they are made. The kind can be changed, for example from a task into an event.
+Title, notes, date, time, repetition, reminders, priority, workspace, steps and files on one page. Changes are saved as they are made. The kind can be changed, for example from a task into an event. If one tap changes more than it seems, such as the repetition together with the date, the page says so and offers Undo.
+
+If something should remind but its time has passed, the page and the message after saving say that no reminder will come.
 
 The menu offers Duplicate and Delete. For repeating items it also names the day that can be skipped, such as "Skip today" or "Skip Mon, 28 Dec".
 
@@ -52,7 +54,7 @@ Groups such as College, Work or Home, with a colour and an icon. A workspace can
 
 ## Search
 
-Finds words in titles, notes and what was originally said. Matches in the title come first. A step that was found opens its task.
+Finds words in titles, notes and what was originally said. Matches in the title come first. A step that was found opens its task. Steps of something that is not a task any more are not found.
 
 ## Settings
 
@@ -70,8 +72,10 @@ Finds words in titles, notes and what was originally said. Matches in the title 
 | Action | What happens |
 |---|---|
 | Completing, moving, skipping, saving from speech, deleting | Done at once, with Undo |
+| Another kind, date or repetition for a saved item | Done at once, with Undo, which leaves later changes alone |
+| Ticking days or reminders in a list | Counts, however the list is closed |
 | Deleting by voice, a workspace with its contents, everything | Asks first |
-| Leaving a page with unsaved text | Asks first |
+| Leaving a page or a dialog with something unsaved | Asks first |
 
 ## Not part of this version
 

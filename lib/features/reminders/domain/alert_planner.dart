@@ -67,9 +67,7 @@ class _Planner {
 
     final stored = item.storedTime;
     if (stored == null || item.type == ItemType.note) return;
-    final first = item.isAllDay
-        ? DateTime(stored.year, stored.month, stored.day, allDayReminderHour)
-        : stored;
+    final first = item.isAllDay ? morningOf(stored) : stored;
     final rule = item.recurrence;
     // An alarm rings at its time, whatever else was saved.
     var leads = item.type == ItemType.alarm ? {0} : minutesBefore.toSet();

@@ -9,7 +9,9 @@ import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 import '../../workspaces/presentation/workspace_picker.dart';
+import '../domain/item_draft.dart';
 import '../domain/item_time.dart';
+import 'item_look.dart';
 
 /// Completes [item], or opens it again. [day] matters for a repeating item:
 /// each of its days is done on its own.
@@ -61,22 +63,51 @@ String skipLabel(BuildContext context, Item item, {required DateTime now}) {
   };
 }
 
+/// Moves an item to another day, or several to today, which is [day] then.
+Future<void> moveItems(
+  BuildContext context,
+  WidgetRef ref,
+  List<String> ids,
+  DateTime day,
+) {
+  final service = ref.read(itemServiceProvider);
+  final dao = ref.read(databaseProvider).itemDao;
+  final text = context.timeText;
+  final now = DateTime.now();
+  final label = text.day(day, now: now);
+  return changeWithUndo(
+    context,
+    'Moved to ${label.startsWith('To') ? label.toLowerCase() : label}',
+    () => ids.length == 1
+        ? service.moveToDay(ids.single, day)
+        : service.moveToToday(ids),
+    warning: () async {
+      for (final id in ids) {
+        final item = await dao.getById(id);
+        if (item == null) continue;
+        final reminders = (await dao.reminderMinutes(id).get()).toSet();
+        final problem = noReminderText(ItemDraft.of(item, reminders: reminders),
+            now: now, text: text);
+        if (problem != null) return problem;
+      }
+      return null;
+    },
+  );
+}
+
 /// What can be done with an item without opening it.
 Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
   final service = ref.read(itemServiceProvider);
   final now = DateTime.now();
   final type = item.type;
-  final canMove =
-      item.isOpen && (type == ItemType.task || type == ItemType.event);
+  // A step is seen in its task only, wherever else it is put.
+  final isStep = item.isSubtask;
+  final canMove = item.isOpen &&
+      !isStep &&
+      (type == ItemType.task || type == ItemType.event);
 
   DateTime inDays(int days) => DateTime(now.year, now.month, now.day + days);
-  Future<void> moveTo(DateTime day) {
-    final label = context.timeText.day(day, now: now);
-    return changeWithUndo(
-        context,
-        'Moved to ${label.startsWith('To') ? label.toLowerCase() : label}',
-        () => service.moveToDay(item.id, day));
-  }
+  Future<void> moveTo(DateTime day) => moveItems(context, ref, [item.id], day);
 
   return showSheet<void>(
     context,
@@ -122,15 +153,16 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
               if (day != null && context.mounted) await moveTo(day);
             }),
           ],
-          if (type != ItemType.alarm)
+          if (type != ItemType.alarm && !isStep)
             row(Icons.folder_outlined, 'Move to a workspace',
                 () => moveItemToWorkspace(context, ref, item)),
-          row(Icons.copy_outlined, 'Duplicate', () async {
-            final router = GoRouter.of(context);
-            final copy =
-                await attempt(context, () => service.duplicate(item.id));
-            if (copy != null) await router.push('/item/${copy.id}');
-          }),
+          if (!isStep)
+            row(Icons.copy_outlined, 'Duplicate', () async {
+              final router = GoRouter.of(context);
+              final copy =
+                  await attempt(context, () => service.duplicate(item.id));
+              if (copy != null) await router.push('/item/${copy.id}');
+            }),
           row(Icons.delete_outline, 'Delete',
               () => deleteItem(context, ref, item),
               isDangerous: true),

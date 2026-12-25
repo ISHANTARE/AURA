@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
+import '../../../core/widgets/text_dialog.dart';
 import '../../../database/app_database.dart';
 import '../domain/item_draft.dart';
 import '../domain/item_service.dart';
@@ -130,31 +131,47 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     setState(() => _draft = draft);
     _timer?.cancel();
     _timer = Timer(const Duration(milliseconds: 600), _saveNow);
-    if (draft.type != before.type) unawaited(_changeType(before));
+    if (_newPlan(before, draft) case final message?) {
+      unawaited(_offerWayBack(before, message));
+    }
   }
 
-  /// Another type can do without the date, the repetition or the steps, so
-  /// there is a way back.
-  Future<void> _changeType(ItemDraft before) async {
+  /// What one tap has changed that takes more than one to put back.
+  String? _newPlan(ItemDraft before, ItemDraft after) {
+    if (after.type != before.type) {
+      final label = after.type.label.toLowerCase();
+      final steps = ref.read(_stepsProvider(widget.item.id)).valueOrNull;
+      return 'Now ${label.startsWith(RegExp('[aeiou]')) ? 'an' : 'a'} $label.'
+          '${before.type == ItemType.task && (steps?.isNotEmpty ?? false) ? ' Its steps are hidden until it is a task again.' : ''}';
+    }
+    if (before.time != null && after.time == null) {
+      return before.recurrence == null
+          ? 'Date removed'
+          : 'Date and repetition removed';
+    }
+    if (after.recurrence != before.recurrence) {
+      return switch (after.recurrence) {
+        null => 'Does not repeat any more',
+        final rule => 'Repeats: ${rule.label}',
+      };
+    }
+    return after.allDay && !before.allDay ? 'Time removed' : null;
+  }
+
+  Future<void> _offerWayBack(ItemDraft before, String message) async {
     final id = widget.item.id;
     final dao = ref.read(databaseProvider).itemDao;
-    final label = _draft.type.label.toLowerCase();
-    final hidesSteps = before.type == ItemType.task &&
-        (ref.read(_stepsProvider(id)).valueOrNull ?? const []).isNotEmpty;
     await _saveNow();
     if (!mounted) return;
-    showDone(
-      context,
-      'Now ${label.startsWith(RegExp('[aeiou]')) ? 'an' : 'a'} $label.'
-      '${hidesSteps ? ' Its steps are hidden until it is a task again.' : ''}',
-      undo: () async {
-        // What was typed since then stays.
-        await _saveNow();
-        final now = await dao.getById(id);
-        await _service.edit(
-            id, before.copyWith(title: now?.title, notes: now?.notes ?? ''));
-      },
-    );
+    showDone(context, message, undo: () async {
+      // Whatever else was changed since then stays.
+      await _saveNow();
+      final now = await dao.getById(id);
+      if (now == null) return;
+      final reminders = (await dao.reminderMinutes(id).get()).toSet();
+      await _service.edit(
+          id, ItemDraft.of(now, reminders: reminders).withPlanOf(before));
+    });
   }
 
   Future<void> _saveNow() async {
@@ -199,16 +216,21 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     _isLeaving = true;
     try {
       final dao = ref.read(databaseProvider).itemDao;
-      await _saveNow();
-      if (_steps.currentState case final steps? when mounted) {
-        await attempt(context, steps.addTyped);
-      }
+      await _saveAll();
       final item = await dao.getById(widget.item.id);
       if (!mounted || item == null) return;
       unawaited(action(item));
       closePage(context);
     } finally {
       _isLeaving = false;
+    }
+  }
+
+  /// Saves, also a step that was typed but not added.
+  Future<void> _saveAll() async {
+    await _saveNow();
+    if (_steps.currentState case final steps? when mounted) {
+      await attempt(context, steps.addTyped);
     }
   }
 
@@ -220,7 +242,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   }
 
   Future<void> _duplicate() async {
-    await _saveNow();
+    await _saveAll();
     if (!mounted) return;
     final copy =
         await attempt(context, () => _service.duplicate(widget.item.id));
@@ -271,7 +293,11 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
             ),
             const SizedBox(height: Gaps.m),
           ],
-          ItemForm(draft: _draft, onChanged: _change),
+          ItemForm(
+            draft: _draft,
+            onChanged: _change,
+            needsReminder: item.isOpen && !item.isSnoozedAt(now),
+          ),
           if (type == ItemType.task && !item.isSubtask)
             _Steps(key: _steps, item: item),
           _Attachments(itemId: item.id),
@@ -380,29 +406,11 @@ class _StepsState extends ConsumerState<_Steps> {
   }
 
   Future<void> _rename(Item step) async {
-    final controller = TextEditingController(text: step.title);
-    final title = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit step'),
-        content: Named('Step',
-            child: TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              onSubmitted: (text) => Navigator.pop(context, text),
-            )),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text),
-              child: const Text('Save')),
-        ],
-      ),
-    );
-    if (title == null || title.trim().isEmpty || !mounted) return;
+    final title = await askForText(context,
+        title: 'Edit step',
+        current: step.title,
+        ifEmpty: 'Give it a name first');
+    if (title == null || !mounted) return;
     await attempt(context,
         () => ref.read(itemServiceProvider).editText(step.id, title: title));
   }

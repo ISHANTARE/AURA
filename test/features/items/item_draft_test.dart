@@ -32,6 +32,56 @@ void main() {
     expect(draft.reminders, {0, 1440});
   });
 
+  test('knows when it is too late for a reminder', () {
+    final now = DateTime(2026, 12, 25, 12);
+    ItemDraft at(DateTime? time, {bool allDay = false}) =>
+        ItemDraft(type: ItemType.task, title: 'a', time: time, allDay: allDay);
+    final noon = DateTime(2026, 12, 25, 12);
+    expect(at(noon).isTooLateToRemind(now), isTrue);
+    expect(at(noon.add(const Duration(minutes: 1))).isTooLateToRemind(now),
+        isFalse);
+    // A day reminds at nine in the morning.
+    final today = DateTime(2026, 12, 25, 23, 59);
+    expect(at(today, allDay: true).isTooLateToRemind(now), isTrue);
+    expect(at(today, allDay: true).isTooLateToRemind(DateTime(2026, 12, 25, 8)),
+        isFalse);
+    expect(at(DateTime(2026, 12, 26), allDay: true).isTooLateToRemind(now),
+        isFalse);
+
+    expect(at(null).isTooLateToRemind(now), isFalse);
+    expect(
+        at(noon).copyWith(reminders: const {}).isTooLateToRemind(now), isFalse,
+        reason: 'the user wants none');
+    expect(
+        at(noon).copyWith(recurrence: Recurrence.daily).isTooLateToRemind(now),
+        isFalse);
+    expect(
+        at(noon).copyWith(type: ItemType.alarm).isTooLateToRemind(now), isFalse,
+        reason: 'an alarm rings the next day');
+  });
+
+  test('an alarm for a moment that has passed is for the next one', () {
+    final now = DateTime(2026, 12, 25, 12);
+    ItemDraft alarm(DateTime time) =>
+        ItemDraft(type: ItemType.alarm, title: 'a', time: time);
+    expect(alarm(DateTime(2026, 12, 25, 7)).ringingAfter(now).time,
+        DateTime(2026, 12, 26, 7));
+    expect(alarm(DateTime(2026, 12, 25, 13)).ringingAfter(now).time,
+        DateTime(2026, 12, 25, 13));
+    expect(
+        alarm(DateTime(2026, 12, 25, 7))
+            .copyWith(recurrence: Recurrence.daily)
+            .ringingAfter(now)
+            .time,
+        DateTime(2026, 12, 25, 7));
+    expect(
+        alarm(DateTime(2026, 12, 25, 7))
+            .copyWith(type: ItemType.task)
+            .ringingAfter(now)
+            .time,
+        DateTime(2026, 12, 25, 7));
+  });
+
   group('a new time of day', () {
     /// Thursday, noon.
     final now = DateTime(2026, 12, 24, 12);

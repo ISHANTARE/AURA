@@ -38,6 +38,10 @@ class _AiScreenState extends ConsumerState<AiScreen> {
   /// The key as it is stored for the current address.
   String _storedKey = '';
 
+  /// What the fields of a service held when the user chose another one, in case
+  /// they come back.
+  final _left = <String, ({String address, String model, String key})>{};
+
   /// What the last check found.
   ({bool worked, String text})? _result;
 
@@ -89,13 +93,17 @@ class _AiScreenState extends ConsumerState<AiScreen> {
     );
     if (id == null || id == _providerId) return;
     final provider = AiProvider.byId(id);
-    final address = provider?.baseUrl ?? '';
+    final before = _left[id];
+    final address = before?.address ?? provider?.baseUrl ?? '';
     final key = await _keyOf(address);
     if (!mounted) return;
+    _left[_providerId!] =
+        (address: _address.text, model: _model.text, key: _key.text);
     _providerId = id;
     _address.text = address;
-    _model.text = provider?.defaultModel ?? '';
-    _key.text = _storedKey = key;
+    _model.text = before?.model ?? provider?.defaultModel ?? '';
+    _storedKey = key;
+    _key.text = before?.key ?? key;
     _changed();
   }
 

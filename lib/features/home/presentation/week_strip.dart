@@ -113,11 +113,12 @@ class WeekStrip extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: Gaps.s),
             child: Column(
               children: [
-                Text(DateFormat('E').format(day),
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    softWrap: false,
-                    style: theme.textTheme.labelSmall),
+                // A seventh of a narrow screen has no room for larger names.
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.5,
+                  child: Text(DateFormat('E').format(day),
+                      maxLines: 1, style: theme.textTheme.labelSmall),
+                ),
                 const SizedBox(height: Gaps.xs),
                 Text('${day.day}',
                     style: theme.textTheme.titleMedium

@@ -42,6 +42,9 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
   bool _usesAi = false;
   bool _isBusy = false;
 
+  /// It cannot be discarded any more.
+  bool _isSaving = false;
+
   /// The text of a picture or the title of a page is still on its way.
   bool _isReading = false;
 
@@ -179,11 +182,11 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   Future<void> _save() async {
     if (_isBusy) return;
-    setState(() => _isBusy = true);
+    setState(() => _isBusy = _isSaving = true);
     await _pictures;
     if (!mounted) return;
     if (_draft.missing case final missing?) {
-      setState(() => _isBusy = false);
+      setState(() => _isBusy = _isSaving = false);
       return showDone(context, missing);
     }
     final files = AttachmentStore(ref.read(databaseProvider));
@@ -202,12 +205,13 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
       return item;
     });
     if (!mounted) return;
-    if (item == null) return setState(() => _isBusy = false);
+    if (item == null) return setState(() => _isBusy = _isSaving = false);
     await askForReminders(context, item);
     await ref.read(shareChannelProvider).close();
   }
 
   Future<void> _close() async {
+    if (_isSaving) return;
     if (_isTouched &&
         !await confirm(context,
             title: _draft.discardQuestion,
@@ -221,7 +225,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !_isTouched,
+        canPop: !_isTouched && !_isSaving,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _close();
         },

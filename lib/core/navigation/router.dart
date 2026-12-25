@@ -88,14 +88,19 @@ Future<void> openRoute(GoRouter router, String route) async {
   final isPage =
       route == '/settings' || RegExp(r'^/item/[\w-]+$').hasMatch(route);
   if (!isPage && !tabs.contains(route)) return;
+  // A new page lies on top of the others, but a tab closes them.
+  if (!await (isPage
+      ? LeaveGuard.mayLeaveSheets()
+      : LeaveGuard.mayLeaveAll())) {
+    return;
+  }
   // A calendar, a menu or a sheet belongs to the page below it. Left open, it
   // would close the new page in its place.
-  if (!await LeaveGuard.mayLeaveSheets()) return;
   router.routerDelegate.navigatorKey.currentState
       ?.popUntil((r) => r is PageRoute);
-  if (isPage) {
-    if (router.state.uri.path != route) unawaited(router.push(route));
-  } else if (await LeaveGuard.mayLeaveAll()) {
+  if (!isPage) {
     router.go(route);
+  } else if (router.state.uri.path != route) {
+    unawaited(router.push(route));
   }
 }

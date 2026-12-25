@@ -106,12 +106,15 @@ extension ItemTime on Item {
     return DateTime(day.year, day.month, day.day, first.hour, first.minute);
   }
 
+  /// Whether it was snoozed and will remind again.
+  bool isSnoozedAt(DateTime now) =>
+      (snoozedUntil ?? 0) > now.millisecondsSinceEpoch;
+
   /// When this alarm rings next, or null if it does not.
   DateTime? nextRing(DateTime now) {
     if (!isOpen) return null;
-    if (snoozedUntil case final ms?) {
-      final snoozed = DateTime.fromMillisecondsSinceEpoch(ms);
-      if (snoozed.isAfter(now)) return snoozed;
+    if (isSnoozedAt(now)) {
+      return DateTime.fromMillisecondsSinceEpoch(snoozedUntil!);
     }
     final time = storedTime;
     if (time == null || time.isAfter(now)) return time;
@@ -120,9 +123,13 @@ extension ItemTime on Item {
   }
 }
 
+/// When something for [day] without a time reminds.
+DateTime morningOf(DateTime day) =>
+    DateTime(day.year, day.month, day.day, allDayReminderHour);
+
 /// Whether something for [day] without a time is not reminded of any more.
 bool isTooLateToRemind(DateTime day, DateTime now) =>
-    dayOf(day) == dayOf(now) && now.hour >= allDayReminderHour;
+    dayOf(day) == dayOf(now) && !morningOf(day).isAfter(now);
 
 /// The next moment after [now] at which a clock shows the time of [time].
 DateTime nextTimeLike(DateTime time, DateTime now) {

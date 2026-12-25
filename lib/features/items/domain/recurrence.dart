@@ -65,6 +65,17 @@ class Recurrence {
     return day.day == (monthly > lastDay ? lastDay : monthly);
   }
 
+  /// The rule after its occurrence on the day of [from] was moved to the day
+  /// of [to]. A day outside the rule would never come up again.
+  Recurrence moved(DateTime? from, DateTime to) {
+    if (includes(to)) return this;
+    if (dayOfMonth != null) return Recurrence.monthly(to.day);
+    return Recurrence.weekly({
+      ...weekdays.where((day) => day != from?.weekday),
+      to.weekday,
+    });
+  }
+
   /// The first occurrence at or after [from], at the time of day of [time].
   DateTime firstFrom(DateTime from, {required DateTime time}) =>
       _search(from, time, 1);

@@ -44,6 +44,7 @@ Text can be enlarged in the phone's settings. Every screen is tested at double s
 | `showSheet` | A sheet above tabs and microphone. With `holdsWork` it has a button to close it and cannot be swiped away |
 | `Notice` | An empty list or a failure, with what to do |
 | `confirm` | A question before something that matters. Closing means no |
+| `askForText` | One line of text in a dialog. It asks before a change is lost |
 | `showDone`, `changeWithUndo`, `attempt` | Saying what happened, offering Undo, reporting a failure |
 
 They are in [core/widgets](../lib/core/widgets/).
@@ -56,7 +57,7 @@ They are in [core/widgets](../lib/core/widgets/).
 4. Touch targets of 48 or more.
 5. State never by colour alone. "Late" is also written.
 6. Nothing works only by swiping or holding.
-7. Add the screen to [layout_test.dart](../test/app/layout_test.dart). It opens every page on a small phone, with double text size, in landscape and on a tablet, and fails if something does not fit.
+7. Add the screen to [layout_test.dart](../test/app/layout_test.dart). It opens every page on a small phone, with double text size, in landscape and on a tablet, and fails if something does not fit. [words_test.dart](../test/app/words_test.dart) uses the real font and finds words that are cut or broken.
 
 ## Words
 

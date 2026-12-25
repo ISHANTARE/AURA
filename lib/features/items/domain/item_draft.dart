@@ -111,6 +111,44 @@ class ItemDraft {
     return movedTo(isChosen ? onDay : nextTimeLike(onDay, now), allDay: false);
   }
 
+  /// An alarm for a moment that has passed rings when the clock shows that
+  /// time again. Anything else stays as it is.
+  ItemDraft ringingAfter(DateTime now) {
+    final time = this.time;
+    return type != ItemType.alarm ||
+            time == null ||
+            recurrence != null ||
+            time.isAfter(now)
+        ? this
+        : movedTo(nextTimeLike(time, now), allDay: allDay);
+  }
+
+  /// Whether the user wants a reminder, but every moment for it has passed.
+  bool isTooLateToRemind(DateTime now) {
+    final time = this.time;
+    if (time == null ||
+        recurrence != null ||
+        type == ItemType.alarm ||
+        effectiveReminders.isEmpty) {
+      return false;
+    }
+    return !(allDay ? morningOf(time) : time).isAfter(now);
+  }
+
+  /// This item with the type, the time and the reminders of [before], to take
+  /// back a change of these and nothing else.
+  ItemDraft withPlanOf(ItemDraft before) => copyWith(
+        type: before.type,
+        time: before.time,
+        clearTime: before.time == null,
+        end: before.end,
+        clearEnd: before.end == null,
+        allDay: before.allDay,
+        recurrence: before.recurrence,
+        clearRecurrence: before.recurrence == null,
+        reminders: before.reminders,
+      );
+
   /// Moves the start and keeps the length of an event.
   ItemDraft movedTo(DateTime time, {required bool allDay}) {
     final (start, end) = (this.time, this.end);

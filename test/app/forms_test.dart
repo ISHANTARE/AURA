@@ -520,6 +520,27 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('an alarm for a time that has passed says which day it rings',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp());
+    await tap(tester, 'Alarms');
+    await tap(tester, find.byIcon(Icons.add).last);
+    await tap(tester, 'Tap to choose the time');
+    await tap(tester, Icons.keyboard_outlined);
+    // Midnight is over on every day.
+    await tester.enterText(find.byType(TextField).at(0), '12');
+    await tester.enterText(find.byType(TextField).at(1), '00');
+    if (find.text('AM').evaluate().isNotEmpty) await tap(tester, 'AM');
+    await tap(tester, 'OK');
+    expect(find.text('Tomorrow'), findsOneWidget);
+    await tap(tester, 'Date');
+    await tap(tester, '${today.day}');
+    await tap(tester, 'OK');
+    expect(find.text('Today'), findsNothing);
+    expect(find.text('Tomorrow'), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('an alarm is not offered a workspace', (tester) async {
     await openApp(tester, phone, const AuraApp(), fill: (db) async {
       await ItemService(db, onChanged: (_) async {}).create(

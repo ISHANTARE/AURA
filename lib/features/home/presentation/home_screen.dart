@@ -12,6 +12,7 @@ import '../../../core/widgets/layout.dart';
 import '../../capture/presentation/waiting_card.dart';
 import '../../items/domain/item_service.dart';
 import '../../items/domain/item_time.dart';
+import '../../items/presentation/item_actions.dart';
 import '../../items/presentation/item_tile.dart';
 import '../../reminders/presentation/alert_status.dart';
 import '../domain/agenda.dart';
@@ -130,8 +131,8 @@ class HomeScreen extends ConsumerWidget {
           trailing: movable.isEmpty
               ? null
               : TextButton(
-                  onPressed: () => changeWithUndo(context, 'Moved to today',
-                      () => ref.read(itemServiceProvider).moveToToday(movable)),
+                  onPressed: () =>
+                      moveItems(context, ref, movable, DateTime.now()),
                   child: const Text('Move to today'),
                 ),
         ),

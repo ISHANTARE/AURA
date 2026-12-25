@@ -43,6 +43,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       final choice = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text('Delete “${w.name}”?'),
           content: Text(count == 1
               ? 'There is one item in it.'

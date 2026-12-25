@@ -1,5 +1,6 @@
 import 'package:aura/app.dart';
 import 'package:aura/core/config/ai_settings.dart';
+import 'package:aura/core/config/ai_providers.dart';
 import 'package:aura/core/security/secret_store.dart';
 import 'package:aura/database/app_database.dart';
 import 'package:aura/features/capture/data/ai_client.dart';
@@ -100,6 +101,74 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('onboarding_complete') ?? false, isFalse);
     expect(find.text('Say it, and AURA remembers'), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('a notification while everything is deleted does no harm',
+      (tester) async {
+    await open(tester);
+    await tap(tester, 'Delete everything');
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Delete everything').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      phone.route = '/';
+      await phone.call('aura/navigation', 'routeWaiting');
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+    });
+    await settle(tester);
+    expect(
+        find.text('Say it, and AURA remembers').hitTestable(), findsOneWidget);
+    await closeApp(tester);
+  });
+
+  testWidgets('the name is not lost by going back', (tester) async {
+    await open(tester);
+    await tap(tester, 'Name');
+    await tester.enterText(find.byType(TextField).last, 'Sam');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await tap(tester, 'Keep editing');
+    await tap(tester, 'Save');
+    expect(find.text('Sam'), findsOneWidget);
+
+    // It may be left out.
+    await tap(tester, 'Name');
+    await tester.enterText(find.byType(TextField).last, '');
+    await tap(tester, 'Save');
+    expect(find.text('Sam'), findsNothing);
+    await closeApp(tester);
+  });
+
+  testWidgets('a look at another AI service does not cost the key',
+      (tester) async {
+    await open(tester, reader: _Reader());
+    await tap(tester, 'AI service');
+    Future<void> choose(String label) async {
+      await tap(tester, 'Service');
+      await tap(tester, label);
+    }
+
+    String field(int i) =>
+        tester.widget<TextField>(find.byType(TextField).at(i)).controller!.text;
+    await tester.enterText(find.byType(TextField).last, 'key-of-first');
+    await tester.pump();
+    final first = AiProvider.all.first.label;
+    await choose('Another service');
+    await tester.enterText(find.byType(TextField).first, 'https://a.org/v1');
+    await tester.enterText(find.byType(TextField).at(1), 'some-model');
+    await choose(first);
+    expect(
+        tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+        'key-of-first');
+    await choose('Another service');
+    expect(field(0), 'https://a.org/v1');
+    expect(field(1), 'some-model');
+    expect(field(2), isEmpty, reason: 'the key of the other service');
     await closeApp(tester);
   });
 
