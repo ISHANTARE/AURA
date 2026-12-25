@@ -48,7 +48,7 @@ sequenceDiagram
 | More than 10 minutes late, for example because the phone was off | A reminder says when it was due. An alarm shows "Missed alarm" |
 | Exact alarms are not allowed | Android may take up to an hour. An alarm then still rings up to 75 minutes late |
 | Android refuses the ringing service | The notification itself rings and repeats, with the same buttons. Android removes it after 10 minutes, and AURA shows "Missed alarm" |
-| Android ends AURA while it rings | It rings on. Not if the alarm was deleted, and if it is long over it is shown as missed |
+| AURA is ended or updated, or the phone restarts, while an alarm rings | It rings again within a minute, or as soon as the phone is on, until its 10 minutes are over. After that it is shown as missed |
 | Notifications are not allowed | An alarm rings for one minute. Opening AURA shows Stop |
 | Two alarms at once | The second takes over, the first is shown as missed |
 | A phone call | The alarm is quiet |

@@ -7,14 +7,15 @@ import com.aura.aura.capture.OrbService
 
 /**
  * Android forgets all alarms when the phone restarts. This sets them again,
- * follows changes of the clock, the time zone and the permission, and brings
- * the floating button back.
+ * goes on with one that rang, follows changes of the clock, the time zone and
+ * the permission, and brings the floating button back.
  */
 class SystemEventReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in EVENTS) return
         if (intent.action in STARTS) OrbService.restore(context)
+        AlarmRingService.check(context)
         runAsync {
             AlertScheduler(context).rearmAll()
             BackgroundWork.run(context)

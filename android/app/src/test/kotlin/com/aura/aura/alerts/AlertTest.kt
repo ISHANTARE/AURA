@@ -3,6 +3,7 @@ package com.aura.aura.alerts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -85,5 +86,22 @@ class AlertTest {
         for (alert in listOf(silent, alert(2, 0, dueAt = null).copy(itemId = null))) {
             assertEquals(alert, Alert.fromJson(JSONObject(alert.toJson().toString())))
         }
+    }
+
+    @Test
+    fun `an alarm that was interrupted rings for the rest of its time`() {
+        val ringing = Ringing(alert(at("2026-12-25T07:00:00"), 0), since = 1_000_000)
+
+        assertEquals(Ringing.RING_FOR, ringing.timeLeft(1_000_000))
+        assertEquals(Ringing.RING_FOR - 60_000, ringing.timeLeft(1_060_000))
+        assertTrue(ringing.timeLeft(1_000_000 + Ringing.RING_FOR + 1) <= 0)
+        // The clock was set back meanwhile.
+        assertEquals(Ringing.RING_FOR, ringing.timeLeft(0))
+    }
+
+    @Test
+    fun `an alarm that rings survives the storage`() {
+        val ringing = Ringing(alert(at("2026-12-25T07:00:00"), 0b1), since = 42)
+        assertEquals(ringing, Ringing.fromJson(JSONObject(ringing.toJson().toString())))
     }
 }

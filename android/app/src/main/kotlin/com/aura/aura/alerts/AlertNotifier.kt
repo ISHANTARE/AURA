@@ -143,7 +143,7 @@ class AlertNotifier(private val context: Context) {
             if (isSilent) ALARMS_BACKUP_SILENT else ALARMS_BACKUP,
             stop = broadcast(alert, AlertReceiver.RANG),
             snooze = button(alert, AlarmRingService.SNOOZE_MINUTES),
-        ).setTimeoutAfter(AlarmRingService.RING_FOR).build()
+        ).setTimeoutAfter(Ringing.RING_FOR).build()
         notification.flags = notification.flags or Notification.FLAG_INSISTENT
         manager.notify(tagOf(alert), ID, notification)
     }
@@ -156,7 +156,7 @@ class AlertNotifier(private val context: Context) {
 
     /** The user stopped [alert], or nobody did for as long as it rings. */
     fun rangWithoutService(alert: Alert, startedAt: Long) {
-        if (SystemClock.elapsedRealtime() - startedAt < AlarmRingService.RING_FOR) {
+        if (SystemClock.elapsedRealtime() - startedAt < Ringing.RING_FOR) {
             dismiss(alert)
         } else {
             showMissedAlarm(alert)

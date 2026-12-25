@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.util.Log
 import android.widget.Toast
 import com.aura.aura.alerts.AlertsChannel
@@ -101,6 +100,10 @@ abstract class AuraActivity : FlutterActivity() {
         } catch (e: ActivityNotFoundException) {
             this.onResult = null
             false
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Another app refused to open", e)
+            this.onResult = null
+            false
         }
     }
 
@@ -119,21 +122,14 @@ abstract class AuraActivity : FlutterActivity() {
         answer(if (resultCode == RESULT_OK) data else null)
     }
 
-    /** An empty file would look like a backup. */
     private fun discard(file: Uri) {
         Toast.makeText(this, R.string.not_saved, Toast.LENGTH_LONG).show()
         val resolver = applicationContext.contentResolver
-        thread {
-            try {
-                DocumentsContract.deleteDocument(resolver, file)
-            } catch (e: Exception) {
-                // Whatever the app that keeps the file does wrong.
-                Log.w("AuraActivity", "The empty file stays", e)
-            }
-        }
+        thread { discardUnfinished(resolver, file) }
     }
 
     private companion object {
+        const val TAG = "AuraActivity"
         const val NEW_FILE = "aura.newFile"
 
         /** Above the numbers that plugins use. */

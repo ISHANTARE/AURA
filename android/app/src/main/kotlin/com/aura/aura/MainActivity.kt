@@ -23,7 +23,8 @@ class MainActivity : AuraActivity() {
     override fun getBackgroundMode() = BackgroundMode.opaque
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        readRoute(intent)
+        // Android brings an ended screen back with the intent of its first start.
+        if (savedInstanceState == null) readRoute(intent)
         super.onCreate(savedInstanceState)
         // So that the user finds them in the settings of the phone.
         AlertNotifier(this)
@@ -31,6 +32,7 @@ class MainActivity : AuraActivity() {
 
     override fun onStart() {
         super.onStart()
+        AlarmRingService.check(this)
         // The way to stop an alarm if notifications are not allowed.
         AlarmRingService.ringing?.let { startActivity(AlarmActivity.intent(this, it)) }
         OrbService.check(this)
@@ -69,7 +71,6 @@ class MainActivity : AuraActivity() {
         // Opened from the list of recent apps, with the intent of long ago.
         val isOld = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!isOld) intent.getStringExtra(EXTRA_ROUTE)?.let { waitingRoute = it }
-        intent.removeExtra(EXTRA_ROUTE)
     }
 
     companion object {

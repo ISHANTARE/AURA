@@ -11,9 +11,18 @@ import org.json.JSONObject
 /** Alerts that are due, and buttons on their notifications. */
 class AlertReceiver : BroadcastReceiver() {
 
-    override fun onReceive(context: Context, intent: Intent) = runAsync {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == CHECK_RINGING) {
+            AlarmRingService.check(context)
+        } else {
+            runAsync { handle(context, intent) }
+        }
+    }
+
+    /** Returns whether Dart has something to do. */
+    private fun handle(context: Context, intent: Intent): Boolean {
         val scheduler = AlertScheduler(context)
-        when (intent.action) {
+        val planAgain = when (intent.action) {
             FIRE -> {
                 scheduler.fire(intent.data?.schemeSpecificPart.orEmpty())
                 scheduler.needsNewPlan()
@@ -42,7 +51,9 @@ class AlertReceiver : BroadcastReceiver() {
                 false
             }
             else -> false
-        }.also { planAgain -> if (planAgain) BackgroundWork.run(context) }
+        }
+        if (planAgain) BackgroundWork.run(context)
+        return planAgain
     }
 
     companion object {
@@ -52,6 +63,7 @@ class AlertReceiver : BroadcastReceiver() {
         const val RANG = "com.aura.aura.RANG"
         const val CHECK = "com.aura.aura.CHECK"
         const val CHECK_QUIET = "com.aura.aura.CHECK_QUIET"
+        const val CHECK_RINGING = "com.aura.aura.CHECK_RINGING"
         const val EXTRA_ALERT = "alert"
         const val EXTRA_MINUTES = "minutes"
 

@@ -121,6 +121,12 @@ class AlertScheduler(context: Context) {
         }
     }
 
+    /** Looks in a minute whether the alarm that rings now still does. */
+    fun watchRinging() = setExact(
+        System.currentTimeMillis() + CHECK_AFTER,
+        broadcast(broadcastIntent(AlertReceiver.CHECK_RINGING, "")),
+    )
+
     /** Forgets everything, when the user deletes all data. */
     fun clear() = synchronized(lock) {
         store.alerts.forEach { cancel(it.id) }
@@ -220,26 +226,28 @@ class AlertScheduler(context: Context) {
 
     private fun arm(alert: Alert) {
         val fire = broadcast(broadcastIntent(AlertReceiver.FIRE, alert.id))
-        try {
-            when {
-                !canBeExact() ->
-                    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alert.at, fire)
-                // Shown by Android as the next alarm, and never held back.
-                alert.kind == AlertKind.ALARM -> alarms.setAlarmClock(
-                    AlarmManager.AlarmClockInfo(
-                        alert.at,
-                        MainActivity.openRoute(context, alert.route),
-                    ),
-                    fire,
-                )
-                else -> alarms.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP, alert.at, fire,
-                )
-            }
-        } catch (e: SecurityException) {
-            // The permission was withdrawn a moment ago.
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, alert.at, fire)
+        if (alert.kind != AlertKind.ALARM) return setExact(alert.at, fire)
+        // Shown by Android as the next alarm, and never held back.
+        val show = MainActivity.openRoute(context, alert.route)
+        setExact(alert.at, fire) {
+            alarms.setAlarmClock(AlarmManager.AlarmClockInfo(alert.at, show), fire)
         }
+    }
+
+    /** Calls [set] if Android allows exact alarms, else it may come later. */
+    private fun setExact(
+        at: Long,
+        intent: PendingIntent,
+        set: () -> Unit = {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+        },
+    ) {
+        try {
+            if (canBeExact()) return set()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "The permission was withdrawn a moment ago", e)
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
     }
 
     private fun cancel(id: String) =

@@ -82,6 +82,25 @@ data class Alert(
     }
 }
 
+/** An alarm that rings since [since] and that nobody has stopped yet. */
+data class Ringing(val alert: Alert, val since: Long) {
+    /** How long it may still ring at [now], even if the clock was set back. */
+    fun timeLeft(now: Long): Long = (since + RING_FOR - now).coerceAtMost(RING_FOR)
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("alert", alert.toJson())
+        .put("since", since)
+
+    companion object {
+        const val RING_FOR = 10 * 60_000L
+
+        fun fromJson(json: JSONObject) = Ringing(
+            alert = Alert.fromJson(json.getJSONObject("alert")),
+            since = json.getLong("since"),
+        )
+    }
+}
+
 /** A button pressed on a notification, waiting to be saved by Dart. */
 data class AlertAction(
     val id: String,

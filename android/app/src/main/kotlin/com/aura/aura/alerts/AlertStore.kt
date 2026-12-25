@@ -33,10 +33,17 @@ class AlertStore(context: Context) {
         get() = prefs.getStringSet(QUIET, null).orEmpty().toSet()
         set(value) = prefs.edit(commit = true) { putStringSet(QUIET, value) }
 
-    /** The item of the alarm that rings, in case Android ends AURA meanwhile. */
-    var ringing: String?
-        get() = prefs.getString(RINGING, null)
-        set(value) = prefs.edit(commit = true) { putString(RINGING, value) }
+    /** The alarm that rings, in case AURA or the phone goes off meanwhile. */
+    var ringing: Ringing?
+        get() = try {
+            prefs.getString(RINGING, null)?.let { Ringing.fromJson(JSONObject(it)) }
+        } catch (e: JSONException) {
+            Log.e(TAG, "Unreadable $RINGING", e)
+            null
+        }
+        set(value) = prefs.edit(commit = true) {
+            putString(RINGING, value?.toJson()?.toString())
+        }
 
     /** The time zone that the times in the database belong to. */
     var zone: String?
@@ -66,7 +73,7 @@ class AlertStore(context: Context) {
         const val ALERTS = "alerts"
         const val ACTIONS = "actions"
         const val QUIET = "quiet"
-        const val RINGING = "ringing"
+        const val RINGING = "ringing_alarm"
         const val ZONE = "zone"
         const val PLANNED_AT = "planned_at"
     }

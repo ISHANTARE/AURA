@@ -16,7 +16,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
@@ -62,22 +61,8 @@ class AlarmRingService : Service() {
         lastStart = startId
         val alert = intent?.getStringExtra(AlertReceiver.EXTRA_ALERT)
             ?.let { Alert.fromJson(JSONObject(it)) }
-        val ringsFor = SystemClock.elapsedRealtime() -
-            (intent?.getLongExtra(AlertReceiver.EXTRA_STARTED, 0) ?: 0)
         when (intent?.action) {
-            RING -> when {
-                alert == null -> Unit
-                flags and START_FLAG_REDELIVERY == 0 -> ring(alert)
-                // Android ended AURA while it rang. The alarm may have been
-                // deleted since then, or be long over. If another one took over,
-                // its own start follows.
-                AlertStore(this).ringing != alert.itemId -> stopSelfResult(startId)
-                ringsFor > RING_FOR -> {
-                    AlertNotifier(this).showMissedAlarm(alert)
-                    stopRinging()
-                }
-                else -> ring(alert)
-            }
+            RING -> alert?.let(::ring)
             SNOOZE -> {
                 (alert ?: ringing)?.let { snoozed ->
                     val context = applicationContext
@@ -90,8 +75,8 @@ class AlarmRingService : Service() {
             }
             else -> stop(alert)
         }
-        // If Android ends AURA while it rings, it goes on ringing afterwards.
-        return if (ringing == null) START_NOT_STICKY else START_REDELIVER_INTENT
+        // If Android ends it, [check] goes on, and sooner than Android would.
+        return START_NOT_STICKY
     }
 
     /** Stops [alert], or whatever rings if it is null. */
@@ -126,12 +111,18 @@ class AlarmRingService : Service() {
             stopRinging()
             return
         }
+        val now = System.currentTimeMillis()
+        val store = AlertStore(this)
+        // It may be going on after an interruption.
+        val state = store.ringing?.takeIf { it.alert == alert && it.timeLeft(now) > 0 }
+            ?: Ringing(alert, since = now)
         ringing = alert
-        AlertStore(this).ringing = alert.itemId
+        store.ringing = state
+        AlertScheduler(this).watchRinging()
         onChange?.invoke()
         // Without a notification there is no button either, only AURA itself.
         val isSeen = AlertNotifier(this).canShowAlarms()
-        val ringFor = if (isSeen) RING_FOR else RING_UNSEEN_FOR
+        val ringFor = if (isSeen) state.timeLeft(now) else RING_UNSEEN_FOR
         if (!isSeen && OrbService.isAuraOpen) startActivity(AlarmActivity.intent(this, alert))
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:alarm")
@@ -208,8 +199,9 @@ class AlarmRingService : Service() {
 
     private fun stopRinging() {
         silence()
-        ringing = null
+        // First, or [check] could bring it back.
         AlertStore(this).ringing = null
+        ringing = null
         onChange?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
         // Stays if the next alarm is about to start.
@@ -228,7 +220,6 @@ class AlarmRingService : Service() {
         const val SNOOZE = "com.aura.aura.ALARM_SNOOZE"
         const val STOP = "com.aura.aura.ALARM_STOP"
         const val SNOOZE_MINUTES = 10
-        const val RING_FOR = 10 * 60_000L
         private const val RING_UNSEEN_FOR = 60_000L
         private const val START_TIME = 30_000L
 
@@ -253,7 +244,27 @@ class AlarmRingService : Service() {
             context.getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:alarm-start")
                 .acquire(START_TIME)
-            if (!start(context, alert)) AlertNotifier(context).ringWithoutService(alert)
+            if (!start(context, alert)) {
+                AlertStore(context).ringing = null
+                AlertNotifier(context).ringWithoutService(alert)
+            }
+        }
+
+        /**
+         * Goes on with an alarm that nobody has stopped if AURA was ended or the
+         * phone restarted meanwhile. Call it on the main thread, where alarms
+         * start and stop.
+         */
+        fun check(context: Context) {
+            val state = AlertStore(context).ringing ?: return
+            when {
+                ringing != null -> AlertScheduler(context).watchRinging()
+                state.timeLeft(System.currentTimeMillis()) > 0 -> ring(context, state.alert)
+                else -> {
+                    AlertStore(context).ringing = null
+                    AlertNotifier(context).showMissedAlarm(state.alert)
+                }
+            }
         }
 
         private fun start(context: Context, alert: Alert): Boolean {
@@ -274,13 +285,13 @@ class AlarmRingService : Service() {
 
         fun stopIfRingingFor(context: Context, items: Set<String>) {
             val store = AlertStore(context)
-            if (store.ringing in items) store.ringing = null
+            if (store.ringing?.alert?.itemId in items) store.ringing = null
             if (ringing?.itemId in items) stopAny(context) else changed()
         }
 
         fun stopAny(context: Context) {
-            if (ringing == null) return
-            context.startService(Intent(context, AlarmRingService::class.java).setAction(STOP))
+            // By name, because another one may take over at this moment.
+            ringing?.let { context.startService(intent(context, STOP, it)) }
         }
 
         fun pendingIntent(context: Context, action: String, alert: Alert): PendingIntent =
@@ -297,6 +308,5 @@ class AlarmRingService : Service() {
                 // Android tells pending intents apart by action and data.
                 .setData(Uri.fromParts("alert", alert.id, null))
                 .putExtra(AlertReceiver.EXTRA_ALERT, alert.toJson().toString())
-                .putExtra(AlertReceiver.EXTRA_STARTED, SystemClock.elapsedRealtime())
     }
 }

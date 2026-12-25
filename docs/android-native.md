@@ -65,7 +65,7 @@ Other apps can start the first two with any content. So `AuraActivity` ignores w
 | `aura/alerts` | `alerts_channel.dart` | To Kotlin: `replaceAll`, `pendingActions`, `confirmActions`, `followTimeZone`, `confirmTimeZone`, `clear`, `status`, `openSettings`, `backgroundDone`. To Dart: `sync` |
 | `aura/navigation` | `app.dart` | To Kotlin: `takeRoute`. To Dart: `routeWaiting` |
 | `aura/capture` | `sheet_app.dart` | To Kotlin: `close`. To Dart: `opened` |
-| `aura/speech`, `aura/speech/events` | `speech_channel.dart` | `isAvailable`, `start`, `stop`, `cancel`. Events: `partial`, `result`, `level`, `error` |
+| `aura/speech`, `aura/speech/events` | `speech_channel.dart` | `start`, `stop`, `cancel`. Events: `partial`, `result`, `level`, `error` |
 | `aura/orb` | `orb_channel.dart` | `isOn`, `isAllowed`, `openPermission`, `turnOn`, `turnOff`, `setColor` |
 | `aura/sounds` | `sound_channel.dart` | `pick`, `title` |
 | `aura/files` | `files_channel.dart` | `saveText`, `openText`, `view` |
@@ -87,7 +87,7 @@ A foreground service that shows one small window over other apps. Off until the 
 - **The alert plan is written to device-protected storage.** An alarm must ring after the phone restarted at night, before anyone unlocks it.
 - **One thread does all alert work,** `AlertScheduler.worker`, so that changes happen in order.
 - **Pending intents carry their identity in the data address.** Android ignores extras when it compares them, and would mix up two alarms.
-- **`AlarmRingService` answers with `START_REDELIVER_INTENT` while it rings.** If Android ends AURA, the alarm goes on afterwards. `AlertStore.ringing` says which one, so that a deleted alarm does not come back.
+- **A ringing alarm is written down in `AlertStore.ringing` until it is stopped.** `AlarmRingService.check` goes on with it if AURA was ended, updated or the phone restarted meanwhile. It runs once a minute while an alarm rings, after a restart or an update, and when AURA is opened. Android's own way, `START_REDELIVER_INTENT`, waits twice as long as the alarm had rung, and forgets it in a restart.
 - **`enableOnBackInvokedCallback` is false.** With Flutter 3.32, the back gesture of Android 16 would skip the questions about unsaved text.
 - **`startActivityForResult`** is used because Flutter's activity does not offer the newer way.
 
