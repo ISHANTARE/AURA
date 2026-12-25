@@ -149,6 +149,14 @@ class Backup {
       await (_db.delete(_db.itemReminders)
             ..where((r) => r.itemId.isIn(written)))
           .go();
+      // An item keeps the id of the words it was made from. Those that were
+      // sorted since the backup must not wait again.
+      final sorted = {
+        for (final item in await (_db.select(_db.items)
+              ..where((t) => t.id.isIn([for (final w in waiting) w.id])))
+            .get())
+          item.id,
+      };
       await _db.batch((b) => b
         ..insertAll(_db.itemReminders,
             reminders.where((r) => written.contains(r.itemId)),
@@ -156,7 +164,8 @@ class Backup {
         ..insertAll(
             _db.dailyLogs, logs.where((l) => written.contains(l.itemId)),
             mode: InsertMode.insertOrReplace)
-        ..insertAll(_db.offlineQueues, waiting,
+        ..insertAll(
+            _db.offlineQueues, waiting.where((w) => !sorted.contains(w.id)),
             mode: InsertMode.insertOrIgnore));
       return written.length;
     });

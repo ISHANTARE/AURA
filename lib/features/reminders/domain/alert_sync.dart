@@ -5,6 +5,7 @@ import '../../../core/log.dart';
 import '../../../core/time/time_text.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_service.dart';
+import '../../items/domain/item_time.dart';
 import '../data/alerts_channel.dart';
 import 'alert_planner.dart';
 
@@ -35,9 +36,11 @@ class AlertSync {
 
   /// Plans again and hands the result to Android. [closed] are items whose
   /// notifications are no longer needed.
-  Future<void> run([Set<String> closed = const {}]) {
+  Future<void> run([Set<String> closed = const {}]) => _queue(closed);
+
+  Future<void> _queue(Set<String> closed, {DateTime? clockBefore}) {
     // One at a time, or an older plan could arrive last.
-    final next = _last.then((_) => _run(closed));
+    final next = _last.then((_) => _run(closed, clockBefore));
     _last = next.then((_) {}, onError: (_) {});
     return next;
   }
@@ -49,12 +52,14 @@ class AlertSync {
     await _channel.clear();
   }
 
-  Future<void> _run(Set<String> closed) async {
+  Future<void> _run(Set<String> closed, DateTime? clockBefore) async {
+    final now = _now();
     final prefs = await SharedPreferences.getInstance();
     final alerts = planAlerts(
       items: await _db.itemDao.getAllActive(),
       reminders: await _db.itemDao.getAllReminders(),
-      now: _now(),
+      now: clockBefore ?? now,
+      moment: now,
       text: TimeText(use24Hour: prefs.getBool(key24Hour) ?? true),
       preferences: AlertPreferences(
         briefing: prefs.getBool(keyBriefing) ?? true,
@@ -109,6 +114,7 @@ class AlertSync {
 
   /// After a journey, 7 o'clock should still mean 7 o'clock.
   Future<void> followTimeZone() async {
+    final now = _now();
     final items = await _db.itemDao.getAllActive();
     final columns = <(Item, String, int)>[
       for (final item in items)
@@ -121,17 +127,28 @@ class AlertSync {
         ])
           if (ms != null) (item, name, ms),
     ];
-    final moved = await _channel.followTimeZone(
-        [for (final c in columns) DateTime.fromMillisecondsSinceEpoch(c.$3)]);
+    final moved = await _channel.followTimeZone([
+      for (final c in columns) DateTime.fromMillisecondsSinceEpoch(c.$3),
+      now,
+    ]);
     if (moved == null) return;
     await _db.transaction(() async {
       for (final (i, (item, column, before)) in columns.indexed) {
+        var after = moved.times[i];
+        // An alarm that has rung must not come up again an hour later.
+        if (column == 'fire_at' &&
+            item.recurrence == null &&
+            before <= now.millisecondsSinceEpoch &&
+            after.isAfter(now)) {
+          after = DateTime(
+              after.year, after.month, after.day - 1, after.hour, after.minute);
+        }
         // Only what is still as it was. Another part of the app may be moving
         // the same times at this moment.
         await _db.customUpdate(
           'UPDATE items SET $column = ? WHERE id = ? AND $column = ?',
           variables: [
-            Variable(moved.times[i].millisecondsSinceEpoch),
+            Variable(after.millisecondsSinceEpoch),
             Variable(item.id),
             Variable(before),
           ],
@@ -141,6 +158,10 @@ class AlertSync {
     });
     // Only now, or a failure would lose the move for good.
     await _channel.confirmTimeZone(moved.zone);
-    await run();
+    // Further east the clock skips some hours. What lay in them is late now,
+    // but not lost.
+    final clockBefore = moved.times.last;
+    await _queue(const {},
+        clockBefore: clockBefore.isBefore(now) ? clockBefore : null);
   }
 }

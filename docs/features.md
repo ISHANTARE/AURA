@@ -72,7 +72,7 @@ Finds words in titles, notes and what was originally said. Matches in the title 
 | Action | What happens |
 |---|---|
 | Completing, moving, skipping, saving from speech, deleting | Done at once, with Undo |
-| Another kind, date or repetition for a saved item | Done at once, with Undo, which leaves later changes alone |
+| Another kind, date or repetition for a saved item | Done at once, with Undo. It also restores whether the item was done, on or snoozed, and leaves later changes alone |
 | Ticking days or reminders in a list | Counts, however the list is closed |
 | Deleting by voice, a workspace with its contents, everything | Asks first |
 | Leaving a page or a dialog with something unsaved | Asks first |

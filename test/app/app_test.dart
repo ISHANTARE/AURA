@@ -3,6 +3,7 @@ import 'package:aura/features/capture/presentation/capture_controller.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
+import 'package:aura/features/items/domain/recurrence.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -136,6 +137,29 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     await tap(tester, find.byType(Switch));
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    await closeApp(tester);
+  });
+
+  testWidgets('a day that is not done after all says when it is next',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final items = ItemService(db, onChanged: (_) async {});
+      final today = DateTime.now();
+      final read = await items.create(ItemDraft(
+          type: ItemType.task,
+          title: 'Read',
+          time: today,
+          allDay: true,
+          recurrence: Recurrence.daily));
+      await items.complete(read.id);
+      await items.complete(read.id,
+          occurrence: DateTime(today.year, today.month, today.day + 1));
+    });
+    await tap(tester, find.byType(Checkbox));
+    expect(find.textContaining('Later days are done, so the next time is'),
+        findsOneWidget);
+    await tap(tester, 'Undo');
+    expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
     await closeApp(tester);
   });
 

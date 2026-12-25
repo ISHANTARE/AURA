@@ -139,19 +139,26 @@ class ItemService {
 
   // ── Change ────────────────────────────────────────────────────────────────
 
-  Future<void> edit(String id, ItemDraft draft) async {
+  /// Saves [draft] as the item [id]. Taking it back also restores whether it
+  /// was done, on or snoozed.
+  Future<Undo> edit(String id, ItemDraft draft) async {
     draft = _withStandardReminder(draft);
-    await _db.transaction(() async {
+    final ids = await _withSubtasks(id);
+    return _undoable(ids, () async {
       final before = await _get(id);
       // What is done once and now repeats goes on with the next time.
       final goesOn = before.isDone &&
           before.recurrence == null &&
           draft.recurrence != null;
-      if (goesOn) draft = _startingAhead(draft);
+      // "Done" means "off" for an alarm, and an alarm that repeats is not
+      // late, however long ago it began.
+      final isAlarm = draft.type == ItemType.alarm;
+      final wasAlarm = before.type == ItemType.alarm;
+      if (goesOn || wasAlarm && !isAlarm) draft = _startingAhead(draft);
       final moved = before.storedTime != draft.time;
       // An alarm that has rung must not ring again because it got a new name.
-      final keepsTime = before.type == ItemType.alarm &&
-          draft.type == ItemType.alarm &&
+      final keepsTime = wasAlarm &&
+          isAlarm &&
           before.recurrence == null &&
           draft.recurrence == null &&
           !moved;
@@ -164,22 +171,20 @@ class ItemService {
           snoozedUntil: moved ? const Value(null) : const Value.absent(),
           // What is finished and gets a time ahead should remind.
           status: goesOn ||
-                  moved &&
-                      (draft.type == ItemType.alarm ||
-                          (draft.time?.isAfter(_now()) ?? false))
+                  isAlarm != wasAlarm ||
+                  moved && (isAlarm || (draft.time?.isAfter(_now()) ?? false))
               ? const Value('pending')
               : const Value.absent(),
         ),
       );
       await _setReminders(id, draft.effectiveReminders);
       if (before.workspaceId != draft.workspaceId) {
-        for (final step in await _db.itemDao.subtasks(id).get()) {
+        for (final step in ids.skip(1)) {
           await _write(
-              step.id, ItemsCompanion(workspaceId: Value(draft.workspaceId)));
+              step, ItemsCompanion(workspaceId: Value(draft.workspaceId)));
         }
       }
     });
-    await _changed({id});
   }
 
   /// Saves a new title and text, without touching the rest.

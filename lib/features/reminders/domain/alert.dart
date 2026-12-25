@@ -25,6 +25,7 @@ class Alert {
     required this.route,
     this.itemId,
     this.dueAt,
+    this.isAllDay = false,
     this.repeatDays = const {},
     this.soundUri,
   });
@@ -43,6 +44,9 @@ class Alert {
   /// The occurrence this is about, so that "Done" completes the right one.
   final DateTime? dueAt;
 
+  /// Only the day of [dueAt] counts.
+  final bool isAllDay;
+
   /// Weekdays on which Android repeats it by itself, at the time of [at].
   /// Empty for once.
   final Set<int> repeatDays;
@@ -57,6 +61,7 @@ class Alert {
         'route': route,
         'itemId': itemId,
         'dueAt': dueAt?.millisecondsSinceEpoch,
+        'isAllDay': isAllDay,
         // Bit 0 is Monday.
         'repeatDays': repeatDays.fold<int>(0, (bits, d) => bits | 1 << (d - 1)),
         'soundUri': soundUri,

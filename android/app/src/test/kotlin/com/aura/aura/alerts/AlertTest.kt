@@ -2,6 +2,7 @@ package com.aura.aura.alerts
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +33,33 @@ class AlertTest {
 
     private fun next(from: String, days: Int, now: String = from, zone: ZoneId = india) =
         alert(at(from, zone), days).nextAfter(at(now, zone), zone)?.at
+
+    @Test
+    fun `a late reminder says was due only about something that is over`() {
+        val meeting = alert(at("2026-12-25T16:00:00"), 0, dueAt = at("2026-12-25T17:00:00"))
+        fun late(now: String, alert: Alert = meeting) = alert.lateness(at(now), india)
+        assertEquals(Lateness.STILL_RIGHT, late("2026-12-25T16:20:00"))
+        assertEquals(Lateness.OVER, late("2026-12-25T17:00:00"))
+
+        // "Due tomorrow" is wrong the next morning.
+        val dayBefore = meeting.copy(at = at("2026-12-24T17:00:00"))
+        assertEquals(Lateness.STILL_AHEAD, late("2026-12-25T08:00:00", dayBefore))
+
+        val allDay = alert(at("2026-12-25T09:00:00"), 0).copy(isAllDay = true)
+        assertEquals(Lateness.STILL_RIGHT, late("2026-12-25T21:00:00", allDay))
+        assertEquals(Lateness.OVER, late("2026-12-26T08:00:00", allDay))
+
+        val summary = meeting.copy(dueAt = null)
+        assertEquals(Lateness.STILL_RIGHT, late("2026-12-25T16:20:00", summary))
+    }
+
+    @Test
+    fun `a plan from before an update can still be read`() {
+        val json = alert(1000, 0).copy(isAllDay = true).toJson()
+        assertTrue(Alert.fromJson(json).isAllDay)
+        json.remove("isAllDay")
+        assertFalse(Alert.fromJson(json).isAllDay)
+    }
 
     @Test
     fun `an alert without weekdays comes once`() {

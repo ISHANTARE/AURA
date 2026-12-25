@@ -108,4 +108,4 @@ dart run drift_dev schema generate drift_schemas/ test/database/generated/
 
 `Backup` writes items, workspaces, reminders, completed days and waiting captures as JSON. Times are written twice, as a moment and as the time on the clock, so that 9 o'clock is still 9 o'clock on a phone in another time zone.
 
-Importing adds to what is there. If an item exists already, the newer one wins. What was deleted here comes back, because that is why people import a backup.
+Importing adds to what is there. If an item exists already, the newer one wins. What was deleted here comes back, because that is why people import a backup. Waiting words that became an item since are left out.

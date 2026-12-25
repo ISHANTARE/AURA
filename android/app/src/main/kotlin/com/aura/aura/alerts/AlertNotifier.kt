@@ -76,7 +76,7 @@ class AlertNotifier(private val context: Context) {
             AlertKind.NUDGE -> NUDGES
             else -> REMINDERS
         }
-        val body = if (isLate && alert.dueAt != null) wasDue(alert.dueAt) else alert.body
+        val body = if (isLate) lateText(alert) else alert.body
         val builder = base(channel, alert)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -178,7 +178,7 @@ class AlertNotifier(private val context: Context) {
         ID,
         base(REMINDERS, alert)
             .setContentTitle(context.getString(R.string.alarm_missed, alert.title))
-            .setContentText(wasDue(alert.at))
+            .setContentText(context.getString(R.string.was_due, dateOf(alert.at)))
             .setAutoCancel(true)
             .build(),
     )
@@ -227,14 +227,21 @@ class AlertNotifier(private val context: Context) {
 
     private fun tagOf(alert: Alert) = alert.itemId ?: alert.kind.name
 
-    private fun wasDue(at: Long): String = context.getString(
-        R.string.was_due,
-        DateUtils.formatDateTime(
-            context,
-            at,
-            DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or
-                DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL,
-        ),
+    private fun lateText(alert: Alert): String {
+        val dueAt = alert.dueAt ?: return alert.body
+        val date = dateOf(dueAt, withTime = !alert.isAllDay)
+        return when (alert.lateness(System.currentTimeMillis())) {
+            Lateness.STILL_RIGHT -> alert.body
+            Lateness.STILL_AHEAD -> date
+            Lateness.OVER -> context.getString(R.string.was_due, date)
+        }
+    }
+
+    private fun dateOf(at: Long, withTime: Boolean = true): String = DateUtils.formatDateTime(
+        context,
+        at,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or
+            DateUtils.FORMAT_ABBREV_ALL or if (withTime) DateUtils.FORMAT_SHOW_TIME else 0,
     )
 
     /** "Done" for 0 minutes, else "Snooze". */

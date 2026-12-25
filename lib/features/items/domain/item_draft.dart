@@ -135,20 +135,6 @@ class ItemDraft {
     return !(allDay ? morningOf(time) : time).isAfter(now);
   }
 
-  /// This item with the type, the time and the reminders of [before], to take
-  /// back a change of these and nothing else.
-  ItemDraft withPlanOf(ItemDraft before) => copyWith(
-        type: before.type,
-        time: before.time,
-        clearTime: before.time == null,
-        end: before.end,
-        clearEnd: before.end == null,
-        allDay: before.allDay,
-        recurrence: before.recurrence,
-        clearRecurrence: before.recurrence == null,
-        reminders: before.reminders,
-      );
-
   /// Moves the start and keeps the length of an event.
   ItemDraft movedTo(DateTime time, {required bool allDay}) {
     final (start, end) = (this.time, this.end);

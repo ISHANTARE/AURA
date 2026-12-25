@@ -27,6 +27,7 @@ void main() {
     ItemDraft draft, {
     String? step,
     Size size = const Size(411, 890),
+    Future<void> Function(ItemService items)? then,
   }) =>
       openApp(tester, phone, const AuraApp(), size: size, fill: (db) async {
         final items = ItemService(db, onChanged: (_) async {});
@@ -36,6 +37,7 @@ void main() {
           await items.create(
               ItemDraft(type: ItemType.task, title: step, parentId: id));
         }
+        await then?.call(items);
         phone.route = '/item/$id';
       });
 
@@ -85,6 +87,57 @@ void main() {
     expect(after.storedTime, before.storedTime);
     expect(after.recurrence, before.recurrence);
     expect((await db.itemDao.reminderMinutes(id).get()), [30]);
+    await closeApp(tester);
+  });
+
+  testWidgets('undoing a change also brings back on, done and snoozed',
+      (tester) async {
+    // An alarm that is off stays off.
+    var db = await open(
+        tester,
+        ItemDraft(
+            type: ItemType.alarm,
+            title: 'Work',
+            time: inDays(1, 6),
+            recurrence: Recurrence.daily),
+        then: (items) => items.setAlarmOn(id, on: false));
+    await tap(tester, find.byTooltip('Remove repeat'));
+    await tap(tester, 'Undo');
+    expect((await saved(db)).recurrence, Recurrence.daily);
+    expect((await saved(db)).isDone, isTrue);
+    await closeApp(tester);
+
+    // What was done stays done.
+    phone = FakePhone();
+    db = await open(
+        tester, ItemDraft(type: ItemType.task, title: 'Exam', time: inDays(2)),
+        then: (items) => items.complete(id));
+    await tap(tester, find.byTooltip('Remove date'));
+    await tap(tester, 'Undo');
+    expect((await saved(db)).isDone, isTrue);
+    await closeApp(tester);
+
+    // A snooze is still to come.
+    phone = FakePhone();
+    db = await open(
+        tester, ItemDraft(type: ItemType.task, title: 'Call', time: inDays(1)),
+        then: (items) => items.snooze(id, inDays(2)));
+    await tap(tester, find.byTooltip('Remove date'));
+    expect((await saved(db)).snoozedUntil, isNull);
+    await tap(tester, 'Undo');
+    expect((await saved(db)).snoozedUntil, isNotNull);
+    await closeApp(tester);
+  });
+
+  testWidgets('undo leaves a name that was typed just before', (tester) async {
+    final db = await open(tester, gym);
+    await tester.enterText(find.widgetWithText(TextField, 'Gym'), 'Swim');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Remove date'));
+    await settle(tester);
+    await tap(tester, 'Undo');
+    expect((await saved(db)).title, 'Swim');
+    expect((await saved(db)).recurrence, gym.recurrence);
     await closeApp(tester);
   });
 

@@ -105,6 +105,13 @@ void main() {
       expect(plan([makeItem(type: ItemType.note)]), isEmpty);
     });
 
+    test('tells Android whether its time counts or only its day', () {
+      final time = DateTime(2026, 12, 26, 9);
+      expect(plan([makeItem(time: time)]).single.toMap()['isAllDay'], isFalse);
+      expect(plan([makeItem(time: time, allDay: true)]).single.toMap(),
+          containsPair('isAllDay', true));
+    });
+
     test('for a day without a time reminds in the morning', () {
       final alerts = plan(
         [makeItem(time: DateTime(2026, 12, 26, 23, 59), allDay: true)],
@@ -176,6 +183,62 @@ void main() {
       expect(alert.at, DateTime(2026, 12, 27, 23, 30));
       expect(alert.repeatDays, {7, 2});
       expect(alert.body, 'Due tomorrow at 00:30');
+    });
+
+    test('says how many days are left, as no date is right every week', () {
+      final alert = plan(
+        [
+          makeItem(
+              type: ItemType.event,
+              time: DateTime(2026, 12, 28, 17, 30),
+              repeat: 'DAYS:1,3'),
+        ],
+        reminders: {
+          'item': [2880]
+        },
+      ).single;
+      expect(alert.body, 'Starts in 2 days at 17:30');
+      final allDay = plan(
+        [
+          makeItem(
+              time: DateTime(2026, 12, 28, 23, 59),
+              allDay: true,
+              repeat: 'DAYS:1'),
+        ],
+        reminders: {
+          'item': [2880]
+        },
+      ).single;
+      expect(allDay.body, 'Due in 2 days');
+    });
+
+    test('made shortly before its time still reminds that day', () {
+      for (final repeat in ['daily', 'DAYS:4', 'MONTHLY:24']) {
+        List<Alert> alerts(DateTime updatedAt) => plan(
+              [
+                makeItem(
+                    time: DateTime(2026, 12, 24, 12, 15),
+                    repeat: repeat,
+                    updatedAt: updatedAt),
+              ],
+              reminders: {
+                'item': [30, 60]
+              },
+            );
+        final first = alerts(now).first;
+        expect(first.at, DateTime(2026, 12, 24, 12, 15), reason: repeat);
+        expect(first.body, 'Due now');
+        expect(first.repeatDays, isEmpty);
+
+        // Here the early reminder has come already.
+        expect(
+            alerts(DateTime(2026, 12, 20))
+                .first
+                .at
+                .isAfter(DateTime(2026, 12, 25)),
+            isTrue,
+            reason: repeat);
+      }
     });
 
     test('does not remind again on a day that is already done', () {

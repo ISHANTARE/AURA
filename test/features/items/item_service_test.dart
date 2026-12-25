@@ -677,6 +677,28 @@ void main() {
       }
     });
 
+    test('an alarm that is off becomes something that is open', () async {
+      final alarm = await service
+          .create(ItemDraft(type: ItemType.alarm, title: 'Dentist', time: due));
+      await service.setAlarmOn(alarm.id, on: false);
+      final draft = ItemDraft.of(await read(alarm.id), reminders: const {0});
+      await service.edit(alarm.id, draft.copyWith(type: ItemType.event));
+      expect((await read(alarm.id)).isOpen, isTrue);
+    });
+
+    test('a repeating alarm of long ago becomes a task of today', () async {
+      now = DateTime(2026, 12, 1, 12);
+      final alarm = await service.create(ItemDraft(
+          type: ItemType.alarm,
+          title: 'Water',
+          time: DateTime(2026, 12, 2, 18),
+          recurrence: Recurrence.daily));
+      now = DateTime(2026, 12, 24, 12);
+      final draft = ItemDraft.of(await read(alarm.id), reminders: const {0});
+      await service.edit(alarm.id, draft.copyWith(type: ItemType.task));
+      expect((await read(alarm.id)).storedTime, DateTime(2026, 12, 24, 18));
+    });
+
     test('opening an older day does not bring back days that are done',
         () async {
       now = DateTime(2026, 12, 22, 8);

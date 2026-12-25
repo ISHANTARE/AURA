@@ -22,14 +22,19 @@ class AlertPreferences {
 ///
 /// A pure function of its input: the same items and time always give the same
 /// alerts. Nothing else in the app decides when to notify.
+///
+/// If the clock has just skipped some hours, [now] is what it would show
+/// without that and [moment] is the time now. Then the plan also holds what
+/// lay in between, in the past, and Android delivers it at once.
 List<Alert> planAlerts({
   required List<Item> items,
   required Map<String, List<int>> reminders,
   required DateTime now,
   required TimeText text,
   AlertPreferences preferences = const AlertPreferences(),
+  DateTime? moment,
 }) {
-  final planner = _Planner(now, text);
+  final planner = _Planner(now, moment ?? now, text);
   final open = items.where((i) => i.isOpen).toList();
   final alerts = [
     for (final item in open) ...planner.forItem(item, reminders[item.id] ?? []),
@@ -42,16 +47,18 @@ List<Alert> planAlerts({
 }
 
 class _Planner {
-  _Planner(this.now, this.text);
+  _Planner(this.now, this.moment, this.text);
 
   final DateTime now;
+  final DateTime moment;
   final TimeText text;
 
   Iterable<Alert> forItem(Item item, List<int> minutesBefore) sync* {
     final snoozed = item.snoozedUntil;
     if (snoozed != null) {
       final at = DateTime.fromMillisecondsSinceEpoch(snoozed);
-      if (at.isAfter(now)) {
+      // A snooze counts minutes, whatever the clock shows.
+      if (at.isAfter(moment)) {
         final due = item.snoozedDue;
         yield _alert(
           item,
@@ -70,13 +77,19 @@ class _Planner {
     final first = item.isAllDay ? morningOf(stored) : stored;
     final rule = item.recurrence;
     // An alarm rings at its time, whatever else was saved.
-    var leads = item.type == ItemType.alarm ? {0} : minutesBefore.toSet();
+    final leads = item.type == ItemType.alarm ? {0} : minutesBefore.toSet();
     // "30 minutes before" something that is due in 20: remind when it is due.
     // But not if the reminder has come and nothing was changed since.
-    if (rule == null && first.isAfter(now) && leads.isNotEmpty) {
-      final last = first.subtract(Duration(minutes: leads.reduce(min)));
+    var next = rule?.firstFrom(first, time: first) ?? first;
+    if (rule != null && next.isBefore(now)) {
+      next = rule.firstFrom(now, time: first);
+    }
+    if (next.isAfter(now) && leads.isNotEmpty) {
+      final last = next.subtract(Duration(minutes: leads.reduce(min)));
       final edited = DateTime.fromMillisecondsSinceEpoch(item.updatedAt);
-      if (!last.isAfter(now) && !edited.isBefore(last)) leads = {0};
+      if (!last.isAfter(now) && !edited.isBefore(last)) {
+        yield _alert(item, 'late', next, due: next);
+      }
     }
 
     for (final lead in leads) {
@@ -90,8 +103,7 @@ class _Planner {
         continue;
       }
 
-      var due = rule.firstFrom(first, time: first);
-      if (due.isBefore(now)) due = rule.firstFrom(now, time: first);
+      var due = next;
       while (!before(due).isAfter(now)) {
         due = rule.firstFrom(due.add(const Duration(minutes: 1)), time: first);
       }
@@ -134,21 +146,28 @@ class _Planner {
       title: item.title,
       body: isAlarm
           ? (snoozed ? 'Snoozed alarm' : 'Alarm')
-          : _body(item, at, due),
+          : _body(item, at, due, repeats: repeatDays.isNotEmpty),
       route: isAlarm ? '/alarms' : '/item/${item.id}',
       itemId: item.id,
       dueAt: due,
+      isAllDay: item.isAllDay,
       repeatDays: repeatDays,
       soundUri: item.soundUri,
     );
   }
 
   /// Says when the item is due as seen from the moment the alert appears.
-  String _body(Item item, DateTime at, DateTime? due) {
+  String _body(Item item, DateTime at, DateTime? due, {required bool repeats}) {
     final place = item.location;
     final where = place == null || place.isEmpty ? '' : ' · $place';
     if (due == null) return 'Reminder$where';
     final isEvent = item.type == ItemType.event;
+    final days = (dayOf(due).difference(dayOf(at)).inHours / 24).round();
+    if (repeats && days > 1) {
+      // Android shows the same text every time, so it cannot name a date.
+      final time = item.isAllDay ? '' : ' at ${text.time(due)}';
+      return '${isEvent ? 'Starts' : 'Due'} in $days days$time$where';
+    }
     if (item.isAllDay) {
       return '${isEvent ? '' : 'Due '}${text.day(due, now: at)}$where'
           .replaceFirst('Due Today', 'Due today')

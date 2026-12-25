@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
+import '../../../core/time/time_text.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
@@ -23,11 +24,26 @@ Future<void> toggleDone(
   DateTime? day,
 }) {
   final service = ref.read(itemServiceProvider);
-  return isDone
-      ? changeWithUndo(
-          context, 'Open again', () => service.reopen(item.id, day: day))
-      : changeWithUndo(context, 'Done: ${item.title}',
-          () => service.complete(item.id, occurrence: day));
+  if (!isDone) {
+    return changeWithUndo(context, 'Done: ${item.title}',
+        () => service.complete(item.id, occurrence: day));
+  }
+  if (!item.isRecurring || day == null) {
+    return changeWithUndo(context, 'Open again', () => service.reopen(item.id));
+  }
+  final dao = ref.read(databaseProvider).itemDao;
+  final (text, now) = (context.timeText, ref.read(nowProvider));
+  return changeWithUndo(
+    context,
+    'Not done: ${item.title}',
+    () => service.reopen(item.id, day: day),
+    warning: () async {
+      final next = (await dao.getById(item.id))?.storedTime;
+      if (next == null || !dayOf(next).isAfter(dayOf(day))) return null;
+      final when = inSentence(text.day(next, now: now));
+      return 'Later days are done, so the next time is $when.';
+    },
+  );
 }
 
 Future<void> deleteItem(BuildContext context, WidgetRef ref, Item item) =>
@@ -57,10 +73,7 @@ Future<void> moveItemToWorkspace(
 String skipLabel(BuildContext context, Item item, {required DateTime now}) {
   final time = item.timeAt(now);
   final day = time == null ? '' : context.timeText.day(time, now: now);
-  return switch (day) {
-    'Today' || 'Tomorrow' || 'Yesterday' => 'Skip ${day.toLowerCase()}',
-    _ => 'Skip $day',
-  };
+  return 'Skip ${inSentence(day)}';
 }
 
 /// Moves an item to another day, or several to today, which is [day] then.

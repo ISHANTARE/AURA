@@ -99,6 +99,24 @@ void main() {
     expect(text.toLowerCase(), isNot(contains('api')));
   });
 
+  test('words that were sorted since do not wait again', () async {
+    for (final id in ['sorted', 'deleted', 'waiting']) {
+      await db.offlineQueueDao.add(
+          id: id, text: id, spokenAt: DateTime(2026, 12, 20), status: 'review');
+    }
+    final text = await Backup(db).export();
+    for (final id in ['sorted', 'deleted']) {
+      await items.create(ItemDraft(type: ItemType.task, title: id), id: id);
+      await db.offlineQueueDao.remove(id);
+    }
+    await items.delete('deleted');
+
+    await Backup(db).import(text);
+
+    final waiting = await db.offlineQueueDao.waiting().get();
+    expect(waiting.map((w) => w.id), ['waiting']);
+  });
+
   test('importing twice adds nothing, and newer changes stay', () async {
     final item =
         await items.create(const ItemDraft(type: ItemType.note, title: 'One'));

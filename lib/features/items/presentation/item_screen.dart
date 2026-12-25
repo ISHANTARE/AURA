@@ -9,6 +9,7 @@ import '../../../core/platform/files_channel.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
+import '../../../core/time/time_text.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../core/widgets/text_dialog.dart';
@@ -96,6 +97,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   final _steps = GlobalKey<_StepsState>();
   Timer? _timer;
   int _saves = 0;
+  Future<void> _lastSave = Future.value();
   bool _isLeaving = false;
 
   ItemDraft get _saved =>
@@ -128,11 +130,17 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
 
   void _change(ItemDraft draft) {
     final before = _draft;
-    setState(() => _draft = draft);
+    final message = _newPlan(before, draft);
+    final isTyping = _timer != null;
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 600), _saveNow);
-    if (_newPlan(before, draft) case final message?) {
-      unawaited(_offerWayBack(before, message));
+    _timer = null;
+    setState(() => _draft = draft);
+    if (message == null) {
+      _timer = Timer(const Duration(milliseconds: 600), _saveNow);
+    } else {
+      // What was typed just before is not part of what can be taken back.
+      if (isTyping) unawaited(_save(before));
+      unawaited(_offerWayBack(_save(draft), message));
     }
   }
 
@@ -160,34 +168,42 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
         : null;
   }
 
-  Future<void> _offerWayBack(ItemDraft before, String message) async {
-    final id = widget.item.id;
-    final dao = ref.read(databaseProvider).itemDao;
-    await _saveNow();
-    if (!mounted) return;
+  Future<void> _offerWayBack(Future<Undo?> change, String message) async {
+    final undo = await change;
+    if (undo == null || !mounted) return;
     showDone(context, message, undo: () async {
       // Whatever else was changed since then stays.
       await _saveNow();
-      final now = await dao.getById(id);
-      if (now == null) return;
-      final reminders = (await dao.reminderMinutes(id).get()).toSet();
-      await _service.edit(
-          id, ItemDraft.of(now, reminders: reminders).withPlanOf(before));
+      await undo();
     });
   }
 
+  /// Saves what was typed. Completes when nothing is left to save.
   Future<void> _saveNow() async {
-    if (_timer == null) return;
-    _timer!.cancel();
-    _timer = null;
-    _saves++;
-    try {
-      await _service.edit(widget.item.id, _draft);
-    } catch (e) {
-      if (mounted) showDone(context, 'Your change could not be saved.');
-    } finally {
-      _saves--;
+    if (_timer != null) {
+      _timer!.cancel();
+      _timer = null;
+      unawaited(_save(_draft));
     }
+    await _lastSave;
+  }
+
+  /// Saves one change after the other. Returns how to take this one back.
+  Future<Undo?> _save(ItemDraft draft) {
+    _saves++;
+    final id = widget.item.id;
+    final save = _lastSave.then((_) async {
+      try {
+        return await _service.edit(id, draft);
+      } catch (e) {
+        if (mounted) showDone(context, 'Your change could not be saved.');
+        return null;
+      } finally {
+        _saves--;
+      }
+    });
+    _lastSave = save;
+    return save;
   }
 
   /// A repeating item moves on when it is done, so a second visit would do the
@@ -200,7 +216,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
         dayOf(next).isAfter(dayOf(now)) &&
         !await confirm(context,
             title: 'Done already?',
-            text: 'The next time is ${_inSentence(
+            text: 'The next time is ${inSentence(
               context.timeText.day(next, now: now),
             )}.',
             action: 'Done')) {
@@ -208,8 +224,6 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     }
     await _leaveAfter((item) => toggleDone(context, ref, item, isDone: false));
   }
-
-  static String _inSentence(String day) => day == 'Tomorrow' ? 'tomorrow' : day;
 
   /// Saves, closes the page and runs [action] with the item as it is now.
   /// A second tap does nothing.

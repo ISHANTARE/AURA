@@ -16,6 +16,12 @@ const appLocales = [
   Locale('en', 'ZA'),
 ];
 
+/// A [day] from [TimeText.day], for the middle of a sentence.
+String inSentence(String day) => switch (day) {
+      'Today' || 'Tomorrow' || 'Yesterday' => day.toLowerCase(),
+      _ => day,
+    };
+
 /// Times in the user's own clock: "17:30" or "5:30 PM".
 class TimeText {
   const TimeText({required this.use24Hour});

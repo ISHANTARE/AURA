@@ -7,6 +7,18 @@ import java.time.ZoneId
 /** The names match `AlertKind` in Dart. */
 enum class AlertKind { ALARM, REMINDER, BRIEFING, NUDGE }
 
+/** What an alert that comes late can still say. */
+enum class Lateness {
+    /** What was planned is still true. */
+    STILL_RIGHT,
+
+    /** Another day has begun, so "tomorrow" is wrong. What it is about is ahead. */
+    STILL_AHEAD,
+
+    /** What it is about has passed. */
+    OVER,
+}
+
 /** One notification that is due at a moment, planned by `alert_planner.dart`. */
 data class Alert(
     val id: String,
@@ -24,7 +36,20 @@ data class Alert(
     val repeatDays: Int,
     /** Null for the phone's alarm sound, empty for silence. */
     val soundUri: String?,
+    /** Only the day of [dueAt] counts. */
+    val isAllDay: Boolean = false,
 ) {
+    /** What it can say if it comes at [now] instead of [at]. */
+    fun lateness(now: Long, zone: ZoneId = ZoneId.systemDefault()): Lateness {
+        fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        return when {
+            dueAt == null -> Lateness.STILL_RIGHT
+            if (isAllDay) day(dueAt) < day(now) else dueAt <= now -> Lateness.OVER
+            day(at) == day(now) -> Lateness.STILL_RIGHT
+            else -> Lateness.STILL_AHEAD
+        }
+    }
+
     /** The next time a repeating alert is due after [now], at the same time of day. */
     fun nextAfter(now: Long, zone: ZoneId = ZoneId.systemDefault()): Alert? {
         if (repeatDays and 0x7F == 0) return null
@@ -51,6 +76,7 @@ data class Alert(
         .put("dueAt", dueAt)
         .put("repeatDays", repeatDays)
         .put("soundUri", soundUri)
+        .put("isAllDay", isAllDay)
 
     companion object {
         fun fromJson(json: JSONObject) = Alert(
@@ -64,6 +90,7 @@ data class Alert(
             dueAt = if (json.has("dueAt")) json.getLong("dueAt") else null,
             repeatDays = json.getInt("repeatDays"),
             soundUri = if (json.has("soundUri")) json.getString("soundUri") else null,
+            isAllDay = json.optBoolean("isAllDay"),
         )
 
         /** Reads what `Alert.toMap` in Dart writes. */
@@ -78,6 +105,7 @@ data class Alert(
             dueAt = (map["dueAt"] as Number?)?.toLong(),
             repeatDays = (map["repeatDays"] as Number).toInt(),
             soundUri = map["soundUri"] as String?,
+            isAllDay = map["isAllDay"] == true,
         )
     }
 }

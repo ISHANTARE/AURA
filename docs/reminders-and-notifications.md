@@ -34,8 +34,8 @@ sequenceDiagram
 | Morning summary | Each of the next 7 mornings that has something in it |
 | Forgotten task | An important task without a date, every second afternoon at most, after two quiet days |
 
-- **Late choice.** "30 minutes before" something that is due in 20 minutes reminds when it is due.
-- **Repeating.** Weekly rules are repeated by Kotlin without the app. For monthly ones, three occurrences are planned ahead.
+- **Late choice.** "30 minutes before" something that is due in 20 minutes reminds when it is due. For a repeating item this holds for its next day only.
+- **Repeating.** Weekly rules are repeated by Kotlin without the app, with the same text each time. So the text says "in 2 days" and never names a date. For monthly ones, three occurrences are planned ahead.
 - **Limit.** Android allows 500 alarms for each app. AURA plans the next 400.
 
 ## When it is time
@@ -45,7 +45,7 @@ sequenceDiagram
 | Reminder | A notification with Done, In 10 min and In 1 hour |
 | Alarm | Rings and vibrates until Stop or Snooze, for 10 minutes at most. Opens over the locked screen |
 | Nobody reacts to an alarm | "Missed alarm" |
-| More than 10 minutes late, for example because the phone was off | A reminder says when it was due. An alarm shows "Missed alarm" |
+| More than 10 minutes late, for example because the phone was off | A reminder says when it was due, or when it is due if that is still ahead. An alarm shows "Missed alarm" |
 | Exact alarms are not allowed | Android may take up to an hour. An alarm then still rings up to 75 minutes late |
 | Android refuses the ringing service | The notification itself rings and repeats, with the same buttons. Android removes it after 10 minutes, and AURA shows "Missed alarm" |
 | AURA is ended or updated, or the phone restarts, while an alarm rings | It rings again within a minute, or as soon as the phone is on, until its 10 minutes are over. After that it is shown as missed |
@@ -75,6 +75,9 @@ Kotlin acts at once and writes the press down in `AlertStore`. Dart applies it t
 ## Time zones
 
 7 o'clock stays 7 o'clock. When the phone changes its zone, `followTimeZone` moves every saved time so that the clock shows the same, and plans again. The new zone is confirmed only after the database has been changed.
+
+- **Going east,** the clock skips some hours. What lay in them is planned in the past, so Android delivers it at once as late.
+- **Going west,** an alarm that has rung stays off, although its time comes a second time.
 
 A time that does not exist on the day the clocks go forward comes one hour later (K-148).
 
