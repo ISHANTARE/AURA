@@ -4,7 +4,7 @@ AURA's own look: dark, framed cards, small spaced capitals, and the glowing "A".
 
 **The look belongs to the owner.** They asked for it back after the rewrite of December 2026 had replaced it. Show a picture and get a yes before you change how something looks.
 
-**All colours and text styles are defined in [app_theme.dart](../lib/core/theme/app_theme.dart).** Widgets take them from `Theme.of(context)`. There are no colour values in widgets.
+**All colours and text styles are defined in [app_theme.dart](../lib/core/theme/app_theme.dart).** Widgets take them from `Theme.of(context)`. Only the orb has colours of its own, because it looks the same in both themes.
 
 ## Colour
 

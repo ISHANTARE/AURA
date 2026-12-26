@@ -99,9 +99,10 @@ abstract final class AppTheme {
         surfaceContainerHighest: const Color(0xFF2A2D3E),
         outline: const Color(0xFF787D96),
         outlineVariant: const Color(0xFF2A2D3E),
-        inverseSurface: const Color(0xFFE6E7EE),
-        onInverseSurface: const Color(0xFF1C1F2B),
-        inversePrimary: accent.onLight,
+        // Messages are dark in both themes, so nothing is inverted here.
+        inverseSurface: const Color(0xFF1C1F2B),
+        onInverseSurface: const Color(0xFFF0F0F5),
+        inversePrimary: primary,
       ),
       const StatusColors(
         success: Color(0xFF4ADE80),
@@ -315,7 +316,10 @@ abstract final class AppTheme {
         contentTextStyle:
             textTheme.bodyMedium?.copyWith(color: colors.onInverseSurface),
         actionTextColor: colors.inversePrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outline.withAlpha(90)),
+        ),
       ),
     );
   }
