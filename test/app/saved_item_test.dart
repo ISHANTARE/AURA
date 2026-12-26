@@ -330,6 +330,30 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('says that a reminder that was added too late will not come',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final items =
+          ItemService(db, onChanged: (_) async {}, now: () => inDays(-1));
+      id = (await items.create(ItemDraft(
+              type: ItemType.task,
+              title: 'Call',
+              time: today.subtract(const Duration(minutes: 2)),
+              reminders: const {})))
+          .id;
+      phone.route = '/item/$id';
+    });
+    final warning = find.textContaining('no reminder will come');
+    expect(warning, findsNothing);
+    await tap(tester, 'Remind');
+    await tap(tester, 'At the time');
+    await back(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(warning, findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('saving says that no reminder will come, too', (tester) async {
     await openApp(tester, phone, const AuraApp(), fill: (db) async {
       await ItemService(db, onChanged: (_) async {}).create(ItemDraft(

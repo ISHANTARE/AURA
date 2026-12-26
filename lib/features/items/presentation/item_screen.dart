@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -101,6 +102,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   Timer? _timer;
   int _saves = 0;
   int _plans = 0;
+  bool _hasNewReminder = false;
   Future<void> _lastSave = Future.value();
   bool _isLeaving = false;
 
@@ -145,8 +147,10 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     _timer?.cancel();
     _timer = null;
     setState(() => _draft = draft);
+    if (!setEquals(draft.reminders, before.reminders)) _hasNewReminder = true;
     if (!draft.hasPlanOf(before)) {
       _plans++;
+      _hasNewReminder = true;
       // It is too late to take back the change before this one.
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
     }
@@ -353,7 +357,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
             onChanged: _change,
             needsReminder: item.isOpen &&
                 !item.isSnoozedAt(now) &&
-                (_plans > 0 || !_opened.hasRemindedAt(now)),
+                (_hasNewReminder || !_opened.hasRemindedAt(now)),
           ),
           if (type == ItemType.task && !item.isSubtask)
             _Steps(key: _steps, item: item),
