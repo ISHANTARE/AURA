@@ -1,6 +1,6 @@
 # Known issues
 
-What is still open in version 2.2.0, as of 25 December 2026. What was fixed is in the [changelog](../CHANGELOG.md).
+What is still open in version 2.2.0, as of 26 December 2026. What was fixed is in the [changelog](../CHANGELOG.md).
 
 IDs are permanent. When an issue is fixed, move it to the changelog and do not reuse the number. The next free one is K-149.
 
@@ -16,13 +16,15 @@ The steps to the store are in [play-store-release.md](play-store-release.md), th
 
 ## Not tried on a phone yet
 
-One phone was used, a Samsung with Android 11. On it reminders, alarms on the lock screen, snooze, sharing pages and the main screens worked. Everything in this list is only checked by tests or by reading:
+One phone was used, a Samsung with Android 11. On it these worked: reminders and the morning summary without the app, alarms over the locked screen, Stop and Snooze, an alarm that goes on after a crash, sharing, workspaces, search, export and import. Most of it was tried in the release build, which ran for a day. Everything in this list is only checked by tests or by reading:
 
 - Android 12 and later, which have stricter rules for alarms, services and full-screen alerts.
 - Phones that save battery strictly.
 - Speaking. It needs the owner's agreement in the app, because the sound goes to the phone's speech service.
 - Every AI service with a real key.
-- The last round of corrections: the backup ring, the order of alarm sounds, the messages over sheets, and the correction page.
+- Do Not Disturb, a restart of the phone, another time zone, the floating button, the tile and the shortcut. They need settings of the phone, which belong to its owner.
+- The backup ring, which starts when Android refuses to let the alarm ring in the usual way.
+- A screen reader. Tests check that everything that can be tapped has a name.
 
 ## Open
 

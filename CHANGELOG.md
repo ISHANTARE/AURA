@@ -19,7 +19,7 @@ A rebuild of nearly the whole app on one tested core. Saved items, reminders and
 - A question before the first voice capture. Until the user agrees, the microphone stays off and no text goes to an AI service (K-08).
 - The privacy policy inside the app (K-08).
 - Home and Settings say what stops reminders from coming on time (K-71).
-- A light theme that is light everywhere, large text on every screen, names for screen readers, and the phone's 24-hour setting (K-97 to K-101).
+- A light theme that is light everywhere, large text on every screen, names for screen readers on everything that can be tapped, and the phone's 24-hour setting (K-97 to K-101).
 
 ### Changed
 - One place decides about items, one plans all reminders, and Kotlin delivers them without the app (K-12 to K-22, K-60 to K-75, K-83, K-142).
@@ -43,6 +43,7 @@ A rebuild of nearly the whole app on one tested core. Saved items, reminders and
 - API keys are encrypted or not saved at all, each belongs to one service, and `http://` works only at home (K-58, K-59, K-131).
 - Home changes at midnight, shows errors, and counts correctly (K-36, K-37, K-90 to K-96).
 - The tile and the shortcuts work on Android 14 and later (K-40, K-120, K-127).
+- Search says when there is more than it shows (K-113).
 - "Delete everything" deletes everything (K-80), and old data survives an update (K-82, K-84).
 - A fresh clone compiles, and CI covers the working branch, the release build and the Kotlin tests (K-09, K-140).
 
