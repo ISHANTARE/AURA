@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
@@ -20,17 +21,14 @@ class NotesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: Gaps.l,
-        title: const Text('Notes'),
-        actions: [
-          IconAction('New note', Icons.add, onPressed: add),
-        ],
+        title: const Caps('Notes'),
       ),
       body: Live(ref.watch(itemsProvider), builder: (items) {
         // The list comes with the last change first.
         final notes = items.where((i) => i.type == ItemType.note).toList();
         if (notes.isEmpty) {
           return Notice(
-            icon: Icons.notes,
+            icon: AppIcons.note,
             title: 'No notes',
             text: 'Say “Note that …”, write one, or share something with AURA '
                 'from another app.',
@@ -73,14 +71,22 @@ class NoteCard extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(note.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium),
+              Row(
+                children: [
+                  TintedIcon(AppIcons.note, color: theme.colorScheme.primary),
+                  const SizedBox(width: Gaps.m),
+                  Expanded(
+                    child: Text(note.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium),
+                  ),
+                ],
+              ),
               if (text.isNotEmpty && text != note.title) ...[
-                const SizedBox(height: Gaps.xs),
+                const SizedBox(height: Gaps.s),
                 Text(text,
-                    maxLines: 4,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium
                         ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),

@@ -1,5 +1,6 @@
 import 'package:aura/app.dart';
 import 'package:aura/core/navigation/app_shell.dart';
+import 'package:aura/core/navigation/pill_bar.dart';
 import 'package:aura/database/app_database.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
@@ -23,16 +24,16 @@ void main() {
     await settle(tester);
   }
 
-  /// Which of the four main pages is in front.
+  /// Which of the five main pages is in front.
   int tab(WidgetTester tester) => tester
-      .widget<NavigationBar>(find.byType(NavigationBar, skipOffstage: false))
-      .selectedIndex;
+      .widget<PillBar>(find.byType(PillBar, skipOffstage: false))
+      .selected;
   bool isOnTabs(WidgetTester tester) =>
       find.byType(AppShell).hitTestable().evaluate().isNotEmpty;
 
   testWidgets('from any tab to any other', (tester) async {
     await openApp(tester, phone, const AuraApp());
-    for (final label in ['Notes', 'Workspaces', 'Home']) {
+    for (final label in ['Notes', 'Workspaces', 'Settings', 'Home']) {
       await tap(tester, label);
       await tapNotification(tester, '/alarms');
       expect(tab(tester), 1, reason: 'from $label');
@@ -84,7 +85,7 @@ void main() {
     await tapNotification(tester, '/alarms');
     expect(find.text('Discard your changes?'), findsOneWidget);
     await tap(tester, 'Keep editing');
-    expect(find.text('Save and test'), findsOneWidget);
+    expect(written('Save and test'), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -127,10 +128,10 @@ void main() {
 
   testWidgets('the morning summary shows today', (tester) async {
     await openApp(tester, phone, const AuraApp());
-    await tap(tester, find.byTooltip('A week later'));
-    expect(find.textContaining('Today,'), findsNothing);
+    await tap(tester, find.byTooltip('The day after'));
+    expect(find.textContaining('Today · '), findsNothing);
     await tapNotification(tester, '/');
-    expect(find.textContaining('Today,'), findsOneWidget);
+    expect(find.textContaining('Today · '), findsOneWidget);
     await closeApp(tester);
   });
 
@@ -145,10 +146,10 @@ void main() {
     await tap(tester, find.byTooltip('Add'));
     await tap(tester, 'New task');
     await tester.enterText(find.byType(TextField).first, 'Tickets');
-    await tester.tap(find.text('Save'));
+    await tester.tap(written('Save'));
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.text('New task'), findsNothing);
+    expect(written('New task'), findsNothing);
     expect(find.text('Tickets').hitTestable(), findsOneWidget,
         reason: 'the workspace is still open');
     await closeApp(tester);

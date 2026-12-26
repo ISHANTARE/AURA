@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'layout.dart';
 
@@ -30,7 +31,8 @@ Future<T?> chooseOne<T extends Object>(
                   ListTile(
                     title: Text(value),
                     selected: key == current,
-                    trailing: key == current ? const Icon(Icons.check) : null,
+                    trailing:
+                        key == current ? const Icon(AppIcons.check) : null,
                     onTap: () => Navigator.pop(context, key),
                   ),
               ],

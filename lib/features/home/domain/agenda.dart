@@ -3,13 +3,21 @@ import '../../items/domain/item_time.dart';
 
 /// An item as it appears on one day.
 class AgendaEntry {
-  const AgendaEntry(this.item, this.time, {this.isLate = false});
+  const AgendaEntry(
+    this.item,
+    this.time, {
+    this.isLate = false,
+    this.isOver = false,
+  });
 
   final Item item;
 
   /// The occurrence this is about. Null for an item without a date.
   final DateTime? time;
   final bool isLate;
+
+  /// Whether this is an event that has taken place.
+  final bool isOver;
 }
 
 /// What one day looks like. A pure function of the items and the time.
@@ -56,8 +64,9 @@ class Agenda {
         if (isToday) undated.add(AgendaEntry(item, null));
       } else if (time != null) {
         if (completed.contains(item.id)) continue;
-        open.add(
-            AgendaEntry(item, time, isLate: isToday && item.isOverdueAt(now)));
+        open.add(AgendaEntry(item, time,
+            isLate: isToday && item.isOverdueAt(now),
+            isOver: item.isOverAt(now)));
       } else if (isToday && item.isOverdueAt(now)) {
         overdue.add(AgendaEntry(item, item.timeAt(now), isLate: true));
       }
@@ -92,8 +101,38 @@ class Agenda {
   bool get isEmpty =>
       overdue.isEmpty && open.isEmpty && undated.isEmpty && done.isEmpty;
 
-  int get doneCount => done.length;
+  /// What is late, also since earlier today.
+  Iterable<AgendaEntry> get late =>
+      [...overdue, ...open.where((e) => e.isLate)];
 
-  /// Items without a date do not count: they belong to no day.
-  int get total => open.length + done.length;
+  /// What can still be done in time.
+  int get pendingCount =>
+      open.where((e) => !e.isLate && !e.isOver).length + undated.length;
+}
+
+/// What should not wait: first what is late [today], then everything
+/// important, the next first.
+List<AgendaEntry> urgentOf(
+  List<Item> items, {
+  required Agenda today,
+  required DateTime now,
+}) {
+  final late = today.late.toList();
+  final known = {for (final e in late) e.item.id};
+  final important = [
+    for (final item in items)
+      if (!item.isSubtask &&
+          (item.type == ItemType.task || item.type == ItemType.event) &&
+          item.isOpen &&
+          !item.isOverAt(now) &&
+          !known.contains(item.id) &&
+          ItemPriority.parse(item.priority) == ItemPriority.high)
+        AgendaEntry(item, item.timeAt(now)),
+  ]..sort((a, b) => switch ((a.time, b.time)) {
+        (null, null) => 0,
+        (null, _) => 1,
+        (_, null) => -1,
+        (final first?, final second?) => first.compareTo(second),
+      });
+  return [...late, ...important];
 }

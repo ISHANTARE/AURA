@@ -44,4 +44,3 @@ One phone was used, a Samsung with Android 11. On it these worked: reminders and
 
 - Words on the share page are gone if Android ends AURA while the page is open. The other app still has them.
 - After ten minutes an alarm gives up and says that it was missed.
-- The seven days of the week strip are narrower than 48 dp on small phones. A wider strip would not show a week.

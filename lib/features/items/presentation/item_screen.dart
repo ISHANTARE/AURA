@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/navigation/leave_guard.dart';
 import '../../../core/platform/files_channel.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/time/time_text.dart';
@@ -67,7 +68,7 @@ class _ItemScreenState extends ConsumerState<ItemScreen> {
       return Scaffold(
         appBar: AppBar(),
         body: const Notice(
-          icon: Icons.search_off,
+          icon: AppIcons.nothingFound,
           title: 'This item no longer exists',
         ),
       );
@@ -318,18 +319,18 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     final alarmIsOn = item.nextRing(now) != null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(type.label),
+        title: Caps(type.label),
         actions: [
-          ActionMenu(tooltip: 'More', icon: Icons.more_vert, actions: [
+          ActionMenu(tooltip: 'More', icon: AppIcons.more, actions: [
             if (canFinish && item.isOpen && item.recurrence != null)
               (
-                Icons.skip_next_outlined,
+                AppIcons.skip,
                 skipLabel(context, item, now: now),
                 _skip,
               ),
-            (Icons.copy_outlined, 'Duplicate', _duplicate),
+            (AppIcons.copy, 'Duplicate', _duplicate),
             (
-              Icons.delete_outline,
+              AppIcons.delete,
               'Delete',
               () => _leaveAfter((item) => deleteItem(context, ref, item)),
             ),
@@ -382,13 +383,13 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
                     ? OutlinedButton.icon(
                         onPressed: () => toggleDone(context, ref, item,
                             isDone: true, day: item.storedTime),
-                        icon: const Icon(Icons.undo),
-                        label: const Text('Open again'),
+                        icon: const Icon(AppIcons.undo),
+                        label: const Caps('Open again'),
                       )
                     : FilledButton.icon(
                         onPressed: _finish,
-                        icon: const Icon(Icons.check),
-                        label: const Text('Mark as done'),
+                        icon: const Icon(AppIcons.check),
+                        label: const Caps('Mark as done'),
                       ),
               ),
             )
@@ -494,7 +495,8 @@ class _StepsState extends ConsumerState<_Steps> {
                 key: ValueKey(step.id),
                 contentPadding: EdgeInsets.zero,
                 leading: Checkbox(
-                  shape: const CircleBorder(),
+                  activeColor: StatusColors.of(context).success,
+                  checkColor: colors.surface,
                   semanticLabel: 'Done: ${step.title}',
                   value: step.isDone,
                   onChanged: (_) =>
@@ -510,7 +512,7 @@ class _StepsState extends ConsumerState<_Steps> {
                 ),
                 trailing: IconAction(
                   'Delete ${step.title}',
-                  Icons.close,
+                  AppIcons.close,
                   size: 20,
                   onPressed: () => deleteItem(context, ref, step),
                 ),
@@ -532,7 +534,7 @@ class _StepsState extends ConsumerState<_Steps> {
                       focusedBorder: InputBorder.none,
                       suffixIcon: IconAction(
                         'Add step',
-                        Icons.add,
+                        AppIcons.add,
                         onPressed: _add,
                       ),
                     ),
@@ -567,7 +569,7 @@ class _Attachments extends ConsumerWidget {
               leading: Icon(fileIcon(file.mimeType)),
               title: Text(file.displayName,
                   maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: const Icon(Icons.open_in_new, size: 20),
+              trailing: const Icon(AppIcons.openOutside, size: 20),
               onTap: () async {
                 final shown = await attempt(context,
                     () => FilesChannel.view(file.fileName, file.mimeType));
@@ -583,10 +585,8 @@ class _Attachments extends ConsumerWidget {
 }
 
 IconData fileIcon(String mimeType) => switch (mimeType.split('/').first) {
-      'image' => Icons.image_outlined,
-      'video' => Icons.movie_outlined,
-      'audio' => Icons.audiotrack_outlined,
-      _ => mimeType == 'application/pdf'
-          ? Icons.picture_as_pdf_outlined
-          : Icons.insert_drive_file_outlined,
+      'image' => AppIcons.image,
+      'video' => AppIcons.video,
+      'audio' => AppIcons.sound,
+      _ => mimeType == 'application/pdf' ? AppIcons.note : AppIcons.file,
     };

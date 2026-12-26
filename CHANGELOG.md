@@ -31,7 +31,7 @@ A rebuild of nearly the whole app on one tested core. Saved items, reminders and
 - Sharing takes several files and keeps them as attachments (K-43, K-51, K-56, K-121).
 - The floating button is off until it is switched on, remembers its place and colour, uses no memory while it is off, and can be turned off from its notification (K-41, K-122 to K-126, K-135).
 - The app targets Android 16 (K-06), and a release without a signing key stops (K-07).
-- The fonts of the phone are used. Nothing is downloaded (K-102).
+- The look stays what it was: Inter, framed cards, capitals, the glowing "A", thin line icons. The font is now part of the app, and nothing is downloaded for it (K-102). Faint grey text is lighter, and text on bright buttons is dark.
 - Deleted items are removed for good after 30 days (K-88). Google's backup never contains the API key (K-42).
 - Licence changed from proprietary to MIT (15 December 2026).
 - All documentation was rewritten and is now in `docs/`.

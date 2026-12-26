@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_icons.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import 'capture_controller.dart';
@@ -17,14 +18,15 @@ class WaitingCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('Not sorted yet'),
+        SectionTitle('Not sorted yet',
+            icon: AppIcons.offline, count: waiting.length),
         CardGroup(children: [
           for (final capture in waiting)
             ListTile(
               key: ValueKey(capture.id),
               leading: Icon(switch (capture.status) {
-                'review' || 'failed' || 'settings' => Icons.help_outline,
-                _ => Icons.cloud_off_outlined,
+                'review' || 'failed' || 'settings' => AppIcons.help,
+                _ => AppIcons.offline,
               }),
               title: Text(capture.content,
                   maxLines: 3, overflow: TextOverflow.ellipsis),
@@ -38,7 +40,7 @@ class WaitingCard extends ConsumerWidget {
               }),
               trailing: IconAction(
                 'Delete “${capture.content}”',
-                Icons.close,
+                AppIcons.close,
                 size: 20,
                 onPressed: () => changeWithUndo(context, 'Deleted',
                     () => ref.read(waitingCapturesProvider).remove(capture)),

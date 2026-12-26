@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:aura/core/widgets/orb.dart';
 import 'package:aura/features/capture/data/ai_client.dart';
 import 'package:aura/features/capture/data/capture_reader.dart';
 import 'package:aura/features/capture/domain/capture_action.dart';
@@ -122,7 +123,7 @@ void main() {
         'text': 'remember that the parking code is ' * 12,
       });
       await settle(tester);
-      expect(find.byIcon(Icons.stop_rounded).hitTestable(), findsOneWidget);
+      expect(find.byType(Orb).hitTestable(), findsOneWidget);
       expect(find.text('Type instead').hitTestable(), findsOneWidget);
       await closeApp(tester);
     });
@@ -449,7 +450,7 @@ void main() {
           imageTextProvider
               .overrideWithValue(_Text(const Duration(seconds: 3))),
         ]);
-        await tester.tap(find.text('Save'));
+        await tester.tap(written('Save'));
         await filesAreDone(tester);
         expect(find.textContaining('did not work'), findsNothing,
             reason: 'nothing was saved yet');
@@ -472,7 +473,7 @@ void main() {
       ]);
       await tester.enterText(find.byType(TextField).first, 'Mine');
       await tester.pump();
-      await tester.tap(find.text('Save'));
+      await tester.tap(written('Save'));
       await tester.pump();
       await tester.tap(find.byTooltip('Discard'));
       await tester.binding.handlePopRoute();
@@ -553,7 +554,7 @@ void main() {
       expect(find.textContaining('2 files are not included'), findsOneWidget);
 
       // The file is gone, so nothing may be saved, and the user can try again.
-      await tester.tap(find.text('Save'));
+      await tester.tap(written('Save'));
       await filesAreDone(tester);
       expect(tester.takeException(), isNotNull);
       expect(find.textContaining('did not work'), findsOneWidget);

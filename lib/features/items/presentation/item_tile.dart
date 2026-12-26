@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
+import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 import '../domain/item_time.dart';
 import 'item_actions.dart';
@@ -51,9 +53,18 @@ class ItemTile extends ConsumerWidget {
     final workspace = showWorkspace
         ? ref.watch(workspaceByIdProvider(item.workspaceId))
         : null;
+    // Beside large text there is no room for a tag.
+    final isLarge = MediaQuery.textScalerOf(context).scale(1) > 1.2;
+    final late = isLate && !done;
+    final (start, end) = showDay ? (null, null) : _hours(context, ref);
+    final tag = isLarge ? null : start;
     final details = [
+      if (late) 'Late',
       if (item.isSubtask) 'Step',
-      if (_time(context, ref) case final time?) time,
+      if (showDay)
+        if (_when(context, ref) case final time?) time,
+      if (isLarge && start != null) end == null ? start : '$start – $end',
+      if (!isLarge && end != null) 'until $end',
       if (item.location case final place? when place.isNotEmpty) place,
       if (workspace != null) workspace.name,
     ].join(' · ');
@@ -65,13 +76,14 @@ class ItemTile extends ConsumerWidget {
       onTap: () => context.push('/item/${item.parentId ?? item.id}'),
       onLongPress: () => showItemMenu(context, ref, item),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 60),
+        constraints: const BoxConstraints(minHeight: 58),
         child: Row(
           children: [
             if (type == ItemType.task)
               Checkbox(
                 value: done,
-                shape: const CircleBorder(),
+                activeColor: StatusColors.of(context).success,
+                checkColor: colors.surface,
                 semanticLabel: 'Done: ${item.title}',
                 onChanged: isTooEarly
                     ? null
@@ -81,7 +93,9 @@ class ItemTile extends ConsumerWidget {
             else
               SizedBox.square(
                 dimension: 48,
-                child: Icon(type.icon, color: colors.onSurfaceVariant),
+                child: Center(
+                    child: TintedIcon(type.icon,
+                        color: type.colorIn(context), size: 28)),
               ),
             Expanded(
               child: Padding(
@@ -93,8 +107,8 @@ class ItemTile extends ConsumerWidget {
                       item.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        height: 1.3,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        height: 1.35,
                         color: done ? colors.onSurfaceVariant : null,
                         decoration: done ? TextDecoration.lineThrough : null,
                       ),
@@ -102,65 +116,94 @@ class ItemTile extends ConsumerWidget {
                     if (details.isNotEmpty)
                       Text(
                         details,
-                        semanticsLabel:
-                            isLate && !done ? 'Late: $details' : null,
                         // Large text would lose the hour.
-                        maxLines:
-                            MediaQuery.textScalerOf(context).scale(1) > 1.2
-                                ? 2
-                                : 1,
+                        maxLines: isLarge ? 3 : 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                            color: isLate && !done ? colors.error : null),
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: late ? colors.error : null),
                       ),
                   ],
                 ),
               ),
             ),
             if (item.isRecurring)
-              Icon(Icons.repeat,
+              Icon(AppIcons.repeat,
                   size: 18,
                   color: colors.onSurfaceVariant,
                   semanticLabel: 'Repeats'),
             if (isImportant)
               Padding(
                 padding: const EdgeInsets.only(left: Gaps.s),
-                child: Icon(Icons.flag,
+                child: Icon(AppIcons.important,
                     size: 18,
                     color: StatusColors.of(context).warning,
                     semanticLabel: 'Important'),
               ),
-            const SizedBox(width: Gaps.l),
+            if (tag != null)
+              _TimeTag(tag,
+                  color: late
+                      ? colors.error
+                      : done
+                          ? colors.onSurfaceVariant
+                          : type.colorIn(context)),
+            const SizedBox(width: Gaps.m),
           ],
         ),
       ),
     );
   }
 
-  String? _time(BuildContext context, WidgetRef ref) {
+  /// The day, for a list of several days.
+  String? _when(BuildContext context, WidgetRef ref) {
     final text = context.timeText;
-    if (showDay) {
-      final now = ref.watch(nowProvider);
-      final label = whenLabel(item, now: now, text: text);
-      final next = item.timeAt(now);
-      if (label == null || next == null || !item.isRecurring || item.isDone) {
-        return label;
-      }
-      return day == null
-          ? '$label · next: ${text.day(next, now: now)}'
-          : '$label · ${text.day(day!, now: now)}';
+    final now = ref.watch(nowProvider);
+    final label = whenLabel(item, now: now, text: text);
+    final next = item.timeAt(now);
+    if (label == null || next == null || !item.isRecurring || item.isDone) {
+      return label;
     }
+    return day == null
+        ? '$label · next: ${text.day(next, now: now)}'
+        : '$label · ${text.day(day!, now: now)}';
+  }
+
+  /// Start and end, for a list of one day.
+  (String? start, String? end) _hours(BuildContext context, WidgetRef ref) {
+    final text = context.timeText;
     final time = day ?? item.storedTime;
-    if (time == null || item.isAllDay) return null;
-    final end = item.storedEnd;
-    final start = item.storedTime;
-    if (end == null || start == null) return text.time(time);
+    if (time == null || item.isAllDay) return (null, null);
+    final (start, end) = (item.storedTime, item.storedEnd);
+    if (start == null || end == null) return (text.time(time), null);
     final length = end.difference(start);
     final until = time.add(length);
     // From a backup, or made by an older version.
     final lastDay = length > const Duration(days: 1)
         ? '${text.day(until, now: ref.watch(nowProvider))}, '
         : '';
-    return '${text.time(time)} – $lastDay${text.time(until)}';
+    return (text.time(time), '$lastDay${text.time(until)}');
+  }
+}
+
+class _TimeTag extends StatelessWidget {
+  const _TimeTag(this.time, {required this.color});
+
+  final String time;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(left: Gaps.s),
+      padding: const EdgeInsets.symmetric(horizontal: Gaps.s, vertical: 3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tint(color),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(time,
+          style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onTint(color),
+              fontWeight: FontWeight.w600)),
+    );
   }
 }

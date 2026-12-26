@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/theme/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -38,7 +39,7 @@ void main() {
     await tap(tester, 'Alarms');
 
     Future<void> addAlarm() async {
-      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, find.byIcon(AppIcons.add).last);
       await tap(tester, 'Tap to choose the time');
       await tap(tester, 'OK');
       await tap(tester, 'Save');

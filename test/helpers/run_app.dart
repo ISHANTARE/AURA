@@ -74,13 +74,22 @@ Future<void> chooseTime(WidgetTester tester, int hour, int minute) async {
   await tap(tester, inPicker(find.text('OK')));
 }
 
+/// Finds what is written, also if it is shown in capitals.
+Finder written(String text) => find.byWidgetPredicate(
+    (w) => w is Text && (w.data == text || w.semanticsLabel == text));
+
+/// The same, and buttons and tabs that only show their name on a long press.
+Finder named(String text) => find.byWidgetPredicate((w) =>
+    w is Tooltip && w.message == text ||
+    w is Text && (w.data == text || w.semanticsLabel == text));
+
 /// Taps a text, an icon or anything else that [what] finds, and scrolls to it
 /// if necessary.
 Future<void> tap(WidgetTester tester, Object what) async {
   final finder = switch (what) {
     final Finder f => f,
     final IconData i => find.byIcon(i),
-    final text => find.text('$text'),
+    final text => named('$text'),
   };
   final middle = tester.getCenter(find.byType(MaterialApp));
   for (final (step, times) in const [(400.0, 8), (-200.0, 40)]) {

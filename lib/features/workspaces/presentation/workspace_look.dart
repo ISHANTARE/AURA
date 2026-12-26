@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_icons.dart';
+import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 
 /// Icons for workspaces, by the name that is saved.
 const Map<String, IconData> workspaceIcons = {
-  'folder': Icons.folder_outlined,
-  'school': Icons.school_outlined,
-  'work': Icons.work_outline,
-  'home': Icons.home_outlined,
-  'health': Icons.favorite_outline,
-  'money': Icons.savings_outlined,
-  'travel': Icons.flight_outlined,
-  'people': Icons.people_outline,
-  'idea': Icons.lightbulb_outline,
-  'goal': Icons.flag_outlined,
-  'code': Icons.code,
-  'shopping': Icons.shopping_bag_outlined,
+  'folder': AppIcons.folder,
+  'school': AppIcons.school,
+  'work': AppIcons.work,
+  'home': AppIcons.home,
+  'health': AppIcons.health,
+  'money': AppIcons.money,
+  'travel': AppIcons.travel,
+  'people': AppIcons.people,
+  'idea': AppIcons.idea,
+  'goal': AppIcons.important,
+  'code': AppIcons.code,
+  'shopping': AppIcons.shopping,
 };
 
 /// Names that versions before 2.2 saved.
@@ -47,7 +49,7 @@ const Map<String, String> workspaceColors = {
 
 extension WorkspaceLook on Workspace {
   IconData get icon =>
-      workspaceIcons[_oldNames[iconKey] ?? iconKey] ?? Icons.folder_outlined;
+      workspaceIcons[_oldNames[iconKey] ?? iconKey] ?? AppIcons.folder;
 
   Color get color => colorFromHex(colorHex);
 }
@@ -79,22 +81,6 @@ class WorkspaceBadge extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color.withAlpha(isDark ? 46 : 36),
-        borderRadius: BorderRadius.circular(size * .3),
-      ),
-      child: Icon(
-        icon,
-        size: size * .55,
-        // The chosen colour, moved towards the text until it can be read.
-        color: Color.lerp(
-            color, isDark ? Colors.white : Colors.black, isDark ? .35 : .4),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      TintedIcon(icon, color: color, size: size);
 }

@@ -360,7 +360,7 @@ void main() {
           time: inDays(-1),
           reminders: const {0}));
     });
-    await tester.longPress(find.text('Late'));
+    await tester.longPress(find.text('Late').last);
     await settle(tester);
     await tap(tester, find.widgetWithText(ListTile, 'Move to today'));
     // Ahead of the usual time in the morning, there still is one.
@@ -423,7 +423,7 @@ void main() {
           matching: find.byType(SingleChildScrollView)));
       expect(text.top, greaterThanOrEqualTo(dialog.top - 1));
       expect(text.bottom, lessThanOrEqualTo(dialog.bottom + 1));
-      expect(tester.getRect(find.text('Save')).bottom, lessThan(411 - 220));
+      expect(tester.getRect(written('Save')).bottom, lessThan(411 - 220));
       await closeApp(tester);
     });
   });

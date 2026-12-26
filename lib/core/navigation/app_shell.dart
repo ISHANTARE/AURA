@@ -2,8 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/capture/presentation/capture_sheet.dart';
+import '../../features/workspaces/presentation/workspace_editor.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_theme.dart';
+import '../widgets/orb.dart';
+import 'pill_bar.dart';
 
-/// The four main pages, with the microphone in reach on each of them.
+/// The five main pages, with the bar that leads to them.
 class AppShell extends StatelessWidget {
   const AppShell(this.shell, {super.key});
 
@@ -18,36 +23,69 @@ class AppShell extends StatelessWidget {
         },
         child: Scaffold(
           body: shell,
-          floatingActionButton: FloatingActionButton(
-            tooltip: 'Tell AURA',
-            shape: const CircleBorder(),
-            onPressed: () => showCaptureSheet(context),
-            child: const Icon(Icons.mic_none, semanticLabel: 'Tell AURA'),
-          ),
-          bottomNavigationBar: MediaQuery.withClampedTextScaling(
-            // A quarter of a narrow screen is not wide enough for larger names.
-            maxScaleFactor:
-                (MediaQuery.sizeOf(context).width / 320).clamp(1, 1.3),
-            child: NavigationBar(
-              selectedIndex: shell.currentIndex,
-              onDestinationSelected: (index) => shell.goBranch(index,
-                  initialLocation: index == shell.currentIndex),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: 'Home',
-                ),
-                NavigationDestination(icon: Icon(Icons.alarm), label: 'Alarms'),
-                NavigationDestination(
-                  icon: Icon(Icons.folder_outlined),
-                  selectedIcon: Icon(Icons.folder),
-                  label: 'Workspaces',
-                ),
-                NavigationDestination(icon: Icon(Icons.notes), label: 'Notes'),
-              ],
-            ),
+          // Home has a card to speak, and its button to add is at the top.
+          floatingActionButton: switch (shell.currentIndex) {
+            1 => _Buttons(
+                add: 'New alarm',
+                onAdd: () => context.push('/new?type=alarm'),
+              ),
+            2 => _Buttons(
+                add: 'New workspace',
+                onAdd: () => addWorkspace(context),
+              ),
+            3 => _Buttons(
+                add: 'New note',
+                onAdd: () => context.push('/new?type=note'),
+              ),
+            _ => null,
+          },
+          bottomNavigationBar: PillBar(
+            selected: shell.currentIndex,
+            onSelected: (index) => shell.goBranch(index,
+                initialLocation: index == shell.currentIndex),
+            tabs: const [
+              (AppIcons.home, 'Home'),
+              (AppIcons.alarm, 'Alarms'),
+              (AppIcons.workspaces, 'Workspaces'),
+              (AppIcons.note, 'Notes'),
+              (AppIcons.settings, 'Settings'),
+            ],
           ),
         ),
+      );
+}
+
+/// Speak, or add something by hand.
+class _Buttons extends StatelessWidget {
+  const _Buttons({required this.add, required this.onAdd});
+
+  final String add;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton(
+            heroTag: null,
+            tooltip: 'Tell AURA',
+            elevation: 0,
+            highlightElevation: 0,
+            backgroundColor: Colors.transparent,
+            shape: const CircleBorder(),
+            onPressed: () => showCaptureSheet(context),
+            child: Semantics(
+              label: 'Tell AURA',
+              child: const ExcludeSemantics(child: Orb(isRing: true)),
+            ),
+          ),
+          const SizedBox(height: Gaps.m),
+          FloatingActionButton(
+            heroTag: null,
+            tooltip: add,
+            onPressed: onAdd,
+            child: Icon(AppIcons.add, semanticLabel: add),
+          ),
+        ],
       );
 }

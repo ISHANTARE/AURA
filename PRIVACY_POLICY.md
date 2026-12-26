@@ -15,7 +15,7 @@ AURA is a personal planner for Android by Ishan Tare. This policy explains what 
 ## What is stored on your phone
 
 - The items you create, and your workspaces.
-- What you said or typed when you created an item with the microphone button.
+- What you said or typed when you created an item with the "Tell AURA" button.
 - Words that could not be processed or saved yet. They wait on the Home screen until you finish or remove them.
 - Text, links and files you share to AURA, and text recognised in shared pictures.
 - Your name, if you enter it, and your settings.
@@ -27,7 +27,7 @@ Android keeps other apps out of this data. The database is not encrypted separat
 
 ## Voice and AI
 
-AURA asks for your agreement at the first start, and again when you first use the microphone button if you have not agreed by then. Until you agree, the microphone stays off and none of your words are sent to an AI service. What you type is then read on your phone only. You can change your mind at any time in Settings, with "Process my words".
+AURA asks for your agreement at the first start, and again when you first use the "Tell AURA" button if you have not agreed by then. Until you agree, the microphone stays off and none of your words are sent to an AI service. What you type is then read on your phone only. You can change your mind at any time in Settings, with "Process my words".
 
 When you save the key of an AI service, AURA tests it with a fixed question that holds nothing of yours.
 
@@ -41,7 +41,7 @@ AURA does not save sound recordings.
 
 If you have agreed and set up an AI service, AURA sends the following from your phone directly to the service you chose, such as Google Gemini, Groq, OpenRouter or NVIDIA:
 
-- what you said or typed after tapping the microphone button, or the text you shared when you tap "Fill in with AI",
+- what you said or typed after tapping "Tell AURA", or the text you shared when you tap "Fill in with AI",
 - the names of your workspaces,
 - the current date and time.
 

@@ -6,6 +6,7 @@ import '../../../core/config/ai_providers.dart';
 import '../../../core/config/ai_settings.dart';
 import '../../../core/navigation/leave_guard.dart';
 import '../../../core/security/secret_store.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/choice_sheet.dart';
 import '../../../core/widgets/feedback.dart';
@@ -238,7 +239,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
           action: 'Discard',
           cancel: 'Keep editing'),
       child: Scaffold(
-        appBar: AppBar(title: const Text('AI service')),
+        appBar: AppBar(title: const Caps('AI service')),
         body: _providerId == null
             ? null
             : PageList(children: [
@@ -257,7 +258,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                   ListTile(
                     title: const Text('Service'),
                     subtitle: Text(provider?.label ?? 'Another service'),
-                    trailing: const Icon(Icons.expand_more),
+                    trailing: const Icon(AppIcons.choose),
                     onTap: _chooseProvider,
                   ),
                 ]),
@@ -266,7 +267,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline,
+                      Icon(AppIcons.info,
                           size: 20, color: theme.colorScheme.onSurfaceVariant),
                       const SizedBox(width: Gaps.s),
                       Expanded(
@@ -301,7 +302,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                           ? null
                           : IconAction(
                               'Suggested models',
-                              Icons.expand_more,
+                              AppIcons.choose,
                               onPressed: _chooseModel,
                             ),
                     ),
@@ -320,9 +321,7 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                       hintText: 'Paste your key',
                       suffixIcon: IconAction(
                         _showKey ? 'Hide the key' : 'Show the key',
-                        _showKey
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
+                        _showKey ? AppIcons.hide : AppIcons.show,
                         onPressed: () => setState(() => _showKey = !_showKey),
                       ),
                     ),
@@ -344,14 +343,14 @@ class _AiScreenState extends ConsumerState<AiScreen> {
                           context,
                           () => launchUrl(Uri.parse(keyUrl),
                               mode: LaunchMode.externalApplication)),
-                      icon: const Icon(Icons.open_in_new, size: 18),
+                      icon: const Icon(AppIcons.openOutside, size: 18),
                       label: const Text('Get a key'),
                     ),
                   ),
                 const SizedBox(height: Gaps.l),
                 FilledButton(
                   onPressed: _isBusy ? null : _saveAndTest,
-                  child: Text(_isBusy ? 'Checking…' : 'Save and test'),
+                  child: Caps(_isBusy ? 'Checking…' : 'Save and test'),
                 ),
                 if (_result case final result?) ...[
                   const SizedBox(height: Gaps.m),

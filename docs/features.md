@@ -21,9 +21,11 @@ Three pages: the name, permission for notifications and exact time, and the agre
 
 One day at a time, today by default.
 
-- A greeting, and how many of the day's items are done.
-- A week to swipe through, with a calendar behind the month.
-- **Overdue:** tasks from before today. "Move to today" moves them all, with Undo.
+- A greeting, and how many of the day's items are pending and done. "Overdue" counts what is late, whatever day is shown.
+- **Urgent:** important tasks that are not done, and everything that is overdue. Two are shown, and a tap on the heading shows the others.
+- **Tell AURA:** the orb.
+- The day, with arrows to the day before and after, and a calendar behind the date.
+- **Earlier days:** tasks from before today that are not done. "Move to today" moves them all, with Undo.
 - The day's items, those without a date, and what is done.
 - **Waiting:** words that wait for a connection or for a decision.
 - A card if reminders cannot come on time, with a button that leads to the right setting.

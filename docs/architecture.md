@@ -103,11 +103,11 @@ GoRouter, in [router.dart](../lib/core/navigation/router.dart).
 
 | Path | Screen |
 |---|---|
-| `/`, `/alarms`, `/workspaces`, `/notes` | The four tabs, inside `AppShell` with the microphone button |
+| `/`, `/alarms`, `/workspaces`, `/notes`, `/settings` | The five tabs, inside `AppShell` |
 | `/item/:id` | One task, event, alarm or note |
 | `/new?type=&day=&workspace=` | A new item |
 | `/workspace/:id` | One workspace |
-| `/search`, `/settings`, `/settings/ai`, `/settings/privacy`, `/onboarding` | |
+| `/search`, `/settings/ai`, `/settings/privacy`, `/onboarding` | |
 
 **From outside.** Notifications open screens through `openRoute`. It accepts only tabs, items and settings.
 

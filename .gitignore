@@ -65,6 +65,7 @@ app.*.map.json
 # Scratch / temp files
 *.txt
 !README*.txt
+!assets/fonts/*.txt
 
 # OS generated
 Thumbs.db

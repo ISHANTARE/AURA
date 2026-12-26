@@ -36,7 +36,7 @@ The numbers are permanent.
 | 009 | Respect Do Not Disturb, then show one summary | Followed |
 | 010 | Text recognition on the phone | Followed. Of links, only the title is read |
 | 011 | Flutter with a thin native layer | Followed. Alerts are native, see below |
-| 012 | One icon set, no emoji | Followed, now with Material icons. The old package was abandoned |
+| 012 | One icon set, no emoji | Followed, with Lucide. Its font is in the project, because the old package was abandoned |
 | 013 | No sample data | Followed |
 
 ## Decisions of December 2026
@@ -45,6 +45,7 @@ The numbers are permanent.
 |---|---|---|
 | Alarms ring like on a real alarm clock, until Stop or Snooze | An alarm that beeps once is worse than none | Owner |
 | What AURA is sure about is saved at once, with Undo. Deleting by voice always asks | Fast, and nothing is lost | Owner |
+| The look of the version before the rewrite, also on Home | It is what makes AURA look like AURA | Owner |
 | Own Kotlin code for alerts instead of `flutter_local_notifications` | The package could not ring, lost alerts in several situations, and needed the app to be open for repeats | Rewrite |
 | The complete alert plan is sent each time | Nothing to forget, and mistakes repair themselves | Rewrite |
 | Users bring their own AI key, one for each server | No server and no cost. A key can never reach the wrong company | |
@@ -81,6 +82,7 @@ These were **assumed** during the rewrite so that work could go on. Each is easy
 | An audit that reads only code and test results can miss what matters. 81 tests passed while no reminder could arrive | October audit |
 | Two halves in two languages drift apart. Now one test compares the names on both sides | Speech channel |
 | Hiding a failure hides a broken setting. Say it | August audit |
+| A rewrite may change how things work, but not how they look, unless the owner asks for it | The look had to be brought back |
 | Large mixed commits hide damage | Commit `22d3fd0` |
 
 ## Older documents

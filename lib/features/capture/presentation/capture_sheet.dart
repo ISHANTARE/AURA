@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/navigation/leave_guard.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
+import '../../../core/widgets/orb.dart';
 import '../../../database/app_database.dart';
 import '../../items/domain/item_draft.dart';
 import '../../items/domain/item_service.dart';
@@ -248,7 +250,7 @@ class _ReadyState extends ConsumerState<_Ready> {
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: controller.listen,
-                icon: const Icon(Icons.mic_none),
+                icon: const Icon(AppIcons.mic),
                 label: const Text('Speak'),
               ),
             ),
@@ -300,8 +302,15 @@ class _Listening extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: Gaps.xl),
-        Center(child: _Microphone(onTap: controller.stopListening)),
-        const SizedBox(height: Gaps.l),
+        Center(child: _LiveOrb(onTap: controller.stopListening)),
+        const SizedBox(height: Gaps.s),
+        // Large text needs the room for the button below.
+        if (MediaQuery.textScalerOf(context).scale(1) <= 1.3)
+          ExcludeSemantics(
+            child: Text('Tap the orb when you have finished',
+                textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+          ),
+        const SizedBox(height: Gaps.s),
         TextButton(
           onPressed: () => controller.edit(text),
           child: const Text('Type instead'),
@@ -312,8 +321,8 @@ class _Listening extends ConsumerWidget {
 }
 
 /// Grows with the voice. Tap when finished.
-class _Microphone extends ConsumerWidget {
-  const _Microphone({required this.onTap});
+class _LiveOrb extends ConsumerWidget {
+  const _LiveOrb({required this.onTap});
 
   final VoidCallback onTap;
 
@@ -340,16 +349,7 @@ class _Microphone extends ConsumerWidget {
                 color: colors.primary.withAlpha(60),
               ),
             ),
-            SizedBox.square(
-              dimension: 76,
-              child: FloatingActionButton(
-                heroTag: null,
-                elevation: 0,
-                shape: const CircleBorder(),
-                onPressed: onTap,
-                child: const Icon(Icons.stop_rounded, size: 36),
-              ),
-            ),
+            GestureDetector(onTap: onTap, child: const Orb(size: 76)),
           ],
         ),
       ),

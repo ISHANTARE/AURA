@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/navigation/leave_guard.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
 import '../../../database/app_database.dart';
 import 'workspace_look.dart';
+
+/// Creates a workspace and opens it.
+Future<void> addWorkspace(BuildContext context) async {
+  final id = await showWorkspaceEditor(context);
+  if (id != null && context.mounted) await context.push('/workspace/$id');
+}
 
 /// Creates a workspace, or changes [workspace]. Returns its ID.
 Future<String?> showWorkspaceEditor(BuildContext context,
@@ -30,7 +38,7 @@ class _WorkspaceEditor extends ConsumerStatefulWidget {
 class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
   late final _name = TextEditingController(text: widget.workspace?.name);
   late String _color = widget.workspace?.colorHex ?? workspaceColors.keys.first;
-  late IconData _icon = widget.workspace?.icon ?? Icons.folder_outlined;
+  late IconData _icon = widget.workspace?.icon ?? AppIcons.folder;
   final _nameKey = GlobalKey();
   String? _problem;
   bool _isSaving = false;
@@ -137,7 +145,7 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
               ),
             ),
             const SizedBox(height: Gaps.l),
-            Text('Colour', style: theme.textTheme.labelMedium),
+            Caps('Colour', style: theme.textTheme.labelMedium),
             Wrap(
               children: [
                 for (final MapEntry(key: hex, value: name)
@@ -159,7 +167,7 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
               ],
             ),
             const SizedBox(height: Gaps.m),
-            Text('Icon', style: theme.textTheme.labelMedium),
+            Caps('Icon', style: theme.textTheme.labelMedium),
             Wrap(
               children: [
                 for (final MapEntry(:key, :value) in workspaceIcons.entries)
@@ -174,7 +182,9 @@ class _WorkspaceEditorState extends ConsumerState<_WorkspaceEditor> {
             const SizedBox(height: Gaps.l),
             FilledButton(
               onPressed: _name.text.trim().isEmpty ? null : _save,
-              child: Text(widget.workspace == null ? 'Create' : 'Save'),
+              child: Caps(
+                  widget.workspace == null ? 'Create workspace' : 'Save',
+                  textAlign: TextAlign.center),
             ),
           ],
         ),

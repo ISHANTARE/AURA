@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../data/alerts_channel.dart';
@@ -81,8 +82,7 @@ class AlertProblemCard extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.notifications_off_outlined,
-                    color: StatusColors.of(context).warning),
+                Icon(AppIcons.bellOff, color: StatusColors.of(context).warning),
                 const SizedBox(width: Gaps.m),
                 Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
               ],

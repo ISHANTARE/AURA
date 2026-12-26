@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/log.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
@@ -244,14 +245,14 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
     final content = _content;
     return Scaffold(
       appBar: AppBar(
-        leading: IconAction('Discard', Icons.close, onPressed: _close),
-        title: const Text('Save to AURA'),
+        leading: IconAction('Discard', AppIcons.close, onPressed: _close),
+        title: const Caps('Save to AURA'),
         actions: [
           if (content != null && !content.isEmpty)
             Padding(
               padding: const EdgeInsets.only(right: Gaps.s),
               child: TextButton(
-                  onPressed: _isBusy ? null : _save, child: const Text('Save')),
+                  onPressed: _isBusy ? null : _save, child: const Caps('Save')),
             ),
         ],
         bottom: _isBusy || _isReading || content == null
@@ -264,7 +265,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
           ? null
           : content.isEmpty
               ? Notice(
-                  icon: Icons.error_outline,
+                  icon: AppIcons.late,
                   title: 'This could not be read',
                   text: content.skipped > 0
                       ? 'AURA can keep up to 10 files of 50 MB each.'
@@ -309,7 +310,7 @@ class _ShareScreenState extends ConsumerState<ShareScreen> {
                     const SizedBox(height: Gaps.l),
                     OutlinedButton.icon(
                       onPressed: _isBusy ? null : _fillIn,
-                      icon: const Icon(Icons.auto_awesome_outlined),
+                      icon: const Icon(AppIcons.ai),
                       label: const Text('Fill in with AI'),
                     ),
                   ],

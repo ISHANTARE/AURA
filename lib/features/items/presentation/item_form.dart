@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/platform/sound_channel.dart';
 import '../../../core/providers.dart';
 import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/choice_sheet.dart';
@@ -312,7 +313,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
                     hintText: 'Place',
-                    prefixIcon: Icon(Icons.place_outlined),
+                    prefixIcon: Icon(AppIcons.place),
                   ),
                   onChanged: (text) => _set(_draft.copyWith(place: text)),
                 ),
@@ -345,7 +346,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
     final now = ref.watch(nowProvider);
     return [
       FormRow(
-        icon: Icons.calendar_today_outlined,
+        icon: AppIcons.calendar,
         label: 'Date',
         value: time == null ? null : text.day(time, now: now),
         onTap: _pickDate,
@@ -353,7 +354,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
             time == null ? null : () => _set(_draft.copyWith(clearTime: true)),
       ),
       FormRow(
-        icon: Icons.schedule,
+        icon: AppIcons.clock,
         label: _draft.type == ItemType.event ? 'Starts' : 'Time',
         value: time == null || _draft.allDay ? null : text.time(time),
         empty: time == null ? 'None' : 'Any time',
@@ -364,7 +365,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       ),
       if (_draft.type == ItemType.event && time != null && !_draft.allDay)
         FormRow(
-          icon: Icons.schedule_outlined,
+          icon: AppIcons.clock,
           label: 'Ends',
           value: switch (_draft.end) {
             null => null,
@@ -403,7 +404,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       ),
       if (time != null && _draft.recurrence == null)
         FormRow(
-          icon: Icons.calendar_today_outlined,
+          icon: AppIcons.calendar,
           label: 'Date',
           value: context.timeText.day(time, now: ref.watch(nowProvider)),
           onTap: _pickDate,
@@ -412,7 +413,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Widget _repeatRow() => FormRow(
-        icon: Icons.repeat,
+        icon: AppIcons.repeat,
         label: 'Repeat',
         value: _draft.recurrence?.label,
         empty: 'Never',
@@ -425,9 +426,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   Widget _reminderRow() {
     final minutes = _reminders.toList()..sort();
     return FormRow(
-      icon: minutes.isEmpty
-          ? Icons.notifications_off_outlined
-          : Icons.notifications_outlined,
+      icon: minutes.isEmpty ? AppIcons.bellOff : AppIcons.bell,
       label: 'Remind',
       value: minutes.isEmpty
           ? null
@@ -448,7 +447,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   Widget _workspaceRow() {
     final workspace = ref.watch(workspaceByIdProvider(_draft.workspaceId));
     return FormRow(
-      icon: Icons.folder_outlined,
+      icon: AppIcons.folder,
       label: 'Workspace',
       value: workspace == null
           ? null
@@ -460,7 +459,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
   }
 
   Widget _priorityRow() => FormRow(
-        icon: Icons.flag_outlined,
+        icon: AppIcons.important,
         label: 'Priority',
         value: _draft.priority.label,
         onTap: _pickPriority,
@@ -471,7 +470,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
             ? Future.value('Silent')
             : SoundChannel.title(_draft.soundUri),
         builder: (context, title) => FormRow(
-          icon: Icons.music_note_outlined,
+          icon: AppIcons.sound,
           label: 'Sound',
           value: title.data,
           empty: 'Default',
@@ -528,7 +527,7 @@ class FormRow extends StatelessWidget {
           ? null
           : IconAction(
               'Remove ${label.toLowerCase()}',
-              Icons.close,
+              AppIcons.close,
               size: 20,
               onPressed: onClear,
             ),
