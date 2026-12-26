@@ -2691,7 +2691,7 @@ class OfflineQueue extends DataClass implements Insertable<OfflineQueue> {
   final String content;
   final String? contextJson;
 
-  /// 'pending', 'processing', 'review' or 'failed'.
+  /// 'pending', 'processing', 'review', 'settings' or 'failed'.
   final String status;
   final int attempts;
 
