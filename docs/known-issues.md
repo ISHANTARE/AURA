@@ -32,7 +32,6 @@ One phone was used, a Samsung with Android 11. On it reminders, alarms on the lo
 | K-89 | Medium | No crash reports. Failures go to the phone's log. Google Play shows crashes of the published app | `main.dart` |
 | K-141 | Medium | Many packages are one or more major versions behind. None has a known hole that touches AURA | `pubspec.yaml`, [plan](play-store-release.md) |
 | K-147 | Small | NVIDIA's service is a trial that asks users not to send personal text. AURA warns before it is used | `ai_providers.dart` |
-| K-113 | Small | Search shows the first 100 results and does not say that there are more | `item_dao.dart` |
 | K-148 | Small | A time that does not exist, on the night when the clocks go forward, comes one hour later | `recurrence.dart` |
 | K-132 | Small | Another app can open AURA on one of its own pages. It cannot read or change anything | `MainActivity.kt` |
 | K-85 | Small | Version 1 of the database, of July 2026, cannot be upgraded without loss. It was never in a store | `app_database.dart` |

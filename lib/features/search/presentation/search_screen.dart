@@ -86,6 +86,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     for (final item in items)
                       ItemTile(item, key: ValueKey(item.id)),
                   ]),
+                  if (items.length == ItemDao.searchLimit)
+                    Padding(
+                      padding: const EdgeInsets.all(Gaps.l),
+                      child: Text(
+                        'These are the first ${ItemDao.searchLimit}. Type more '
+                        'to find the others.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                 ]);
               }),
       );

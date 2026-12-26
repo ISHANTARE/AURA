@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/widgets/layout.dart';
 import 'package:aura/database/app_database.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
@@ -47,6 +48,25 @@ void main() {
     final after = (await db.itemDao.getAllActive()).single;
     expect(dayOf(after.storedTime!),
         DateTime(today.year, today.month, today.day + 1));
+    await closeApp(tester);
+  });
+
+  testWidgets('says so when there is more than it shows', (tester) async {
+    await search(tester, 'Paper', fill: (items) async {
+      for (var i = 0; i < 101; i++) {
+        await items
+            .create(ItemDraft(type: ItemType.note, title: 'Paper number $i'));
+      }
+    });
+    final hint = find.textContaining('first 100');
+    await tester.scrollUntilVisible(hint, 2000,
+        scrollable: find.descendant(
+            of: find.byType(PageList), matching: find.byType(Scrollable)));
+    expect(hint, findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Paper number 7');
+    await settle(tester);
+    expect(find.text('Paper number 7'), findsWidgets);
+    expect(hint, findsNothing);
     await closeApp(tester);
   });
 

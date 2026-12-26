@@ -92,6 +92,9 @@ class _ItemEditor extends ConsumerStatefulWidget {
 
 class _ItemEditorState extends ConsumerState<_ItemEditor> {
   late ItemDraft _draft = _saved;
+
+  /// As it was before anything was changed on this page.
+  late final Item _opened = widget.item;
   late final ItemService _service;
   late final AppLifecycleListener _lifecycle;
   final _steps = GlobalKey<_StepsState>();
@@ -348,7 +351,9 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
           ItemForm(
             draft: _draft,
             onChanged: _change,
-            needsReminder: item.isOpen && !item.isSnoozedAt(now),
+            needsReminder: item.isOpen &&
+                !item.isSnoozedAt(now) &&
+                (_plans > 0 || !_opened.hasRemindedAt(now)),
           ),
           if (type == ItemType.task && !item.isSubtask)
             _Steps(key: _steps, item: item),

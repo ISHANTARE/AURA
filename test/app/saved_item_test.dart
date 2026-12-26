@@ -299,6 +299,37 @@ void main() {
     await closeApp(tester);
   });
 
+  testWidgets('says nothing of the kind after the reminder has come',
+      (tester) async {
+    await openApp(tester, phone, const AuraApp(), fill: (db) async {
+      final items =
+          ItemService(db, onChanged: (_) async {}, now: () => inDays(-1));
+      id = (await items.create(ItemDraft(
+              type: ItemType.task,
+              title: 'Call',
+              time: today.subtract(const Duration(minutes: 2)))))
+          .id;
+      phone.route = '/item/$id';
+    });
+    final warning = find.textContaining('no reminder will come');
+    expect(warning, findsNothing);
+    await tester.enterText(find.widgetWithText(TextField, 'Call'), 'Call Dad');
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(warning, findsNothing);
+    // Another time that has passed is new.
+    await tap(tester, find.byTooltip('Remove time'));
+    await tap(tester, 'Undo');
+    await tap(tester, 'Time');
+    await tap(tester, Icons.keyboard_outlined);
+    await tester.enterText(find.byType(TextField).at(0), '12');
+    await tester.enterText(find.byType(TextField).at(1), '00');
+    await tap(tester, 'AM');
+    await tap(tester, 'OK');
+    expect(warning, findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('saving says that no reminder will come, too', (tester) async {
     await openApp(tester, phone, const AuraApp(), fill: (db) async {
       await ItemService(db, onChanged: (_) async {}).create(ItemDraft(

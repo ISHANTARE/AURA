@@ -32,10 +32,12 @@ class ItemDao extends DatabaseAccessor<AppDatabase> with _$ItemDaoMixin {
     ..where((t) => t.parentId.equals(parentId) & t.deletedAt.isNull())
     ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]));
 
+  static const int searchLimit = 100;
+
   /// Items whose title, notes or original words contain [query], best match
   /// first. Only a task shows its steps, so those of anything else are left
   /// out.
-  Future<List<Item>> search(String query, {int limit = 100}) {
+  Future<List<Item>> search(String query) {
     final escaped = query
         .replaceAll(r'\', r'\\')
         .replaceAll('%', r'\%')
@@ -59,7 +61,7 @@ class ItemDao extends DatabaseAccessor<AppDatabase> with _$ItemDaoMixin {
             (t) => OrderingTerm.desc(t.status.equals('pending')),
             (t) => OrderingTerm.desc(t.updatedAt),
           ])
-          ..limit(limit))
+          ..limit(searchLimit))
         .get();
   }
 

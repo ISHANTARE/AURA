@@ -116,6 +116,14 @@ extension ItemTime on Item {
     return DateTime(day.year, day.month, day.day, first.hour, first.minute);
   }
 
+  /// Whether its time came after it was last changed, so it has reminded.
+  bool hasRemindedAt(DateTime now) {
+    final time = storedTime;
+    if (time == null) return false;
+    final due = isAllDay ? morningOf(time) : time;
+    return !due.isAfter(now) && updatedAt < due.millisecondsSinceEpoch;
+  }
+
   /// Whether it was snoozed and will remind again.
   bool isSnoozedAt(DateTime now) =>
       (snoozedUntil ?? 0) > now.millisecondsSinceEpoch;
