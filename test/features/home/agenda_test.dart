@@ -100,12 +100,46 @@ void main() {
     expect(agenda.isEmpty, isTrue);
   });
 
-  test('counts progress over what belongs to the day', () {
+  test('counts what is still to come, done and late', () {
     final agenda = Agenda.of([
       makeItem(id: 'a', time: DateTime(2026, 12, 24, 18)),
       makeItem(id: 'b', time: DateTime(2026, 12, 24, 9), status: 'completed'),
       makeItem(id: 'c'),
+      makeItem(id: 'late', time: DateTime(2026, 12, 24, 8)),
+      makeItem(id: 'old', time: DateTime(2026, 12, 20, 8)),
+      makeItem(
+          id: 'over',
+          type: ItemType.event,
+          time: DateTime(2026, 12, 24, 8),
+          end: DateTime(2026, 12, 24, 9)),
     ], day: today, now: now);
-    expect((agenda.doneCount, agenda.total), (1, 2));
+    expect(agenda.pendingCount, 2);
+    expect(ids(agenda.done), ['b']);
+    expect(ids(agenda.late.toList()), ['old', 'late']);
+  });
+
+  test('puts what is late before what is important, the next first', () {
+    final items = [
+      makeItem(id: 'some day', priority: 'high'),
+      makeItem(id: 'later', priority: 'high', time: DateTime(2026, 12, 30)),
+      makeItem(id: 'soon', priority: 'high', time: DateTime(2026, 12, 25)),
+      makeItem(id: 'late', time: DateTime(2026, 12, 20, 8)),
+      makeItem(id: 'normal', time: DateTime(2026, 12, 24, 20)),
+      makeItem(
+          id: 'late and important',
+          priority: 'high',
+          time: DateTime(2026, 12, 21, 8)),
+      makeItem(id: 'finished', priority: 'high', status: 'completed'),
+      makeItem(id: 'step', priority: 'high', parentId: 'normal'),
+      makeItem(
+          id: 'over',
+          type: ItemType.event,
+          priority: 'high',
+          time: DateTime(2026, 12, 23, 8)),
+    ];
+    final urgent = urgentOf(items,
+        today: Agenda.of(items, day: today, now: now), now: now);
+    expect(ids(urgent),
+        ['late', 'late and important', 'soon', 'later', 'some day']);
   });
 }

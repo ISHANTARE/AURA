@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/time/time_text.dart';
@@ -156,15 +157,14 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
           ),
           if (canMove && item.recurrence != null)
             row(
-                Icons.skip_next_outlined,
+                AppIcons.skip,
                 skipLabel(context, item, now: now),
                 () => changeWithUndo(
                     context, 'Skipped', () => service.skip(item.id))),
           if (canMove && item.recurrence == null) ...[
-            row(Icons.today_outlined, 'Move to today', () => moveTo(inDays(0))),
-            row(Icons.wb_sunny_outlined, 'Move to tomorrow',
-                () => moveTo(inDays(1))),
-            row(Icons.calendar_month_outlined, 'Move to another day', () async {
+            row(AppIcons.calendar, 'Move to today', () => moveTo(inDays(0))),
+            row(AppIcons.sun, 'Move to tomorrow', () => moveTo(inDays(1))),
+            row(AppIcons.event, 'Move to another day', () async {
               final day = await showDatePicker(
                 context: context,
                 firstDate: inDays(0),
@@ -174,17 +174,16 @@ Future<void> showItemMenu(BuildContext context, WidgetRef ref, Item item) {
             }),
           ],
           if (type != ItemType.alarm && !isStep)
-            row(Icons.folder_outlined, 'Move to a workspace',
+            row(AppIcons.folder, 'Move to a workspace',
                 () => moveItemToWorkspace(context, ref, item)),
           if (!isStep)
-            row(Icons.copy_outlined, 'Duplicate', () async {
+            row(AppIcons.copy, 'Duplicate', () async {
               final router = GoRouter.of(context);
               final copy =
                   await attempt(context, () => service.duplicate(item.id));
               if (copy != null) await router.push('/item/${copy.id}');
             }),
-          row(Icons.delete_outline, 'Delete',
-              () => deleteItem(context, ref, item),
+          row(AppIcons.delete, 'Delete', () => deleteItem(context, ref, item),
               isDangerous: true),
         ],
       );

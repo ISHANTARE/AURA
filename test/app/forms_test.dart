@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/theme/app_icons.dart';
 import 'package:aura/core/time/clock.dart';
 import 'package:aura/database/app_database.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
@@ -87,7 +88,7 @@ void main() {
         (tester) async {
       final db = await openApp(tester, phone, const AuraApp());
       await tap(tester, 'Alarms');
-      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, find.byIcon(AppIcons.add).last);
       await tap(tester, 'Repeat');
       expect(find.byType(TimePickerDialog), findsOneWidget);
       await tap(tester, 'Cancel');
@@ -108,13 +109,13 @@ void main() {
         (tester) async {
       await openApp(tester, phone, const AuraApp());
       await tap(tester, 'Alarms');
-      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, find.byIcon(AppIcons.add).last);
       await tap(tester, 'Tap to choose the time');
       await tap(tester, 'OK');
       await back(tester);
       expect(find.text('Discard this alarm?'), findsOneWidget);
       await tap(tester, 'Discard');
-      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, find.byIcon(AppIcons.add).last);
       await back(tester);
       expect(find.text('Discard this alarm?'), findsNothing);
       await closeApp(tester);
@@ -129,7 +130,7 @@ void main() {
                 const ItemDraft(type: ItemType.task, title: 'From outside')))
             .id;
       });
-      await tap(tester, Icons.add);
+      await tap(tester, AppIcons.add);
       await tester.enterText(find.byType(TextField).first, 'Half');
       await tester.pump();
 
@@ -155,7 +156,7 @@ void main() {
     testWidgets('a note is kept if Android ends the app', (tester) async {
       final db = await openApp(tester, phone, const AuraApp());
       await tap(tester, 'Notes');
-      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, find.byIcon(AppIcons.add).last);
       await tester.enterText(find.byType(TextField).last, 'A long thought');
       await tester.pump();
       await hide(tester);
@@ -299,11 +300,11 @@ void main() {
 
   testWidgets('an empty note can be left', (tester) async {
     final db = await openApp(tester, phone, const AuraApp());
-    await tap(tester, find.byTooltip('A week later'));
+    await tap(tester, find.byTooltip('The day after'));
     await tap(tester, find.byTooltip('New task'));
     await tap(tester, 'Note');
     await back(tester);
-    expect(find.text('New note'), findsNothing);
+    expect(written('New note'), findsNothing);
     expect(await db.itemDao.getAllActive(), isEmpty);
     await closeApp(tester);
   });
@@ -335,8 +336,8 @@ void main() {
           recurrence: Recurrence.daily,
         ));
     await tester.enterText(find.byType(TextField).first, 'Water all plants');
-    await tester.tap(find.text('Mark as done'));
-    await tester.tap(find.text('Mark as done'), warnIfMissed: false);
+    await tester.tap(written('Mark as done'));
+    await tester.tap(written('Mark as done'), warnIfMissed: false);
     await settle(tester);
     expect(tester.takeException(), isNull);
     final item = await parent(db);
@@ -348,11 +349,11 @@ void main() {
   testWidgets('"Create" pressed twice makes one workspace', (tester) async {
     final db = await openApp(tester, phone, const AuraApp());
     await tap(tester, 'Workspaces');
-    await tap(tester, find.byIcon(Icons.add).last);
+    await tap(tester, find.byIcon(AppIcons.add).last);
     await tester.enterText(find.byType(TextField).last, 'Trip');
     await settle(tester);
-    await tester.tap(find.text('Create'));
-    await tester.tap(find.text('Create'), warnIfMissed: false);
+    await tester.tap(written('Create workspace'));
+    await tester.tap(written('Create workspace'), warnIfMissed: false);
     await settle(tester);
     expect(tester.takeException(), isNull);
     expect(await db.workspaceDao.getAll(), hasLength(1));
@@ -421,7 +422,7 @@ void main() {
           title: 'Call',
           time: DateTime(today.year, today.month, today.day - 1, 0, 0)));
     });
-    await tester.longPress(find.text('Call'));
+    await tester.longPress(find.text('Call').last);
     await settle(tester);
     await tap(tester, find.widgetWithText(ListTile, 'Move to today'));
     final item = await parent(db);
@@ -527,7 +528,7 @@ void main() {
       await openApp(tester, phone, const AuraApp(),
           overrides: [nowProvider.overrideWith(() => _TestClock(now))]);
       await tap(tester, 'Alarms');
-      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, find.byIcon(AppIcons.add).last);
       await tap(tester, 'Tap to choose the time');
       await chooseTime(tester, 6, 5);
       expect(find.text('6:05 AM'), findsOneWidget);
@@ -614,9 +615,13 @@ void main() {
     tester.view.padding = const FakeViewPadding(bottom: 144);
     await openApp(tester, phone, const AuraApp());
     await tap(tester, 'Workspaces');
-    await tap(tester, find.byIcon(Icons.add).last);
+    await tap(tester, find.byIcon(AppIcons.add).last);
     final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
-    expect(tester.getBottomLeft(find.widgetWithText(FilledButton, 'Create')).dy,
+    expect(
+        tester
+            .getBottomLeft(
+                find.widgetWithText(FilledButton, 'CREATE WORKSPACE'))
+            .dy,
         lessThanOrEqualTo(screen.height - 48));
     await closeApp(tester);
   });
@@ -632,7 +637,7 @@ void main() {
     Checkbox box() => tester.widget(find.descendant(
         of: find.byType(ItemTile), matching: find.byType(Checkbox)));
     expect(box().onChanged, isNotNull);
-    await tap(tester, find.byTooltip('A week later'));
+    await tap(tester, find.byTooltip('The day after'));
     expect(box().onChanged, isNull);
     await closeApp(tester);
   });
@@ -643,14 +648,14 @@ void main() {
     await openApp(tester, phone, const AuraApp(), overrides: [
       nowProvider.overrideWith(() => clock),
     ]);
-    await tap(tester, find.bySemanticsLabel(RegExp('^Friday, 25 December')));
+    await tap(tester, find.byTooltip('The day after'));
     expect(find.text('Nothing planned'), findsOneWidget);
     clock.moveTo(DateTime(2026, 12, 25, 0, 1));
     await settle(tester);
     expect(find.text('Nothing planned today'), findsOneWidget);
     clock.moveTo(DateTime(2026, 12, 26, 0, 1));
     await settle(tester);
-    expect(find.textContaining('Today, 26'), findsOneWidget,
+    expect(find.textContaining('Today · Sat, 26'), findsOneWidget,
         reason: 'today was chosen, so it moves on');
     await closeApp(tester);
   });
@@ -662,7 +667,7 @@ void main() {
     });
     void expectCovered() {
       expect(find.byTooltip('Tell AURA').hitTestable(), findsNothing);
-      expect(find.text('Alarms').hitTestable(), findsNothing);
+      expect(find.byTooltip('Alarms').hitTestable(), findsNothing);
     }
 
     await tester.longPress(find.text('Milk'));
@@ -671,7 +676,7 @@ void main() {
     expectCovered();
     await back(tester);
     await tap(tester, 'Workspaces');
-    await tap(tester, find.byIcon(Icons.add).last);
+    await tap(tester, find.byIcon(AppIcons.add).last);
     expectCovered();
     await closeApp(tester);
   });
@@ -685,21 +690,21 @@ void main() {
       await service.setArchived(old.id, archived: true);
     });
     await tap(tester, 'Workspaces');
-    await tap(tester, find.byIcon(Icons.add).last);
+    await tap(tester, find.byIcon(AppIcons.add).last);
     await tester.enterText(find.byType(TextField), 'college ');
     await tester.pump();
-    await tap(tester, 'Create');
+    await tap(tester, 'Create workspace');
     expect(find.text('You already have a workspace with this name.'),
         findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Old job');
     await tester.pump();
     expect(find.text('You already have a workspace with this name.'),
         findsNothing);
-    await tap(tester, 'Create');
+    await tap(tester, 'Create workspace');
     expect(find.textContaining('in the archive'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Trip');
     await tester.pump();
-    await tap(tester, 'Create');
+    await tap(tester, 'Create workspace');
     expect(await db.workspaceDao.getAll(), hasLength(2));
     await closeApp(tester);
   });

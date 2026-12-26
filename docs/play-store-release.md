@@ -106,7 +106,7 @@ The video should show: switching it on, allowing "Display over other apps", the 
 
 > Rings and vibrates for an alarm that the user has set, for at most 10 minutes, until they press Stop or Snooze.
 
-**Full-screen alerts** (`USE_FULL_SCREEN_INTENT`). Google grants it by itself only to alarm and calling apps. Setting alarms is one of AURA's four main tabs, so declare it as an alarm function. If Google does not agree, alarms still ring and show a notification, and the user can allow the full screen in the phone's settings.
+**Full-screen alerts** (`USE_FULL_SCREEN_INTENT`). Google grants it by itself only to alarm and calling apps. Setting alarms is one of AURA's five main tabs, so declare it as an alarm function. If Google does not agree, alarms still ring and show a notification, and the user can allow the full screen in the phone's settings.
 
 **Exact alarms.** `SCHEDULE_EXACT_ALARM` needs no declaration. The user allows it, and AURA works without it, only later. `USE_EXACT_ALARM` is for apps whose main purpose is an alarm, a timer or a calendar.
 

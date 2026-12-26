@@ -12,6 +12,7 @@ import '../../../core/platform/orb_channel.dart';
 import '../../../core/providers.dart';
 import '../../../core/settings/app_settings.dart';
 import '../../../core/theme/accent.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/version.dart';
@@ -50,7 +51,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        appBar: AppBar(title: const Text('Settings')),
+        appBar: AppBar(titleSpacing: Gaps.l, title: const Caps('Settings')),
         body: const PageList(children: [
           _You(),
           _Reminders(),
@@ -75,6 +76,23 @@ class _Section extends StatelessWidget {
       );
 }
 
+/// Settings stay in memory like every tab. What can be changed elsewhere is
+/// read again whenever they come to the front.
+mixin _LoadsWhenShown<T extends StatefulWidget> on State<T> {
+  bool _isShown = false;
+
+  Future<void> _load();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // It is off for hidden tabs and for pages below another one.
+    final isShown = TickerMode.of(context);
+    if (isShown && !_isShown) unawaited(_load());
+    _isShown = isShown;
+  }
+}
+
 class _You extends ConsumerWidget {
   const _You();
 
@@ -93,19 +111,36 @@ class _You extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
+    final initial = settings.userName.trim().characters.firstOrNull;
     return _Section('You', [
       ListTile(
+        leading: ExcludeSemantics(
+          child: CircleAvatar(
+            radius: 22,
+            backgroundColor: colors.primary,
+            foregroundColor: colors.onPrimary,
+            child: initial == null
+                ? const Icon(AppIcons.person, size: 22)
+                : MediaQuery.withNoTextScaling(
+                    child: Text(initial.toUpperCase(),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(color: colors.onPrimary))),
+          ),
+        ),
         title: const Text('Name'),
         subtitle: Text(settings.userName.isEmpty
             ? 'For the greeting on Home'
             : settings.userName),
-        trailing: const Icon(Icons.edit_outlined, size: 20),
+        trailing: const Icon(AppIcons.edit, size: 20),
         onTap: () => _editName(context, ref),
       ),
       ListTile(
         title: const Text('Appearance'),
         subtitle: Text(_modes[settings.themeMode]!),
-        trailing: const Icon(Icons.expand_more),
+        trailing: const Icon(AppIcons.choose),
         onTap: () async {
           final mode = await chooseOne(context,
               title: 'Appearance',
@@ -140,7 +175,7 @@ class _You extends ConsumerWidget {
                           backgroundColor:
                               isDark ? accent.onDark : accent.onLight,
                           child: accent == settings.accent
-                              ? Icon(Icons.check,
+                              ? Icon(AppIcons.check,
                                   size: 18,
                                   color:
                                       Theme.of(context).colorScheme.onPrimary)
@@ -179,8 +214,8 @@ class _Reminders extends ConsumerWidget {
 
     Widget problem(String title, String text, Future<void> Function() fix) =>
         ListTile(
-          leading: Icon(Icons.warning_amber_rounded,
-              color: StatusColors.of(context).warning),
+          leading:
+              Icon(AppIcons.problem, color: StatusColors.of(context).warning),
           title: Text(title),
           subtitle: Text(text),
           trailing: TextButton(
@@ -219,7 +254,7 @@ class _Reminders extends ConsumerWidget {
         title: const Text('Remind me'),
         subtitle: Text('${reminderLabel(settings.defaultReminder)}, '
             'unless I say something else'),
-        trailing: const Icon(Icons.expand_more),
+        trailing: const Icon(AppIcons.choose),
         onTap: () async {
           final minutes = await chooseOne(context,
               title: 'Remind me',
@@ -244,7 +279,7 @@ class _Reminders extends ConsumerWidget {
         ListTile(
           title: const Text('Time of the summary'),
           subtitle: Text(hour(settings.briefingHour)),
-          trailing: const Icon(Icons.expand_more),
+          trailing: const Icon(AppIcons.choose),
           onTap: () async {
             final h = await chooseOne(context,
                 title: 'Time of the summary',
@@ -267,7 +302,7 @@ class _Reminders extends ConsumerWidget {
       ListTile(
         title: const Text('Sound of reminders'),
         subtitle: const Text('In the settings of the phone'),
-        trailing: const Icon(Icons.open_in_new, size: 20),
+        trailing: const Icon(AppIcons.openOutside, size: 20),
         onTap: () => attempt(context,
             () => alerts.openSettings(AlertSettingsPage.reminderSound)),
       ),
@@ -282,16 +317,11 @@ class _Voice extends ConsumerStatefulWidget {
   ConsumerState<_Voice> createState() => _VoiceState();
 }
 
-class _VoiceState extends ConsumerState<_Voice> {
+class _VoiceState extends ConsumerState<_Voice> with _LoadsWhenShown {
   bool _consent = false;
   String _service = '';
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
   Future<void> _load() async {
     final consent = await CaptureConsent.isGiven();
     final ai = await AiSettings.load();
@@ -332,7 +362,7 @@ class _VoiceState extends ConsumerState<_Voice> {
       ListTile(
         title: const Text('Spoken language'),
         subtitle: Text(_languages[locale] ?? locale),
-        trailing: const Icon(Icons.expand_more),
+        trailing: const Icon(AppIcons.choose),
         onTap: () async {
           final tag = await chooseOne(context,
               title: 'Spoken language', options: _languages, current: locale);
@@ -345,11 +375,8 @@ class _VoiceState extends ConsumerState<_Voice> {
       ListTile(
         title: const Text('AI service'),
         subtitle: Text(_service),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          await context.push('/settings/ai');
-          await _load();
-        },
+        trailing: const Icon(AppIcons.next),
+        onTap: () => context.push('/settings/ai'),
       ),
     ]);
   }
@@ -362,7 +389,7 @@ class _Orb extends ConsumerStatefulWidget {
   ConsumerState<_Orb> createState() => _OrbState();
 }
 
-class _OrbState extends ConsumerState<_Orb> {
+class _OrbState extends ConsumerState<_Orb> with _LoadsWhenShown {
   late final AppLifecycleListener _lifecycle;
   bool _isOn = false;
 
@@ -373,7 +400,6 @@ class _OrbState extends ConsumerState<_Orb> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _resumed);
-    _load();
   }
 
   @override
@@ -382,6 +408,7 @@ class _OrbState extends ConsumerState<_Orb> {
     super.dispose();
   }
 
+  @override
   Future<void> _load() async {
     final orb = ref.read(orbProvider);
     final isOn = await orb.isOn() && await orb.isAllowed();
@@ -558,12 +585,12 @@ class _About extends StatelessWidget {
   Widget build(BuildContext context) => _Section('About', [
         ListTile(
           title: const Text('Privacy policy'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(AppIcons.next),
           onTap: () => context.push('/settings/privacy'),
         ),
         ListTile(
           title: const Text('Open-source licences'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(AppIcons.next),
           onTap: () => showLicensePage(
               context: context,
               applicationName: 'AURA',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
@@ -20,13 +21,12 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Privacy policy')),
+        appBar: AppBar(title: const Caps('Privacy policy')),
         body: FutureBuilder(
           future: _text,
           builder: (context, snapshot) => snapshot.hasError
               ? const Notice(
-                  icon: Icons.error_outline,
-                  title: 'The policy could not be opened')
+                  icon: AppIcons.late, title: 'The policy could not be opened')
               : PageList(children: [
                   for (final line in (snapshot.data ?? '')
                       .replaceAll(_tableHead, '')

@@ -159,21 +159,31 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(Gaps.xxl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: theme.colorScheme.onSurfaceVariant),
-            const SizedBox(height: Gaps.l),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: colors.outlineVariant, width: 1.5),
+              ),
+              child: Icon(icon, size: 32, color: colors.primary),
+            ),
+            const SizedBox(height: Gaps.xl),
             Text(title,
-                style: theme.textTheme.titleMedium,
-                textAlign: TextAlign.center),
+                style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
             if (text case final text?) ...[
-              const SizedBox(height: Gaps.xs),
+              const SizedBox(height: Gaps.s),
               Text(text,
-                  style: theme.textTheme.bodySmall,
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: colors.onSurfaceVariant),
                   textAlign: TextAlign.center),
             ],
             if (action case final action?) ...[

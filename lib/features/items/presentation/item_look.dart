@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_icons.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/time/time_text.dart';
 import '../../../database/app_database.dart';
 import '../domain/item_draft.dart';
@@ -14,11 +16,15 @@ extension ItemTypeLook on ItemType {
       };
 
   IconData get icon => switch (this) {
-        ItemType.task => Icons.check_circle_outline,
-        ItemType.event => Icons.event_outlined,
-        ItemType.alarm => Icons.alarm,
-        ItemType.note => Icons.notes,
+        ItemType.task => AppIcons.task,
+        ItemType.event => AppIcons.event,
+        ItemType.alarm => AppIcons.alarm,
+        ItemType.note => AppIcons.note,
       };
+
+  Color colorIn(BuildContext context) => this == ItemType.event
+      ? StatusColors.of(context).event
+      : Theme.of(context).colorScheme.primary;
 }
 
 extension ItemPriorityLook on ItemPriority {

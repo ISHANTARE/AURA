@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/navigation/pill_bar.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
@@ -8,17 +9,17 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/fake_phone.dart';
-import '../helpers/roboto.dart';
+import '../helpers/fonts.dart';
 import '../helpers/run_app.dart';
 
 /// Flutter reports a button that does not fit, but not a word that is broken
 /// into two lines or cut off.
 void main() {
-  setUpAll(loadRoboto);
+  setUpAll(loadFonts);
 
   RenderParagraph paragraph(WidgetTester tester, String text) =>
-      tester.renderObject(find.descendant(
-          of: find.text(text), matching: find.byType(RichText)));
+      tester.renderObject(
+          find.descendant(of: written(text), matching: find.byType(RichText)));
 
   int linesOf(WidgetTester tester, String text) => paragraph(tester, text)
       .getBoxesForSelection(
@@ -37,21 +38,22 @@ void main() {
         final old = await service.create('Electronics');
         await service.setArchived(old.id, archived: true);
       });
-      for (final day in ['Mon', 'Wed', 'Sun']) {
-        final name = paragraph(tester, day);
+      for (final word in ['Pending', 'Done', 'Overdue', 'Urgent']) {
+        final name = paragraph(tester, word);
         expect(name.size.width,
             greaterThanOrEqualTo(name.getMaxIntrinsicWidth(double.infinity)),
-            reason: day);
+            reason: word);
       }
-      final (mon, tue) = (find.text('Mon'), find.text('Tue'));
-      expect(tester.getTopLeft(tue).dx - tester.getTopRight(mon).dx,
-          greaterThan(3));
-      expect(linesOf(tester, 'Workspaces'), 1);
       await tap(tester, 'Workspaces');
+      final tab = tester.renderObject<RenderParagraph>(find.descendant(
+          of: find.descendant(
+              of: find.byType(PillBar), matching: find.text('Workspaces')),
+          matching: find.byType(RichText)));
+      expect(tab.size.height, lessThan(24), reason: 'one line');
       // Twice as large, a long word is wider than the whole row.
       if (scale < 2) expect(linesOf(tester, 'Electronics'), 1);
       await tap(tester, find.byTooltip('Bring back Electronics'));
-      expect(find.text('Archived'), findsNothing);
+      expect(written('Archived'), findsNothing);
       await closeApp(tester);
     });
   }

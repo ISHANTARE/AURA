@@ -268,7 +268,7 @@ void main() {
     await settle(tester);
     expect(find.text('Summer trip'), findsOneWidget);
     await tap(tester, 'Keep editing');
-    await tap(tester, 'Create');
+    await tap(tester, 'Create workspace');
     expect(find.text('Summer trip'), findsWidgets);
     await closeApp(tester);
   });

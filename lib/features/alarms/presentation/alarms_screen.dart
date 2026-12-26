@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
@@ -21,17 +22,14 @@ class AlarmsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: Gaps.l,
-        title: const Text('Alarms'),
-        actions: [
-          IconAction('New alarm', Icons.add, onPressed: add),
-        ],
+        title: const Caps('Alarms'),
       ),
       body: Live(ref.watch(itemsProvider), builder: (items) {
         final alarms = items.where((i) => i.type == ItemType.alarm).toList()
           ..sort((a, b) => _clock(a).compareTo(_clock(b)));
         if (alarms.isEmpty) {
           return Notice(
-            icon: Icons.alarm,
+            icon: AppIcons.alarm,
             title: 'No alarms',
             text: 'Say “Wake me up at 7”, or set one by hand.',
             action:
@@ -73,6 +71,10 @@ class _AlarmCard extends ConsumerWidget {
     final next = alarm.nextRing(now);
     final isOn = next != null;
     final rule = alarm.recurrence;
+    // The time should stay on one line.
+    final isNarrow = MediaQuery.sizeOf(context).width /
+            MediaQuery.textScalerOf(context).scale(1) <
+        330;
     return Card(
       child: InkWell(
         onTap: () => context.push('/item/${alarm.id}'),
@@ -81,6 +83,15 @@ class _AlarmCard extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(Gaps.l, Gaps.m, Gaps.m, Gaps.m),
           child: Row(
             children: [
+              if (!isNarrow) ...[
+                TintedIcon(
+                  isOn ? AppIcons.alarm : AppIcons.alarmOff,
+                  color: isOn ? theme.colorScheme.primary : quiet,
+                  size: 52,
+                  isRound: true,
+                ),
+                const SizedBox(width: Gaps.l),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,5 +1,6 @@
 import 'package:aura/core/theme/accent.dart';
 import 'package:aura/core/theme/app_theme.dart';
+import 'package:aura/features/workspaces/presentation/workspace_look.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +19,8 @@ void main() {
         final status = theme.extension<StatusColors>()!;
         final surfaces = {
           'background': theme.scaffoldBackgroundColor,
-          'card': colors.surfaceContainer,
+          'card': colors.surfaceContainerLow,
+          'sheet': colors.surfaceContainer,
           'high card': colors.surfaceContainerHigh,
         };
         final pairs = {
@@ -29,6 +31,16 @@ void main() {
             'error on $key': (colors.error, surface),
             'success on $key': (status.success, surface),
             'warning on $key': (status.warning, surface),
+            'event on $key': (status.event, surface),
+            for (final (name, color) in [
+              ('late', colors.error),
+              ('event', status.event),
+              ('accent', colors.primary),
+            ])
+              '$name on its tint on $key': (
+                colors.onTint(color),
+                Color.alphaBlend(colors.tint(color), surface)
+              ),
           },
           'button': (colors.onPrimary, colors.primary),
           'chosen': (colors.onPrimaryContainer, colors.primaryContainer),
@@ -77,6 +89,13 @@ void main() {
             ])
               if (contrast(color, surface) < 3)
                 '$name on $surface': contrast(color, surface),
+          for (final MapEntry(key: hex, value: name) in workspaceColors.entries)
+            if (contrast(
+                    colors.onTint(colorFromHex(hex)),
+                    Color.alphaBlend(colors.tint(colorFromHex(hex)),
+                        colors.surfaceContainer)) <
+                3)
+              'workspace in $name': 'too weak',
         };
         expect(weak, isEmpty);
       });

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,6 +17,7 @@ import 'sheet_app.dart';
 
 /// Android starts one of these four, each in an engine of its own.
 Future<void> main() async {
+  LicenseRegistry.addLicense(_fontLicences);
   await _run(const AuraApp());
   await const SecretStore().migrateLegacyKey();
 }
@@ -49,6 +51,17 @@ Future<void> _run(Widget app) async {
   WidgetsFlutterBinding.ensureInitialized();
   _catchErrors();
   runApp(ProviderScope(overrides: [await _loadPrefs()], child: app));
+}
+
+/// Those of packages are found by themselves, but the fonts are files of ours.
+Stream<LicenseEntry> _fontLicences() async* {
+  for (final (name, file) in const [
+    ('Inter', 'Inter-OFL.txt'),
+    ('Lucide', 'Lucide-LICENSE.txt'),
+  ]) {
+    yield LicenseEntryWithLineBreaks(
+        [name], await rootBundle.loadString('assets/fonts/$file'));
+  }
 }
 
 Future<Override> _loadPrefs() async =>

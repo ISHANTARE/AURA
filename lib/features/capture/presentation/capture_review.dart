@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
@@ -222,7 +223,7 @@ class _ReviewDeleteItemState extends ConsumerState<_ReviewDeleteItem> {
                       null => null,
                       final time => Text(time),
                     },
-                    trailing: Icon(Icons.delete_outline,
+                    trailing: Icon(AppIcons.delete,
                         color: Theme.of(context).colorScheme.error,
                         semanticLabel: 'Delete'),
                     onTap: () => ref
@@ -333,7 +334,7 @@ class _CannotDo extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Notice(
-            icon: Icons.help_outline,
+            icon: AppIcons.help,
             title: 'AURA cannot answer that',
             text: 'It saves tasks, events, alarms and notes. '
                 'You said: “$text”',

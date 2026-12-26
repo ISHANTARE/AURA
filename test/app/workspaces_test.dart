@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/theme/app_icons.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
 import 'package:aura/features/items/domain/item_time.dart';
@@ -47,7 +48,7 @@ void main() {
     await tap(tester, 'Workspaces');
     expect(find.text('5 open'), findsOneWidget);
     await tap(tester, 'College');
-    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    double y(String text) => tester.getTopLeft(written(text)).dy;
     for (final open in ['Lecture 3', 'Lab', 'Essay', 'Meeting', 'Get up']) {
       expect(y(open), inExclusiveRange(y('Open'), y('Past')), reason: open);
     }
@@ -64,11 +65,11 @@ void main() {
           .create('College');
     });
     await tap(tester, 'Workspaces');
-    await tap(tester, find.byIcon(Icons.add).last);
+    await tap(tester, find.byIcon(AppIcons.add).last);
     tester.view.viewInsets = const FakeViewPadding(bottom: 250 * 3);
     await tester.enterText(find.byType(TextField), 'college');
     await settle(tester);
-    await tap(tester, 'Create');
+    await tap(tester, 'Create workspace');
     final problem = find.textContaining('already have a workspace');
     expect(problem.hitTestable(), findsOneWidget);
     expect(tester.getRect(problem).bottom, lessThan(568 - 250));

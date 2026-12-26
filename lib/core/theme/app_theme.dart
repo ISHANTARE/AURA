@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'accent.dart';
+import 'app_icons.dart';
 
 /// Space between things, in steps of four.
 abstract final class Gaps {
@@ -11,25 +12,37 @@ abstract final class Gaps {
   static const double xl = 24;
   static const double xxl = 32;
 
-  /// Room for the floating button below a list.
-  static const double fab = 96;
+  /// Room for the floating buttons below a list.
+  static const double fab = 152;
+
+  /// Room for a message below a list without such buttons.
+  static const double message = 88;
 }
 
 /// Colours that Material has no name for.
 @immutable
 class StatusColors extends ThemeExtension<StatusColors> {
-  const StatusColors({required this.success, required this.warning});
+  const StatusColors({
+    required this.success,
+    required this.warning,
+    required this.event,
+  });
 
   final Color success;
   final Color warning;
+
+  /// Tells events from tasks, which have the accent colour.
+  final Color event;
 
   static StatusColors of(BuildContext context) =>
       Theme.of(context).extension<StatusColors>()!;
 
   @override
-  StatusColors copyWith({Color? success, Color? warning}) => StatusColors(
+  StatusColors copyWith({Color? success, Color? warning, Color? event}) =>
+      StatusColors(
         success: success ?? this.success,
         warning: warning ?? this.warning,
+        event: event ?? this.event,
       );
 
   @override
@@ -38,7 +51,18 @@ class StatusColors extends ThemeExtension<StatusColors> {
       : StatusColors(
           success: Color.lerp(success, other.success, t)!,
           warning: Color.lerp(warning, other.warning, t)!,
+          event: Color.lerp(event, other.event, t)!,
         );
+}
+
+/// A pale wash of a colour, for what has a colour of its own: the time of an
+/// item, the icon of a workspace.
+extension Tints on ColorScheme {
+  Color tint(Color color) =>
+      color.withAlpha(brightness == Brightness.dark ? 38 : 28);
+
+  /// The colour moved towards the text until it can be read on its own tint.
+  Color onTint(Color color) => Color.lerp(color, onSurface, .3)!;
 }
 
 /// The only place that defines colours and text styles. Widgets take both from
@@ -55,33 +79,35 @@ abstract final class AppTheme {
         brightness: Brightness.dark,
         primary: primary,
         onPrimary: surface,
-        primaryContainer: Color.alphaBlend(primary.withAlpha(56), surface),
-        onPrimaryContainer: Color.lerp(primary, Colors.white, .55)!,
+        primaryContainer: Color.alphaBlend(primary.withAlpha(48), surface),
+        onPrimaryContainer: Color.lerp(primary, Colors.white, .3)!,
         secondary: const Color(0xFFC3C7DC),
         onSecondary: surface,
-        secondaryContainer: Color.alphaBlend(primary.withAlpha(56), surface),
-        onSecondaryContainer: Color.lerp(primary, Colors.white, .55)!,
-        error: const Color(0xFFFF8A8A),
+        secondaryContainer: Color.alphaBlend(primary.withAlpha(48), surface),
+        onSecondaryContainer: Color.lerp(primary, Colors.white, .3)!,
+        error: const Color(0xFFFF5C72),
         onError: surface,
         errorContainer: const Color(0xFF3A1D22),
         onErrorContainer: const Color(0xFFFFC9C9),
         surface: surface,
         onSurface: const Color(0xFFF0F0F5),
-        onSurfaceVariant: const Color(0xFFA6AABF),
+        onSurfaceVariant: const Color(0xFF8A8EA8),
         surfaceContainerLowest: const Color(0xFF08090D),
-        surfaceContainerLow: const Color(0xFF14161D),
-        surfaceContainer: const Color(0xFF181B23),
-        surfaceContainerHigh: const Color(0xFF1D202A),
-        surfaceContainerHighest: const Color(0xFF262A36),
+        surfaceContainerLow: const Color(0xFF13151C),
+        surfaceContainer: const Color(0xFF1C1F2B),
+        surfaceContainerHigh: const Color(0xFF1C1F2B),
+        surfaceContainerHighest: const Color(0xFF2A2D3E),
         outline: const Color(0xFF787D96),
-        outlineVariant: const Color(0xFF2A2D3A),
-        inverseSurface: const Color(0xFFE6E7EE),
-        onInverseSurface: const Color(0xFF1D202A),
-        inversePrimary: accent.onLight,
+        outlineVariant: const Color(0xFF2A2D3E),
+        // Messages are dark in both themes, so nothing is inverted here.
+        inverseSurface: const Color(0xFF1C1F2B),
+        onInverseSurface: const Color(0xFFF0F0F5),
+        inversePrimary: primary,
       ),
       const StatusColors(
-        success: Color(0xFF63D49A),
-        warning: Color(0xFFF5C26B),
+        success: Color(0xFF4ADE80),
+        warning: Color(0xFFFF9966),
+        event: Color(0xFF4FC3F7),
       ),
     );
   }
@@ -104,67 +130,73 @@ abstract final class AppTheme {
         onError: Colors.white,
         errorContainer: const Color(0xFFFBE4E2),
         onErrorContainer: const Color(0xFF6E1410),
-        surface: const Color(0xFFF6F6FA),
-        onSurface: const Color(0xFF15161C),
-        onSurfaceVariant: const Color(0xFF555A70),
+        surface: const Color(0xFFF6F8FA),
+        onSurface: const Color(0xFF0F172A),
+        onSurfaceVariant: const Color(0xFF475569),
         surfaceContainerLowest: Colors.white,
         surfaceContainerLow: Colors.white,
-        surfaceContainer: const Color(0xFFF0F0F6),
-        surfaceContainerHigh: const Color(0xFFE9EAF1),
-        surfaceContainerHighest: const Color(0xFFE1E2EB),
-        outline: const Color(0xFF787D93),
-        outlineVariant: const Color(0xFFDCDEE8),
-        inverseSurface: const Color(0xFF262A36),
+        surfaceContainer: const Color(0xFFEFF2F6),
+        surfaceContainerHigh: const Color(0xFFEFF2F6),
+        surfaceContainerHighest: const Color(0xFFE2E8F0),
+        outline: const Color(0xFF64748B),
+        outlineVariant: const Color(0xFFCBD5E1),
+        inverseSurface: const Color(0xFF1C1F2B),
         onInverseSurface: const Color(0xFFF0F0F5),
         inversePrimary: accent.onDark,
       ),
       const StatusColors(
         success: Color(0xFF19754A),
         warning: Color(0xFF8A5A00),
+        event: Color(0xFF0369A1),
       ),
     );
   }
 
   static ThemeData _build(ColorScheme colors, StatusColors status) {
-    final base = ThemeData(colorScheme: colors);
+    final base = ThemeData(colorScheme: colors, fontFamily: 'Inter');
     final text = base.textTheme;
     TextStyle style(TextStyle? of, double size, FontWeight weight,
-            {double height = 1.35, Color? color}) =>
+            {double height = 1.4, double spacing = 0, Color? color}) =>
         of!.copyWith(
           fontSize: size,
           fontWeight: weight,
           height: height,
-          letterSpacing: 0,
+          letterSpacing: spacing,
           color: color ?? colors.onSurface,
         );
     final quiet = colors.onSurfaceVariant;
     final textTheme = text.copyWith(
-      displaySmall: style(text.displaySmall, 34, FontWeight.w300, height: 1.1),
+      displaySmall: style(text.displaySmall, 28, FontWeight.w700, height: 1.2),
       headlineMedium:
           style(text.headlineMedium, 26, FontWeight.w700, height: 1.2),
       headlineSmall:
-          style(text.headlineSmall, 22, FontWeight.w700, height: 1.25),
-      titleLarge: style(text.titleLarge, 20, FontWeight.w600, height: 1.25),
+          style(text.headlineSmall, 22, FontWeight.w800, height: 1.1),
+      titleLarge: style(text.titleLarge, 20, FontWeight.w600, height: 1.3),
       titleMedium: style(text.titleMedium, 16, FontWeight.w600),
       titleSmall: style(text.titleSmall, 14, FontWeight.w600),
-      bodyLarge: style(text.bodyLarge, 16, FontWeight.w400, height: 1.45),
+      bodyLarge: style(text.bodyLarge, 15, FontWeight.w400, height: 1.45),
       bodyMedium: style(text.bodyMedium, 14, FontWeight.w400, height: 1.45),
       bodySmall: style(text.bodySmall, 13, FontWeight.w400, color: quiet),
       labelLarge: style(text.labelLarge, 15, FontWeight.w600),
-      labelMedium: style(text.labelMedium, 13, FontWeight.w600, color: quiet),
-      labelSmall: style(text.labelSmall, 12, FontWeight.w500, color: quiet),
+      // For headings and names in capitals, which need air between the letters.
+      labelMedium: style(text.labelMedium, 12, FontWeight.w600,
+          spacing: 1, color: quiet),
+      labelSmall: style(text.labelSmall, 12, FontWeight.w500,
+          spacing: .3, color: quiet),
     );
 
-    const buttonSize = Size(64, 48);
+    const buttonSize = Size(64, 52);
+    final buttonText = textTheme.labelLarge!
+        .copyWith(fontWeight: FontWeight.w700, letterSpacing: .3);
     final buttonShape =
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
     final cardShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       side: BorderSide(color: colors.outlineVariant),
     );
     OutlineInputBorder border(Color color, [double width = 1]) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: color, width: width),
         );
 
@@ -172,6 +204,10 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: colors.surface,
       textTheme: textTheme,
       extensions: [status],
+      actionIconTheme: ActionIconThemeData(
+          backButtonIconBuilder: (context) => Icon(AppIcons.goBack,
+              semanticLabel:
+                  MaterialLocalizations.of(context).backButtonTooltip)),
       appBarTheme: AppBarTheme(
         backgroundColor: colors.surface,
         scrolledUnderElevation: 0,
@@ -180,7 +216,9 @@ abstract final class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: colors.surfaceContainerLow,
-        elevation: 0,
+        // On a dark page a shadow cannot be seen.
+        elevation: colors.brightness == Brightness.light ? 2 : 0,
+        shadowColor: Colors.black38,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         shape: cardShape,
@@ -196,22 +234,22 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: buttonSize,
           shape: buttonShape,
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonText,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: buttonSize,
           shape: buttonShape,
-          side: BorderSide(color: colors.outline),
-          textStyle: textTheme.labelLarge,
+          side: BorderSide(color: colors.primary),
+          textStyle: buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 48),
           shape: buttonShape,
-          textStyle: textTheme.labelLarge,
+          textStyle: textTheme.labelLarge?.copyWith(fontSize: 14),
         ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
@@ -219,13 +257,19 @@ abstract final class AppTheme {
           selectedBackgroundColor: colors.primaryContainer,
           selectedForegroundColor: colors.onPrimaryContainer,
           side: BorderSide(color: colors.outlineVariant),
-          textStyle: textTheme.labelMedium,
+          shape: buttonShape,
+          textStyle: textTheme.labelLarge?.copyWith(fontSize: 13),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: colors.primary,
         foregroundColor: colors.onPrimary,
-        elevation: 2,
+        elevation: 4,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        side: BorderSide(color: colors.outline, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -247,32 +291,22 @@ abstract final class AppTheme {
         secondaryLabelStyle:
             textTheme.bodyMedium?.copyWith(color: colors.onPrimaryContainer),
         checkmarkColor: colors.onPrimaryContainer,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: colors.surfaceContainerLow,
-        indicatorColor: colors.primaryContainer,
-        height: 68,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
-            textTheme.labelSmall!.copyWith(
-                color: states.contains(WidgetState.selected)
-                    ? colors.onSurface
-                    : quiet)),
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-            color: states.contains(WidgetState.selected)
-                ? colors.onPrimaryContainer
-                : quiet)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surfaceContainer,
         modalBackgroundColor: colors.surfaceContainer,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium,
       ),
@@ -282,7 +316,10 @@ abstract final class AppTheme {
         contentTextStyle:
             textTheme.bodyMedium?.copyWith(color: colors.onInverseSurface),
         actionTextColor: colors.inversePrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outline.withAlpha(90)),
+        ),
       ),
     );
   }

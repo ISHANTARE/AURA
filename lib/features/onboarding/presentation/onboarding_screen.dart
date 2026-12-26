@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/settings/app_settings.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
+import '../../../core/widgets/orb.dart';
 import '../../capture/domain/capture_consent.dart';
 import '../../capture/presentation/capture_controller.dart';
 import '../../reminders/data/alerts_channel.dart';
@@ -78,16 +80,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _welcome() => _Page(
         step: 1,
-        icon: Icons.mic_none,
         title: 'Say it, and AURA remembers',
         actions: [
           FilledButton(onPressed: _next, child: const Text('Continue')),
         ],
         children: [
-          const _Example(
-              Icons.check_circle_outline, '“Call the dentist tomorrow at 10”'),
-          const _Example(Icons.alarm, '“Wake me up at 7 every weekday”'),
-          const _Example(Icons.notes, '“Note that the parking code is 4821”'),
+          const _Example(AppIcons.task, '“Call the dentist tomorrow at 10”'),
+          const _Example(AppIcons.alarm, '“Wake me up at 7 every weekday”'),
+          const _Example(AppIcons.note, '“Note that the parking code is 4821”'),
           const SizedBox(height: Gaps.xl),
           Named('Your name',
               child: TextField(
@@ -108,7 +108,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         status == null || status.notifications && status.exactAlarms;
     return _Page(
       step: 2,
-      icon: Icons.notifications_outlined,
+      icon: AppIcons.bell,
       title: 'Reminders on time',
       text: 'AURA reminds you at the minute you choose, and alarms ring until '
           'you stop them. For that, Android has to allow it.',
@@ -139,7 +139,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   Widget _voice() => _Page(
         step: 3,
-        icon: Icons.privacy_tip_outlined,
+        icon: AppIcons.privacy,
         title: 'Your voice and your words',
         text: CaptureConsent.disclosure,
         actions: [
@@ -152,7 +152,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 class _Page extends StatelessWidget {
   const _Page({
     required this.step,
-    required this.icon,
+    this.icon,
     required this.title,
     this.text,
     this.children = const [],
@@ -160,7 +160,9 @@ class _Page extends StatelessWidget {
   });
 
   final int step;
-  final IconData icon;
+
+  /// The orb if there is none.
+  final IconData? icon;
   final String title;
   final String? text;
   final List<Widget> children;
@@ -179,12 +181,11 @@ class _Page extends StatelessWidget {
             children: [
               Align(
                 alignment: Alignment.centerLeft,
-                child: CircleAvatar(
-                  radius: 32,
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(icon,
-                      size: 32, color: theme.colorScheme.onPrimaryContainer),
-                ),
+                child: switch (icon) {
+                  null => const ExcludeSemantics(child: Orb(size: 72)),
+                  final icon => TintedIcon(icon,
+                      color: theme.colorScheme.primary, size: 72),
+                },
               ),
               const SizedBox(height: Gaps.xl),
               Semantics(
@@ -257,7 +258,7 @@ class _Permission extends StatelessWidget {
         title: Text(title),
         subtitle: Text(isAllowed ? 'Allowed' : 'Not allowed yet'),
         trailing: isAllowed
-            ? Icon(Icons.check_circle, color: StatusColors.of(context).success)
+            ? Icon(AppIcons.done, color: StatusColors.of(context).success)
             : TextButton(onPressed: onAllow, child: const Text('Allow')),
       );
 }

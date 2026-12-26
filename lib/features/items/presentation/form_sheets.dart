@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/navigation/leave_guard.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/layout.dart';
 import '../domain/recurrence.dart';
@@ -79,12 +80,13 @@ class _RepeatSheetState extends State<_RepeatSheet> {
           for (final (label, rule) in options)
             ListTile(
               title: Text(label),
-              trailing: widget.current == rule ? const Icon(Icons.check) : null,
+              trailing:
+                  widget.current == rule ? const Icon(AppIcons.check) : null,
               selected: widget.current == rule,
               onTap: () => _choose(rule),
             ),
           const SizedBox(height: Gaps.m),
-          Text('Or on these days',
+          Caps('Or on these days',
               style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: Gaps.s),
           Wrap(

@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/theme/app_icons.dart';
 import 'package:aura/database/app_database.dart';
 import 'package:aura/features/items/domain/item_draft.dart';
 import 'package:aura/features/items/domain/item_service.dart';
@@ -123,7 +124,7 @@ void main() {
         await tap(tester, tab);
         await scroll();
         expectNames(tester);
-        await tap(tester, find.byIcon(Icons.add));
+        await tap(tester, find.byIcon(AppIcons.add).last);
         await scroll();
         await back();
       }
@@ -176,7 +177,7 @@ void main() {
       expect(find.byTooltip('Tell AURA'), findsOneWidget);
 
       // Every kind of item with everything filled in.
-      await tap(tester, Icons.add);
+      await tap(tester, AppIcons.add);
       for (final type in ['Event', 'Alarm']) {
         await tap(tester, type);
         if (type == 'Alarm') await tap(tester, 'OK');

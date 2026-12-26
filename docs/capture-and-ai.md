@@ -6,7 +6,7 @@ How a spoken or typed sentence, or something shared from another app, becomes an
 
 | Entry | Opens |
 |---|---|
-| Microphone button on the four tabs | The capture sheet inside the app |
+| The orb on Home, Alarms, Workspaces and Notes | The capture sheet inside the app |
 | Floating button, Quick Settings tile, long press on the app icon | The same sheet over the current app |
 | Share in another app | [The share page](#share-to-aura) |
 
@@ -47,7 +47,7 @@ Every step raises a number. An answer that belongs to an older number is ignored
 
 ## Consent
 
-The first start explains that the voice goes to the phone's speech service and the words to the chosen AI service. If the user does not agree there, the first use of the microphone button explains it again. Only "Agree and start" or "Agree and speak" counts as a yes, and Android's request for the microphone comes right after it. Without it, the microphone stays off, none of the words are sent, and typed text is read on the phone.
+The first start explains that the voice goes to the phone's speech service and the words to the chosen AI service. If the user does not agree there, the first tap on the orb explains it again. Only "Agree and start" or "Agree and speak" counts as a yes, and Android's request for the microphone comes right after it. Without it, the microphone stays off, none of the words are sent, and typed text is read on the phone.
 
 The text and the answer are in [capture_consent.dart](../lib/features/capture/domain/capture_consent.dart). It has to say the same as the [privacy policy](../PRIVACY_POLICY.md). **If it ever covers more, use a new storage key,** so that everyone is asked again.
 

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/navigation/leave_guard.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/time/clock.dart';
 import '../../../core/widgets/feedback.dart';
@@ -97,7 +98,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         appBar: AppBar(),
         body: workspace.hasValue
             ? const Notice(
-                icon: Icons.search_off,
+                icon: AppIcons.nothingFound,
                 title: 'This workspace no longer exists')
             : Live(workspace, builder: (_) => const SizedBox.shrink()),
       );
@@ -125,7 +126,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           ],
         ),
         actions: [
-          ActionMenu(tooltip: 'Add', icon: Icons.add, actions: [
+          ActionMenu(tooltip: 'Add', icon: AppIcons.add, actions: [
             for (final type in [ItemType.task, ItemType.event, ItemType.note])
               (
                 type.icon,
@@ -133,18 +134,18 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                 () => context.push('/new?type=${type.name}&workspace=$id'),
               ),
           ]),
-          ActionMenu(tooltip: 'More', icon: Icons.more_vert, actions: [
+          ActionMenu(tooltip: 'More', icon: AppIcons.more, actions: [
             (
-              Icons.edit_outlined,
+              AppIcons.edit,
               'Edit',
               () => showWorkspaceEditor(context, workspace: w),
             ),
             (
-              w.isArchived ? Icons.unarchive_outlined : Icons.archive_outlined,
+              w.isArchived ? AppIcons.unarchive : AppIcons.archive,
               w.isArchived ? 'Bring back' : 'Archive',
               () => _archive(w),
             ),
-            (Icons.delete_outline, 'Delete', () => _delete(w, count)),
+            (AppIcons.delete, 'Delete', () => _delete(w, count)),
           ]),
         ],
       ),
@@ -182,8 +183,8 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         }
         return PageList(children: [
           if (open.isNotEmpty) ...[
-            const SectionTitle('Open'),
-            CardGroup(children: [
+            SectionTitle('Open', icon: AppIcons.task, count: open.length),
+            CardStack(children: [
               for (final i in open)
                 ItemTile(i,
                     key: ValueKey(i.id),
@@ -192,7 +193,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
             ]),
           ],
           if (notes.isNotEmpty) ...[
-            const SectionTitle('Notes'),
+            SectionTitle('Notes', icon: AppIcons.note, count: notes.length),
             for (final n in notes)
               Padding(
                 padding: const EdgeInsets.only(bottom: Gaps.s),
@@ -200,15 +201,15 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
               ),
           ],
           if (past.isNotEmpty) ...[
-            const SectionTitle('Past'),
-            CardGroup(children: [
+            SectionTitle('Past', icon: AppIcons.clock, count: past.length),
+            CardStack(children: [
               for (final i in past)
                 ItemTile(i, key: ValueKey(i.id), showWorkspace: false),
             ]),
           ],
           if (done.isNotEmpty) ...[
-            const SectionTitle('Done'),
-            CardGroup(children: [
+            SectionTitle('Done', icon: AppIcons.done, count: done.length),
+            CardStack(children: [
               for (final i in done)
                 ItemTile(i, key: ValueKey(i.id), showWorkspace: false),
             ]),

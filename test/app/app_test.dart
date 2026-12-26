@@ -1,4 +1,5 @@
 import 'package:aura/app.dart';
+import 'package:aura/core/theme/app_icons.dart';
 import 'package:aura/features/capture/domain/capture_saver.dart';
 import 'package:aura/features/capture/presentation/capture_controller.dart';
 import 'package:aura/features/capture/presentation/capture_sheet.dart';
@@ -22,11 +23,11 @@ void main() {
     final db = await openApp(tester, phone, const AuraApp());
     expect(find.text('Nothing planned today'), findsOneWidget);
 
-    await tap(tester, Icons.add);
+    await tap(tester, AppIcons.add);
     await tester.enterText(find.byType(TextField).first, 'Buy milk');
     await tap(tester, 'Save');
     expect(find.text('Buy milk'), findsOneWidget);
-    expect(find.text('Without a date'), findsOneWidget);
+    expect(written('Anytime'), findsOneWidget);
 
     await tap(tester, find.bySemanticsLabel('Done: Buy milk'));
     expect((await db.itemDao.getAllActive()).single.status, 'completed');
@@ -37,7 +38,7 @@ void main() {
 
   testWidgets('leaving a half-typed task asks first', (tester) async {
     final db = await openApp(tester, phone, const AuraApp());
-    await tap(tester, Icons.add);
+    await tap(tester, AppIcons.add);
     await tester.enterText(find.byType(TextField).first, 'Half');
     await tester.pump();
     await tester.binding.handlePopRoute();
@@ -128,16 +129,16 @@ void main() {
               const ItemDraft(type: ItemType.task, title: 'From outside')))
           .id;
     });
-    expect(find.text('Without a date'), findsOneWidget);
+    expect(written('Anytime'), findsOneWidget);
 
     phone.route = '/item/$id';
     await phone.call('aura/navigation', 'routeWaiting');
     await settle(tester);
-    expect(find.text('Without a date'), findsNothing);
+    expect(written('Anytime'), findsNothing);
     expect(find.text('From outside'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.text('Without a date'), findsOneWidget);
+    expect(written('Anytime'), findsOneWidget);
     await closeApp(tester);
   });
 

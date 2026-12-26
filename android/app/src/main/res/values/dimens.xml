@@ -3,4 +3,6 @@
     <dimen name="orb_window">68dp</dimen>
     <dimen name="orb_space">8dp</dimen>
     <dimen name="orb_shadow">4dp</dimen>
+    <dimen name="orb_ring">2dp</dimen>
+    <dimen name="orb_letter">22dp</dimen>
 </resources>

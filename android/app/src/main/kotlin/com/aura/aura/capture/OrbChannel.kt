@@ -56,7 +56,7 @@ class OrbStore(context: Context) {
         set(value) = prefs.edit().putBoolean("orb_enabled", value).apply()
 
     var color: Int
-        get() = prefs.getInt("color", 0xFF8F85F7.toInt())
+        get() = prefs.getInt("color", 0xFF8276F2.toInt())
         set(value) = prefs.edit().putInt("color", value).apply()
 
     var isRight: Boolean

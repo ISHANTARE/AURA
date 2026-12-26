@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/layout.dart';
 import 'workspace_editor.dart';
@@ -45,10 +46,10 @@ class _WorkspacePicker extends ConsumerWidget {
             children: [
               ListTile(
                 leading: const SizedBox.square(
-                    dimension: 40, child: Icon(Icons.block)),
+                    dimension: 40, child: Icon(AppIcons.blocked)),
                 title: const Text('No workspace'),
                 selected: current == null,
-                trailing: current == null ? const Icon(Icons.check) : null,
+                trailing: current == null ? const Icon(AppIcons.check) : null,
                 onTap: () => choose(null),
               ),
               for (final w in workspaces)
@@ -56,12 +57,12 @@ class _WorkspacePicker extends ConsumerWidget {
                   leading: WorkspaceBadge.of(w),
                   title: Text(w.name),
                   selected: w.id == current,
-                  trailing: w.id == current ? const Icon(Icons.check) : null,
+                  trailing: w.id == current ? const Icon(AppIcons.check) : null,
                   onTap: () => choose(w.id),
                 ),
               ListTile(
                 leading: const SizedBox.square(
-                    dimension: 40, child: Icon(Icons.add)),
+                    dimension: 40, child: Icon(AppIcons.add)),
                 title: const Text('New workspace'),
                 onTap: () async {
                   final id = await showWorkspaceEditor(context);

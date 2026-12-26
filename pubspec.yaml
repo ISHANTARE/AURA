@@ -60,5 +60,25 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+    - assets/fonts/Inter-OFL.txt
+    - assets/fonts/Lucide-LICENSE.txt
     # Shown inside the app: see privacy_policy_screen.dart.
     - PRIVACY_POLICY.md
+  fonts:
+    # Both are part of the app, so nothing is downloaded. Their licences lie
+    # next to them and are shown under "Open-source licences".
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-400.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-500.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-600.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-700.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-800.ttf
+          weight: 800
+    - family: Lucide
+      fonts:
+        - asset: assets/fonts/Lucide.ttf

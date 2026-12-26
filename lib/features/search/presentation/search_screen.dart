@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
+import '../../../core/theme/app_icons.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/feedback.dart';
 import '../../../core/widgets/layout.dart';
@@ -44,59 +45,66 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          titleSpacing: 0,
-          title: Named('Search',
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                onChanged: _changed,
-                decoration: InputDecoration(
-                  hintText: 'Search tasks and notes',
-                  filled: false,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  suffixIcon: IconAction(
-                    'Clear',
-                    Icons.close,
-                    onPressed: () {
-                      _controller.clear();
-                      _changed('');
-                    },
-                  ),
-                ),
-              )),
-        ),
-        body: _query.isEmpty
-            ? const Notice(
-                icon: Icons.search,
-                title: 'Search everything',
-                text: 'Titles, notes, and what you said when you saved it.',
-              )
-            : Live(ref.watch(_resultsProvider(_query)), builder: (items) {
-                if (items.isEmpty) {
-                  return Notice(
-                      icon: Icons.search_off,
-                      title: 'Nothing found for “$_query”');
-                }
-                return PageList(children: [
-                  const SizedBox(height: Gaps.s),
-                  CardGroup(children: [
-                    for (final item in items)
-                      ItemTile(item, key: ValueKey(item.id)),
-                  ]),
-                  if (items.length == ItemDao.searchLimit)
-                    Padding(
-                      padding: const EdgeInsets.all(Gaps.l),
-                      child: Text(
-                        'These are the first ${ItemDao.searchLimit}. Type more '
-                        'to find the others.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall,
+        appBar: AppBar(title: const Caps('Search')),
+        body: Column(
+          children: [
+            PageWidth(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(Gaps.l, Gaps.xs, Gaps.l, 0),
+                child: Named('Search',
+                    child: TextField(
+                      controller: _controller,
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _changed,
+                      decoration: InputDecoration(
+                        hintText: 'Search tasks and notes',
+                        prefixIcon: const Icon(AppIcons.search, size: 20),
+                        suffixIcon: IconAction(
+                          'Clear',
+                          AppIcons.close,
+                          size: 20,
+                          onPressed: () {
+                            _controller.clear();
+                            _changed('');
+                          },
+                        ),
                       ),
-                    ),
-                ]);
-              }),
+                    )),
+              ),
+            ),
+            Expanded(child: _results()),
+          ],
+        ),
       );
+
+  Widget _results() => _query.isEmpty
+      ? const Notice(
+          icon: AppIcons.search,
+          title: 'Search everything',
+          text: 'Titles, notes, and what you said when you saved it.',
+        )
+      : Live(ref.watch(_resultsProvider(_query)), builder: (items) {
+          if (items.isEmpty) {
+            return Notice(
+                icon: AppIcons.nothingFound,
+                title: 'Nothing found for “$_query”');
+          }
+          return PageList(children: [
+            const SizedBox(height: Gaps.m),
+            CardStack(children: [
+              for (final item in items) ItemTile(item, key: ValueKey(item.id)),
+            ]),
+            if (items.length == ItemDao.searchLimit)
+              Padding(
+                padding: const EdgeInsets.all(Gaps.l),
+                child: Text(
+                  'These are the first ${ItemDao.searchLimit}. Type more '
+                  'to find the others.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ]);
+        });
 }

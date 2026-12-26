@@ -1,8 +1,8 @@
 import 'dart:ui';
 
-/// The colour the user picks for buttons, links and the orb.
+/// The colour the user picks for buttons, headings and the orb.
 enum Accent {
-  indigo('Indigo', Color(0xFF8F85F7), Color(0xFF5546D0)),
+  indigo('Indigo', Color(0xFF8276F2), Color(0xFF5546D0)),
   cyan('Cyan', Color(0xFF22D3EE), Color(0xFF0B6B7D)),
   purple('Purple', Color(0xFFC084FC), Color(0xFF8632CC)),
   orange('Orange', Color(0xFFFF9966), Color(0xFFA8431A)),

@@ -12,6 +12,7 @@ import 'features/capture/presentation/capture_controller.dart';
 import 'features/capture/presentation/capture_review.dart';
 import 'features/capture/presentation/capture_sheet.dart';
 import 'features/capture/domain/capture_saver.dart';
+import 'core/theme/app_icons.dart';
 
 /// The small app that opens over other apps, without the start-up work of the
 /// main app.
@@ -202,7 +203,7 @@ class _SavedViewState extends State<_SavedView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.check_circle,
+              Icon(AppIcons.done,
                   size: 48, color: StatusColors.of(context).success),
               const SizedBox(height: Gaps.m),
               Semantics(

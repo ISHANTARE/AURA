@@ -181,13 +181,13 @@ class _NewItemScreenState extends ConsumerState<NewItemScreen> {
         onLeave: _mayLeave,
         child: Scaffold(
           appBar: AppBar(
-            title: Text('New ${_draft.type.label.toLowerCase()}'),
+            title: Caps('New ${_draft.type.label.toLowerCase()}'),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: Gaps.s),
                 child: TextButton(
                   onPressed: _saving != null ? null : _saveAndClose,
-                  child: const Text('Save'),
+                  child: const Caps('Save'),
                 ),
               ),
             ],
