@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later. Keep in step with backup_rules.xml.
+     Items are backed up. Left out: the API keys, which cannot be decrypted on
+     another phone; shared files, which could use up Google's 25 MB limit and
+     stop the whole backup; and the alerts already handed to this phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="device_sharedpref" path="aura_alerts.xml" />
+        <exclude domain="root" path="app_flutter/shared_media" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+        <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+        <exclude domain="device_sharedpref" path="aura_alerts.xml" />
+    </device-transfer>
+</data-extraction-rules>

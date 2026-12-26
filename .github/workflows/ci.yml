@@ -2,37 +2,66 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, Ver3]
   pull_request:
-    branches: [ main, master ]
+
+env:
+  # Keep in step with .fvmrc.
+  FLUTTER_VERSION: '3.32.4'
 
 jobs:
   test:
-    name: Flutter Analyze & Test
+    name: Analyze and test
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: subosito/flutter-action@v2
         with:
-          distribution: 'zulu'
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Verify static analysis
+      - name: Check that generated code is up to date
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          git diff --exit-code -- '*.g.dart'
+
+      - name: Analyze
         run: flutter analyze
 
-      - name: Run unit & widget tests
+      - name: Test
         run: flutter test
 
+  android:
+    name: Build Android release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Only proves that the release compiles. Signed with the debug key, so
+      # never publish what this job builds.
+      - name: Build app bundle
+        run: flutter build appbundle --release
+        env:
+          AURA_ALLOW_DEBUG_SIGNING: 'true'
+
+      # After the build, which creates the Gradle wrapper and local.properties.
+      - name: Test the Kotlin code
+        run: ./gradlew :app:testDebugUnitTest
+        working-directory: android

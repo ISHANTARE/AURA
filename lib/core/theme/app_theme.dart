@@ -1,629 +1,289 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../constants/colors.dart';
-import '../constants/typography.dart';
-import '../constants/spacing.dart';
+import 'accent.dart';
 
-/// AURA App Theme — Premium Dark Productivity
-/// Rebuilt from neubrutalism to a calm, premium aesthetic.
-///
-/// Design principles:
-///   - Soft rounded corners (16–20px on cards, 24px on bottom sheets)
-///   - Subtle box shadows (blur: 12–24, spread: 0, low opacity)
-///   - Inter font throughout
-///   - Deep dark backgrounds with layered elevation
-///   - Accent color propagates via colorScheme.primary (theme changer works)
-abstract final class AppTheme {
-  static ThemeData dark([Color accentColor = AuraColors.accentPrimary]) {
-    final base = ThemeData.dark(useMaterial3: true);
+/// Space between things, in steps of four.
+abstract final class Gaps {
+  static const double xs = 4;
+  static const double s = 8;
+  static const double m = 12;
+  static const double l = 16;
+  static const double xl = 24;
+  static const double xxl = 32;
 
-    return base.copyWith(
-      // ── Scaffold ─────────────────────────────────────────────────────────
-      scaffoldBackgroundColor: AuraColors.bgBase,
-
-      // ── Color scheme ─────────────────────────────────────────────────────
-      colorScheme: ColorScheme.dark(
-        surface: AuraColors.bgBase,
-        onSurface: AuraColors.textPrimary,
-        primary: accentColor,
-        onPrimary: AuraColors.textOnAccent,
-        secondary: AuraColors.accentBlue,
-        onSecondary: AuraColors.textOnAccent,
-        error: AuraColors.accentRed,
-        onError: AuraColors.textPrimary,
-        outline: AuraColors.border,
-        surfaceContainerHighest: AuraColors.bgElevated,
-        surfaceContainerHigh: AuraColors.bgCard,
-        surfaceContainer: AuraColors.bgCard,
-      ),
-
-      // ── App bar ───────────────────────────────────────────────────────────
-      appBarTheme: AppBarTheme(
-        backgroundColor: AuraColors.bgBase,
-        foregroundColor: AuraColors.textPrimary,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: AuraColors.bgBase,
-          systemNavigationBarIconBrightness: Brightness.light,
-        ),
-        titleTextStyle: AuraTypography.sectionHeader,
-        iconTheme: const IconThemeData(
-          color: AuraColors.textPrimary,
-          size: AuraIcons.sizeNavBar,
-        ),
-      ),
-
-      // ── Navigation bar (Material 3) ───────────────────────────────────────
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AuraColors.bgCard,
-        indicatorColor: accentColor.withValues(alpha: 0.18),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return IconThemeData(color: accentColor, size: 22);
-          }
-          return const IconThemeData(color: AuraColors.textMuted, size: 22);
-        }),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return AuraTypography.label.copyWith(color: accentColor);
-          }
-          return AuraTypography.label;
-        }),
-        elevation: 0,
-        height: AuraSpacing.bottomNavHeight,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
-      ),
-
-      // ── Legacy bottom nav bar (fallback) ─────────────────────────────────
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: AuraColors.bgCard,
-        selectedItemColor: accentColor,
-        unselectedItemColor: AuraColors.textMuted,
-        selectedLabelStyle: const TextStyle(fontSize: 0), // icon-only
-        unselectedLabelStyle: const TextStyle(fontSize: 0),
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
-      ),
-
-      // ── Text theme ────────────────────────────────────────────────────────
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).copyWith(
-        displayLarge:  AuraTypography.display,
-        headlineMedium: AuraTypography.headline,
-        titleLarge:    AuraTypography.sectionHeader,
-        titleMedium:   AuraTypography.cardTitle,
-        bodyLarge:     AuraTypography.bodyPrimary,
-        bodyMedium:    AuraTypography.body,
-        bodySmall:     AuraTypography.bodySmall,
-        labelSmall:    AuraTypography.label,
-        labelMedium:   AuraTypography.overline,
-      ),
-
-      // ── Divider ───────────────────────────────────────────────────────────
-      dividerTheme: const DividerThemeData(
-        color: AuraColors.borderMuted,
-        thickness: 1,
-        space: 0,
-      ),
-
-      // ── Card ──────────────────────────────────────────────────────────────
-      cardTheme: CardThemeData(
-        color: AuraColors.bgCard,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AuraColors.border, width: 1),
-        ),
-        shadowColor: Colors.black.withValues(alpha: 0.3),
-      ),
-
-      // ── Elevated button (primary CTA) ─────────────────────────────────────
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: accentColor,
-          foregroundColor: AuraColors.textOnAccent,
-          elevation: 0,
-          textStyle: AuraTypography.buttonPrimary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AuraSpacing.lg,
-            vertical: AuraSpacing.md,
-          ),
-          minimumSize: const Size(0, 52),
-        ),
-      ),
-
-      // ── Outlined button (secondary CTA) ───────────────────────────────────
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AuraColors.textPrimary,
-          elevation: 0,
-          textStyle: AuraTypography.buttonSecondary,
-          side: const BorderSide(color: AuraColors.border, width: 1),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AuraSpacing.lg,
-            vertical: AuraSpacing.md,
-          ),
-          minimumSize: const Size(0, 52),
-        ),
-      ),
-
-      // ── Text button ───────────────────────────────────────────────────────
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: accentColor,
-          textStyle: AuraTypography.buttonSecondary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-        ),
-      ),
-
-      // ── FAB ───────────────────────────────────────────────────────────────
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: accentColor,
-        foregroundColor: AuraColors.textOnAccent,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-      ),
-
-      // ── Input / TextField ─────────────────────────────────────────────────
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: AuraColors.bgElevated,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AuraColors.border, width: 1),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AuraColors.border, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: accentColor, width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AuraColors.accentRed, width: 1),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AuraColors.accentRed, width: 1.5),
-        ),
-        hintStyle: AuraTypography.body,
-        labelStyle: AuraTypography.overline,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AuraSpacing.md,
-          vertical: AuraSpacing.md,
-        ),
-      ),
-
-      // ── Chip ──────────────────────────────────────────────────────────────
-      chipTheme: ChipThemeData(
-        backgroundColor: AuraColors.bgElevated,
-        selectedColor: accentColor.withValues(alpha: 0.2),
-        side: const BorderSide(color: AuraColors.border, width: 1),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-        labelStyle: AuraTypography.label,
-        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm),
-      ),
-
-      // ── Bottom sheet ──────────────────────────────────────────────────────
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: AuraColors.bgElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        elevation: 0,
-        modalBarrierColor: Color(0x80000000), // rgba(0,0,0,0.5) scrim
-        dragHandleColor: AuraColors.border,
-        showDragHandle: false,
-      ),
-
-      // ── Dialog ────────────────────────────────────────────────────────────
-      dialogTheme: DialogThemeData(
-        backgroundColor: AuraColors.bgElevated,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        elevation: 0,
-        titleTextStyle: AuraTypography.sectionHeader,
-        contentTextStyle: AuraTypography.body,
-      ),
-
-      // ── Icon ──────────────────────────────────────────────────────────────
-      iconTheme: const IconThemeData(
-        color: AuraColors.textPrimary,
-        size: AuraIcons.sizeStandard,
-      ),
-
-      // ── Snackbar ──────────────────────────────────────────────────────────
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: AuraColors.bgElevated,
-        contentTextStyle: AuraTypography.body.copyWith(
-          color: AuraColors.textPrimary,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        behavior: SnackBarBehavior.floating,
-        elevation: 4,
-      ),
-
-      // ── Progress indicator ────────────────────────────────────────────────
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: accentColor,
-        linearTrackColor: AuraColors.bgElevated,
-        circularTrackColor: AuraColors.bgElevated,
-      ),
-
-      // ── Checkbox ──────────────────────────────────────────────────────────
-      checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return accentColor;
-          return Colors.transparent;
-        }),
-        checkColor: WidgetStateProperty.all(AuraColors.textOnAccent),
-        side: const BorderSide(color: AuraColors.border, width: 1.5),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ),
-
-      // ── Switch ────────────────────────────────────────────────────────────
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return AuraColors.textOnAccent;
-          return AuraColors.textMuted;
-        }),
-        trackColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return accentColor;
-          return AuraColors.bgHover;
-        }),
-      ),
-
-      // ── List tile ─────────────────────────────────────────────────────────
-      listTileTheme: ListTileThemeData(
-        tileColor: Colors.transparent,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AuraSpacing.lg,
-          vertical: AuraSpacing.xs,
-        ),
-        titleTextStyle: AuraTypography.cardTitle,
-        subtitleTextStyle: AuraTypography.body,
-        iconColor: AuraColors.textSecondary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
-
-  static ThemeData light([Color accentColor = AuraColors.accentPrimary]) {
-    final base = ThemeData.light(useMaterial3: true);
-
-    const lightBgBase = Color(0xFFF6F8FA);
-    const lightBgCard = Color(0xFFFFFFFF);
-    const lightBgElevated = Color(0xFFEFF2F6);
-    const lightBorder = Color(0xFFCBD5E1);
-    const lightTextPrimary = Color(0xFF0F172A);
-    const lightTextSecondary = Color(0xFF475569);
-    const lightTextMuted = Color(0xFF94A3B8);
-
-    return base.copyWith(
-      // ── Scaffold ─────────────────────────────────────────────────────────
-      scaffoldBackgroundColor: lightBgBase,
-
-      // ── Color scheme ─────────────────────────────────────────────────────
-      colorScheme: ColorScheme.light(
-        surface: lightBgBase,
-        onSurface: lightTextPrimary,
-        primary: accentColor,
-        onPrimary: AuraColors.textOnAccent,
-        secondary: AuraColors.accentBlue,
-        onSecondary: AuraColors.textOnAccent,
-        error: AuraColors.accentRed,
-        onError: Colors.white,
-        outline: lightBorder,
-        surfaceContainerHighest: lightBgElevated,
-        surfaceContainerHigh: lightBgCard,
-        surfaceContainer: lightBgCard,
-      ),
-
-      // ── App bar ───────────────────────────────────────────────────────────
-      appBarTheme: AppBarTheme(
-        backgroundColor: lightBgBase,
-        foregroundColor: lightTextPrimary,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: lightBgBase,
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-        titleTextStyle: AuraTypography.sectionHeader.copyWith(color: lightTextPrimary),
-        iconTheme: const IconThemeData(
-          color: lightTextPrimary,
-          size: AuraIcons.sizeNavBar,
-        ),
-      ),
-
-      // ── Navigation bar (Material 3) ───────────────────────────────────────
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: lightBgCard,
-        indicatorColor: accentColor.withValues(alpha: 0.18),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return IconThemeData(color: accentColor, size: 22);
-          }
-          return const IconThemeData(color: lightTextMuted, size: 22);
-        }),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return AuraTypography.label.copyWith(color: accentColor);
-          }
-          return AuraTypography.label.copyWith(color: lightTextMuted);
-        }),
-        elevation: 0,
-        height: AuraSpacing.bottomNavHeight,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
-      ),
-
-      // ── Legacy bottom nav bar (fallback) ─────────────────────────────────
-      bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        backgroundColor: lightBgCard,
-        selectedItemColor: accentColor,
-        unselectedItemColor: lightTextMuted,
-        selectedLabelStyle: const TextStyle(fontSize: 0),
-        unselectedLabelStyle: const TextStyle(fontSize: 0),
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
-      ),
-
-      // ── Text theme ────────────────────────────────────────────────────────
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).copyWith(
-        displayLarge:  AuraTypography.display.copyWith(color: lightTextPrimary),
-        headlineMedium: AuraTypography.headline.copyWith(color: lightTextPrimary),
-        titleLarge:    AuraTypography.sectionHeader.copyWith(color: lightTextPrimary),
-        titleMedium:   AuraTypography.cardTitle.copyWith(color: lightTextPrimary),
-        bodyLarge:     AuraTypography.bodyPrimary.copyWith(color: lightTextPrimary),
-        bodyMedium:    AuraTypography.body.copyWith(color: lightTextSecondary),
-        bodySmall:     AuraTypography.bodySmall.copyWith(color: lightTextSecondary),
-        labelSmall:    AuraTypography.label.copyWith(color: lightTextMuted),
-        labelMedium:   AuraTypography.overline.copyWith(color: lightTextMuted),
-      ),
-
-      // ── Divider ───────────────────────────────────────────────────────────
-      dividerTheme: const DividerThemeData(
-        color: Color(0x1F000000),
-        thickness: 1,
-        space: 0,
-      ),
-
-      // ── Card ──────────────────────────────────────────────────────────────
-      cardTheme: CardThemeData(
-        color: lightBgCard,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: lightBorder, width: 1),
-        ),
-        shadowColor: Colors.black.withValues(alpha: 0.06),
-      ),
-
-      // ── Elevated button (primary CTA) ─────────────────────────────────────
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: accentColor,
-          foregroundColor: AuraColors.textOnAccent,
-          elevation: 0,
-          textStyle: AuraTypography.buttonPrimary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AuraSpacing.lg,
-            vertical: AuraSpacing.md,
-          ),
-          minimumSize: const Size(0, 52),
-        ),
-      ),
-
-      // ── Outlined button (secondary CTA) ───────────────────────────────────
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: lightTextPrimary,
-          elevation: 0,
-          textStyle: AuraTypography.buttonSecondary,
-          side: const BorderSide(color: lightBorder, width: 1),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AuraSpacing.lg,
-            vertical: AuraSpacing.md,
-          ),
-          minimumSize: const Size(0, 52),
-        ),
-      ),
-
-      // ── Text button ───────────────────────────────────────────────────────
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: accentColor,
-          textStyle: AuraTypography.buttonSecondary,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
-        ),
-      ),
-
-      // ── FAB ───────────────────────────────────────────────────────────────
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: accentColor,
-        foregroundColor: AuraColors.textOnAccent,
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-      ),
-
-      // ── Input / TextField ─────────────────────────────────────────────────
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: lightBgElevated,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: lightBorder, width: 1),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: lightBorder, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: accentColor, width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AuraColors.accentRed, width: 1),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AuraColors.accentRed, width: 1.5),
-        ),
-        hintStyle: AuraTypography.body.copyWith(color: lightTextMuted),
-        labelStyle: AuraTypography.overline.copyWith(color: lightTextMuted),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AuraSpacing.md,
-          vertical: AuraSpacing.md,
-        ),
-      ),
-
-      // ── Chip ──────────────────────────────────────────────────────────────
-      chipTheme: ChipThemeData(
-        backgroundColor: lightBgElevated,
-        selectedColor: accentColor.withValues(alpha: 0.15),
-        side: const BorderSide(color: lightBorder, width: 1),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-        labelStyle: AuraTypography.label.copyWith(color: lightTextPrimary),
-        padding: const EdgeInsets.symmetric(horizontal: AuraSpacing.sm),
-      ),
-
-      // ── Bottom sheet ──────────────────────────────────────────────────────
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: lightBgCard,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        elevation: 0,
-        modalBarrierColor: Color(0x60000000),
-        dragHandleColor: lightBorder,
-        showDragHandle: false,
-      ),
-
-      // ── Dialog ────────────────────────────────────────────────────────────
-      dialogTheme: DialogThemeData(
-        backgroundColor: lightBgCard,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        elevation: 0,
-        titleTextStyle: AuraTypography.sectionHeader.copyWith(color: lightTextPrimary),
-        contentTextStyle: AuraTypography.body.copyWith(color: lightTextSecondary),
-      ),
-
-      // ── Icon ──────────────────────────────────────────────────────────────
-      iconTheme: const IconThemeData(
-        color: lightTextPrimary,
-        size: AuraIcons.sizeStandard,
-      ),
-
-      // ── Snackbar ──────────────────────────────────────────────────────────
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: lightTextPrimary,
-        contentTextStyle: AuraTypography.body.copyWith(
-          color: Colors.white,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        behavior: SnackBarBehavior.floating,
-        elevation: 4,
-      ),
-
-      // ── Progress indicator ────────────────────────────────────────────────
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: accentColor,
-        linearTrackColor: lightBgElevated,
-        circularTrackColor: lightBgElevated,
-      ),
-
-      // ── Checkbox ──────────────────────────────────────────────────────────
-      checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return accentColor;
-          return Colors.transparent;
-        }),
-        checkColor: WidgetStateProperty.all(AuraColors.textOnAccent),
-        side: const BorderSide(color: lightBorder, width: 1.5),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ),
-
-      // ── Switch ────────────────────────────────────────────────────────────
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return AuraColors.textOnAccent;
-          return lightTextMuted;
-        }),
-        trackColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return accentColor;
-          return lightBorder;
-        }),
-      ),
-
-      // ── List tile ─────────────────────────────────────────────────────────
-      listTileTheme: ListTileThemeData(
-        tileColor: Colors.transparent,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AuraSpacing.lg,
-          vertical: AuraSpacing.xs,
-        ),
-        titleTextStyle: AuraTypography.cardTitle.copyWith(color: lightTextPrimary),
-        subtitleTextStyle: AuraTypography.body.copyWith(color: lightTextSecondary),
-        iconColor: lightTextSecondary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    );
-  }
+  /// Room for the floating button below a list.
+  static const double fab = 96;
 }
 
-// Keep AuraIcons accessible here too (needed in appBarTheme above)
-// ignore: avoid_classes_with_only_static_members
-abstract class AuraIcons {
-  static const double sizeNavBar = 24.0;
-  static const double sizeStandard = 20.0;
+/// Colours that Material has no name for.
+@immutable
+class StatusColors extends ThemeExtension<StatusColors> {
+  const StatusColors({required this.success, required this.warning});
+
+  final Color success;
+  final Color warning;
+
+  static StatusColors of(BuildContext context) =>
+      Theme.of(context).extension<StatusColors>()!;
+
+  @override
+  StatusColors copyWith({Color? success, Color? warning}) => StatusColors(
+        success: success ?? this.success,
+        warning: warning ?? this.warning,
+      );
+
+  @override
+  StatusColors lerp(StatusColors? other, double t) => other == null
+      ? this
+      : StatusColors(
+          success: Color.lerp(success, other.success, t)!,
+          warning: Color.lerp(warning, other.warning, t)!,
+        );
+}
+
+/// The only place that defines colours and text styles. Widgets take both from
+/// `Theme.of(context)`.
+abstract final class AppTheme {
+  static ThemeData of(Accent accent, Brightness brightness) =>
+      brightness == Brightness.dark ? _dark(accent) : _light(accent);
+
+  static ThemeData _dark(Accent accent) {
+    const surface = Color(0xFF0D0F14);
+    final primary = accent.onDark;
+    return _build(
+      ColorScheme(
+        brightness: Brightness.dark,
+        primary: primary,
+        onPrimary: surface,
+        primaryContainer: Color.alphaBlend(primary.withAlpha(56), surface),
+        onPrimaryContainer: Color.lerp(primary, Colors.white, .55)!,
+        secondary: const Color(0xFFC3C7DC),
+        onSecondary: surface,
+        secondaryContainer: Color.alphaBlend(primary.withAlpha(56), surface),
+        onSecondaryContainer: Color.lerp(primary, Colors.white, .55)!,
+        error: const Color(0xFFFF8A8A),
+        onError: surface,
+        errorContainer: const Color(0xFF3A1D22),
+        onErrorContainer: const Color(0xFFFFC9C9),
+        surface: surface,
+        onSurface: const Color(0xFFF0F0F5),
+        onSurfaceVariant: const Color(0xFFA6AABF),
+        surfaceContainerLowest: const Color(0xFF08090D),
+        surfaceContainerLow: const Color(0xFF14161D),
+        surfaceContainer: const Color(0xFF181B23),
+        surfaceContainerHigh: const Color(0xFF1D202A),
+        surfaceContainerHighest: const Color(0xFF262A36),
+        outline: const Color(0xFF787D96),
+        outlineVariant: const Color(0xFF2A2D3A),
+        inverseSurface: const Color(0xFFE6E7EE),
+        onInverseSurface: const Color(0xFF1D202A),
+        inversePrimary: accent.onLight,
+      ),
+      const StatusColors(
+        success: Color(0xFF63D49A),
+        warning: Color(0xFFF5C26B),
+      ),
+    );
+  }
+
+  static ThemeData _light(Accent accent) {
+    final primary = accent.onLight;
+    return _build(
+      ColorScheme(
+        brightness: Brightness.light,
+        primary: primary,
+        onPrimary: Colors.white,
+        primaryContainer: Color.alphaBlend(primary.withAlpha(28), Colors.white),
+        onPrimaryContainer: Color.lerp(primary, Colors.black, .35)!,
+        secondary: const Color(0xFF4A4F66),
+        onSecondary: Colors.white,
+        secondaryContainer:
+            Color.alphaBlend(primary.withAlpha(28), Colors.white),
+        onSecondaryContainer: Color.lerp(primary, Colors.black, .35)!,
+        error: const Color(0xFFB3261E),
+        onError: Colors.white,
+        errorContainer: const Color(0xFFFBE4E2),
+        onErrorContainer: const Color(0xFF6E1410),
+        surface: const Color(0xFFF6F6FA),
+        onSurface: const Color(0xFF15161C),
+        onSurfaceVariant: const Color(0xFF555A70),
+        surfaceContainerLowest: Colors.white,
+        surfaceContainerLow: Colors.white,
+        surfaceContainer: const Color(0xFFF0F0F6),
+        surfaceContainerHigh: const Color(0xFFE9EAF1),
+        surfaceContainerHighest: const Color(0xFFE1E2EB),
+        outline: const Color(0xFF787D93),
+        outlineVariant: const Color(0xFFDCDEE8),
+        inverseSurface: const Color(0xFF262A36),
+        onInverseSurface: const Color(0xFFF0F0F5),
+        inversePrimary: accent.onDark,
+      ),
+      const StatusColors(
+        success: Color(0xFF19754A),
+        warning: Color(0xFF8A5A00),
+      ),
+    );
+  }
+
+  static ThemeData _build(ColorScheme colors, StatusColors status) {
+    final base = ThemeData(colorScheme: colors);
+    final text = base.textTheme;
+    TextStyle style(TextStyle? of, double size, FontWeight weight,
+            {double height = 1.35, Color? color}) =>
+        of!.copyWith(
+          fontSize: size,
+          fontWeight: weight,
+          height: height,
+          letterSpacing: 0,
+          color: color ?? colors.onSurface,
+        );
+    final quiet = colors.onSurfaceVariant;
+    final textTheme = text.copyWith(
+      displaySmall: style(text.displaySmall, 34, FontWeight.w300, height: 1.1),
+      headlineMedium:
+          style(text.headlineMedium, 26, FontWeight.w700, height: 1.2),
+      headlineSmall:
+          style(text.headlineSmall, 22, FontWeight.w700, height: 1.25),
+      titleLarge: style(text.titleLarge, 20, FontWeight.w600, height: 1.25),
+      titleMedium: style(text.titleMedium, 16, FontWeight.w600),
+      titleSmall: style(text.titleSmall, 14, FontWeight.w600),
+      bodyLarge: style(text.bodyLarge, 16, FontWeight.w400, height: 1.45),
+      bodyMedium: style(text.bodyMedium, 14, FontWeight.w400, height: 1.45),
+      bodySmall: style(text.bodySmall, 13, FontWeight.w400, color: quiet),
+      labelLarge: style(text.labelLarge, 15, FontWeight.w600),
+      labelMedium: style(text.labelMedium, 13, FontWeight.w600, color: quiet),
+      labelSmall: style(text.labelSmall, 12, FontWeight.w500, color: quiet),
+    );
+
+    const buttonSize = Size(64, 48);
+    final buttonShape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+    final cardShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: colors.outlineVariant),
+    );
+    OutlineInputBorder border(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: width),
+        );
+
+    return base.copyWith(
+      scaffoldBackgroundColor: colors.surface,
+      textTheme: textTheme,
+      extensions: [status],
+      appBarTheme: AppBarTheme(
+        backgroundColor: colors.surface,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: textTheme.titleLarge,
+      ),
+      cardTheme: CardThemeData(
+        color: colors.surfaceContainerLow,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: cardShape,
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: colors.onSurfaceVariant,
+        titleTextStyle: textTheme.bodyLarge,
+        subtitleTextStyle: textTheme.bodySmall,
+      ),
+      dividerTheme: DividerThemeData(
+          color: colors.outlineVariant, space: 1, thickness: 1),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: buttonSize,
+          shape: buttonShape,
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: buttonSize,
+          shape: buttonShape,
+          side: BorderSide(color: colors.outline),
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: buttonShape,
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: colors.primaryContainer,
+          selectedForegroundColor: colors.onPrimaryContainer,
+          side: BorderSide(color: colors.outlineVariant),
+          textStyle: textTheme.labelMedium,
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colors.primary,
+        foregroundColor: colors.onPrimary,
+        elevation: 2,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colors.surfaceContainerLow,
+        hintStyle: textTheme.bodyLarge?.copyWith(color: quiet),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: Gaps.l, vertical: 14),
+        enabledBorder: border(colors.outlineVariant),
+        focusedBorder: border(colors.primary, 2),
+        errorBorder: border(colors.error),
+        focusedErrorBorder: border(colors.error, 2),
+        disabledBorder: border(colors.outlineVariant),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        selectedColor: colors.primaryContainer,
+        side: BorderSide(color: colors.outlineVariant),
+        labelStyle: textTheme.bodyMedium,
+        secondaryLabelStyle:
+            textTheme.bodyMedium?.copyWith(color: colors.onPrimaryContainer),
+        checkmarkColor: colors.onPrimaryContainer,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.surfaceContainerLow,
+        indicatorColor: colors.primaryContainer,
+        height: 68,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
+            textTheme.labelSmall!.copyWith(
+                color: states.contains(WidgetState.selected)
+                    ? colors.onSurface
+                    : quiet)),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? colors.onPrimaryContainer
+                : quiet)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surfaceContainer,
+        modalBackgroundColor: colors.surfaceContainer,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surfaceContainerHigh,
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: textTheme.bodyMedium,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: colors.inverseSurface,
+        contentTextStyle:
+            textTheme.bodyMedium?.copyWith(color: colors.onInverseSurface),
+        actionTextColor: colors.inversePrimary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
 }

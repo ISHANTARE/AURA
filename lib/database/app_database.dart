@@ -1,215 +1,154 @@
-﻿import 'dart:io';
-import 'package:flutter/foundation.dart';
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
-
-import 'tables/workspaces_table.dart';
-import 'tables/workspace_sections_table.dart';
-import 'tables/items_table.dart';
-import 'tables/reminders_schedule_table.dart';
-import 'tables/notes_table.dart';
-import 'tables/shared_content_table.dart';
-import 'tables/notification_log_table.dart';
-import 'tables/ai_actions_log_table.dart';
-import 'tables/offline_queue_table.dart';
-import 'tables/daily_log_table.dart';
-import 'tables/sync_queue_table.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' show Database, SqliteException;
 
 import 'daos/item_dao.dart';
-import 'daos/workspace_dao.dart';
-import 'daos/notification_dao.dart';
 import 'daos/offline_queue_dao.dart';
-import 'daos/daily_log_dao.dart';
-import 'daos/shared_content_dao.dart';
-
-export 'tables/workspaces_table.dart';
-export 'tables/workspace_sections_table.dart';
-export 'tables/items_table.dart';
-export 'tables/reminders_schedule_table.dart';
-export 'tables/notes_table.dart';
-export 'tables/shared_content_table.dart';
-export 'tables/notification_log_table.dart';
-export 'tables/ai_actions_log_table.dart';
-export 'tables/offline_queue_table.dart';
-export 'tables/daily_log_table.dart';
-export 'tables/sync_queue_table.dart';
+import 'daos/workspace_dao.dart';
+import 'migrations/to_v6.dart';
+import 'migrations/to_v7.dart';
+import 'tables/attachments_table.dart';
+import 'tables/daily_log_table.dart';
+import 'tables/item_reminders_table.dart';
+import 'tables/items_table.dart';
+import 'tables/offline_queue_table.dart';
+import 'tables/workspaces_table.dart';
 
 export 'daos/item_dao.dart';
-export 'daos/workspace_dao.dart';
-export 'daos/notification_dao.dart';
 export 'daos/offline_queue_dao.dart';
-export 'daos/daily_log_dao.dart';
-export 'daos/shared_content_dao.dart';
+export 'daos/workspace_dao.dart';
+export 'tables/attachments_table.dart';
+export 'tables/daily_log_table.dart';
+export 'tables/item_reminders_table.dart';
+export 'tables/items_table.dart';
+export 'tables/offline_queue_table.dart';
+export 'tables/workspaces_table.dart';
 
 part 'app_database.g.dart';
 
-bool _isAlreadyExistsError(Object error) {
-  final msg = error.toString().toLowerCase();
-  return msg.contains('already exists') || msg.contains('duplicate column');
-}
-
-/// AURA v2 Single SQLite Database
+/// AURA's only database, the source of truth for everything the user saved.
 ///
-/// Clean Architecture Rule: All database writes MUST go through DAOs or Use Cases.
-/// Never access database instance directly inside widgets.
+/// The app, the capture sheet, the share sheet and background work each open
+/// their own connection to it.
 @DriftDatabase(
   tables: [
     Workspaces,
-    WorkspaceSections,
     Items,
-    RemindersSchedule,
-    Notes,
-    SharedContents,
-    NotificationLogs,
-    AiActionsLogs,
-    OfflineQueues,
+    ItemReminders,
+    Attachments,
     DailyLogs,
-    SyncQueues,
+    OfflineQueues,
   ],
-  daos: [
-    ItemDao,
-    WorkspaceDao,
-    NotificationDao,
-    OfflineQueueDao,
-    DailyLogDao,
-    SharedContentDao,
-  ],
+  daos: [ItemDao, WorkspaceDao, OfflineQueueDao],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
+  AppDatabase.at(File file) : super(_connect(file));
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
+        // Two connections can get here together, or the app can be killed
+        // half-way, so creating and upgrading must be safe to repeat.
+        onCreate: (m) => transaction(() async {
+          for (final index in allSchemaEntities.whereType<Index>()) {
+            await customStatement('DROP INDEX IF EXISTS ${index.entityName}');
+          }
           await m.createAll();
-        },
+        }),
         onUpgrade: (m, from, to) async {
-          if (from < 2) {
-            // Idempotently create any tables missing from schema v1.
-            // Only 'already exists' errors are ignored; genuine I/O errors rethrow.
-            for (final table in allTables) {
-              try {
-                await m.createTable(table);
-              } catch (e) {
-                if (_isAlreadyExistsError(e)) {
-                  debugPrint('Migration v$fromâ†’v2: '
-                      'createTable(${table.actualTableName}) skipped (already exists).');
-                } else {
-                  rethrow;
-                }
-              }
-            }
+          if (from < 6) {
+            // Rebuilding a table is only possible with this off, and it cannot
+            // be changed inside a transaction.
+            await customStatement('PRAGMA foreign_keys = OFF');
+            await transaction(() => migrateToV6(this, m, from));
           }
-          if (from < 3) {
-            // Add parentId column for subtask support
-            try {
-              await m.addColumn(items, items.parentId);
-            } catch (e) {
-              if (_isAlreadyExistsError(e)) {
-                debugPrint('Migration v$fromâ†’v3: addColumn(parent_id) skipped (already exists).');
-              } else {
-                rethrow;
-              }
-            }
-          }
-          if (from < 4) {
-            // Add soundUri column for per-alarm ringtone persistence
-            try {
-              await m.addColumn(items, items.soundUri);
-            } catch (e) {
-              if (_isAlreadyExistsError(e)) {
-                debugPrint('Migration v$fromâ†’v4: addColumn(sound_uri) skipped (already exists).');
-              } else {
-                rethrow;
-              }
-            }
-          }
-          if (from < 5) {
-            // Add secondary indexes for Items table query performance
-            final indexStatements = [
-              'CREATE INDEX IF NOT EXISTS items_workspace_id_idx ON items (workspace_id, deleted_at);',
-              'CREATE INDEX IF NOT EXISTS items_category_idx ON items (category, deleted_at);',
-              'CREATE INDEX IF NOT EXISTS items_kind_idx ON items (kind, deleted_at);',
-              'CREATE INDEX IF NOT EXISTS items_status_priority_idx ON items (status, priority, deleted_at);',
-              'CREATE INDEX IF NOT EXISTS items_fire_at_idx ON items (fire_at);',
-              'CREATE INDEX IF NOT EXISTS items_deadline_idx ON items (deadline);',
-              'CREATE INDEX IF NOT EXISTS items_parent_id_idx ON items (parent_id);',
-            ];
-            for (final sql in indexStatements) {
-              try {
-                await customStatement(sql);
-              } catch (e) {
-                if (_isAlreadyExistsError(e)) {
-                  debugPrint('Migration v$fromâ†’v5: index already exists.');
-                } else {
-                  rethrow;
-                }
-              }
-            }
-          }
+          await transaction(() => migrateToV7(this, m));
         },
         beforeOpen: (details) async {
-          if (details.versionBefore != null && details.versionBefore! > schemaVersion) {
-            debugPrint('Database version is newer than supported app schema');
-          }
-          await customStatement('PRAGMA busy_timeout = 10000;');
-          await customStatement('PRAGMA foreign_keys = ON;');
-          await customStatement('PRAGMA cache_size = 2000;');
+          await customStatement('PRAGMA busy_timeout = 10000');
+          await customStatement('PRAGMA foreign_keys = ON');
         },
       );
 
-  /// Safely wipes all data from all tables using typed delete queries
-  /// so Drift stream observers are immediately notified of empty tables.
+  /// Waits for its turn at the start.
+  ///
+  /// SQLite lets a transaction begin by reading. If another connection then
+  /// writes first, this one fails at once instead of waiting. Writing this
+  /// constant, which nothing reads, takes the lock before anything is read.
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function() action, {
+    bool requireNew = false,
+  }) =>
+      super.transaction(() async {
+        await customStatement('PRAGMA application_id = 1096110657');
+        return action();
+      }, requireNew: requireNew);
+
+  /// Re-runs every live query. The capture sheet, the share sheet and
+  /// background work write through their own connections, which live queries
+  /// here cannot notice.
+  void refreshFromDisk() => markTablesUpdated(allTables);
+
+  /// Deletes everything the user saved.
   Future<void> wipeAllData() async {
-    await customStatement('PRAGMA foreign_keys = OFF;');
-    try {
-      await transaction(() async {
-        for (final table in allTables.toList().reversed) {
-          await delete(table).go();
-        }
-      });
-    } finally {
-      await customStatement('PRAGMA foreign_keys = ON;');
-    }
-    try {
-      await customStatement('VACUUM;').timeout(const Duration(seconds: 3));
-    } catch (e) {
-      debugPrint('wipeAllData: VACUUM skipped or timed out: $e');
-    }
+    await transaction(() async {
+      // In this order, no row points to one that is already gone.
+      await delete(attachments).go();
+      await delete(itemReminders).go();
+      await delete(dailyLogs).go();
+      await delete(items).go();
+      await delete(workspaces).go();
+      await delete(offlineQueues).go();
+    });
+    // Without these, the deleted text would stay readable in the two files.
+    await customStatement('VACUUM');
+    await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
   }
 }
 
-/// Opens the SQLite database file in the application document directory.
-LazyDatabase _openConnection() {
+QueryExecutor _openConnection() {
   return LazyDatabase(() async {
     final dir = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dir.path, 'aura.db'));
-    return NativeDatabase.createInBackground(
+    return _connect(File(p.join(dir.path, 'aura.db')));
+  });
+}
+
+QueryExecutor _connect(File file) => NativeDatabase.createInBackground(
       file,
-      setup: (rawDb) {
-        // ALWAYS set busy_timeout FIRST so any lock contention waits up to 10s instead of instantly failing
-        rawDb.execute('PRAGMA busy_timeout = 10000;');
-        try {
-          final result = rawDb.select('PRAGMA journal_mode;');
-          final mode = result.isNotEmpty && result.first.isNotEmpty
-              ? result.first.values.first?.toString().toLowerCase()
-              : null;
-          // Only switch to WAL mode if not already active; prevents acquiring exclusive lock unnecessarily
-          if (mode != 'wal') {
-            rawDb.execute('PRAGMA journal_mode = WAL;');
-          }
-        } catch (e) {
-          debugPrint('setup: PRAGMA journal_mode check error: $e');
-        }
-        rawDb.execute('PRAGMA synchronous = NORMAL;');
-        rawDb.execute('PRAGMA foreign_keys = ON;');
+      setup: (db) {
+        // First, so that everything after it waits for other connections
+        // instead of failing.
+        db.execute('PRAGMA busy_timeout = 10000');
+        _useWal(db);
+        db.execute('PRAGMA synchronous = NORMAL');
+        db.execute('PRAGMA foreign_keys = ON');
       },
     );
-  });
+
+/// Lets one connection read while another writes. The file remembers it.
+///
+/// Switching needs the file for itself and does not wait for it, so it is
+/// tried again while another connection is opening the new file.
+void _useWal(Database db) {
+  for (var left = 100;; left--) {
+    try {
+      final mode = db.select('PRAGMA journal_mode').first.values.first;
+      if (mode.toString().toLowerCase() != 'wal') {
+        db.execute('PRAGMA journal_mode = WAL');
+      }
+      return;
+    } on SqliteException catch (e) {
+      if (e.resultCode != 5 || left == 0) rethrow; // 5: locked by another.
+      sleep(const Duration(milliseconds: 50));
+    }
+  }
 }

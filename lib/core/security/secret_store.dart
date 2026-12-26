@@ -1,86 +1,103 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Encrypted storage for user secrets (API keys), backed by
-/// flutter_secure_storage (Android Keystore / encrypted SharedPreferences).
+import '../config/ai_providers.dart';
+import '../log.dart';
+
+/// The phone could not store a secret safely.
+class SecretStoreException implements Exception {
+  const SecretStoreException();
+
+  @override
+  String toString() =>
+      'This phone could not store the key safely, so it was not saved.';
+}
+
+/// Encrypted storage for API keys.
 ///
-/// Migrates the legacy plaintext `LLM_API_KEY` SharedPreferences entry once,
-/// guarded by the `secure_migration_v1` flag, so existing installs keep working.
+/// Every key belongs to one server, so changing the provider can never send a
+/// key to somebody else. There is no unencrypted fallback: if the phone cannot
+/// encrypt, the key is not saved and the user is told.
 class SecretStore {
+  const SecretStore();
+
+  // The catches below are bare on purpose: a missing plugin throws an Error in
+  // some engines, not an Exception.
+
   static const FlutterSecureStorage _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(
+      encryptedSharedPreferences: true,
+      // After a restore on a new phone the old entries cannot be decrypted.
+      // Start again rather than failing for ever.
+      resetOnError: true,
+    ),
   );
 
-  static const String _apiKeyKey = 'aura.llm.api_key';
+  static const String _legacySecureKey = 'aura.llm.api_key';
   static const String _legacyPrefsKey = 'LLM_API_KEY';
-  static const String _migrationGuard = 'secure_migration_v1';
 
-  /// Read the LLM API key. Falls back to (and lazily migrates) the legacy
-  /// plaintext SharedPreferences value when the secure entry is empty.
-  Future<String> readApiKey() async {
-    try {
-      final secure = await _storage.read(key: _apiKeyKey);
-      if (secure != null && secure.isNotEmpty) return secure;
-    } catch (_) {
-      // Secure storage unavailable (rare OEM failure / tests) — fall through
-      // to prefs so capture keeps working; never crash the pipeline here.
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final legacy = prefs.getString(_legacyPrefsKey) ?? '';
-    if (legacy.isNotEmpty) {
-      await writeApiKey(legacy);
-      return legacy;
-    }
-    return '';
+  static String _slot(String baseUrl) {
+    final uri = Uri.tryParse(AiProvider.normalizeBaseUrl(baseUrl));
+    return 'aura.llm.api_key@${uri?.authority.toLowerCase() ?? ''}';
   }
 
-  Future<void> writeApiKey(String value) async {
+  /// The key for the server at [baseUrl], or an empty string.
+  Future<String> readApiKey(String baseUrl) async {
     try {
-      if (value.isEmpty) {
-        await _storage.delete(key: _apiKeyKey);
+      return await _storage.read(key: _slot(baseUrl)) ?? '';
+    } catch (e) {
+      logFailure('The API key could not be read', e);
+      return '';
+    }
+  }
+
+  /// Saves the key for the server at [baseUrl]. An empty [value] deletes it.
+  ///
+  /// Throws a [SecretStoreException] if the phone cannot do that.
+  Future<void> writeApiKey(String baseUrl, String value) async {
+    final key = value.trim();
+    try {
+      if (key.isEmpty) {
+        await _storage.delete(key: _slot(baseUrl));
       } else {
-        await _storage.write(key: _apiKeyKey, value: value);
+        await _storage.write(key: _slot(baseUrl), value: key);
       }
     } catch (_) {
-      // Persist to prefs as last resort so the key is not silently lost.
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_legacyPrefsKey, value);
-      return;
+      throw const SecretStoreException();
     }
-    // Key now lives in secure storage — scrub the plaintext copy.
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.containsKey(_legacyPrefsKey)) {
-      await prefs.remove(_legacyPrefsKey);
-    }
-    await prefs.setBool(_migrationGuard, true);
   }
 
-  /// One-time explicit migration for app startup. Idempotent.
+  Future<void> deleteAll() async {
+    try {
+      await _storage.deleteAll();
+    } catch (_) {
+      throw const SecretStoreException();
+    }
+  }
+
+  /// Moves the single key of versions before 2.2 to the server it was used
+  /// with, and removes the unencrypted copy that some of them kept.
   Future<void> migrateLegacyKey() async {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_migrationGuard) ?? false) return;
-
-    final legacy = prefs.getString(_legacyPrefsKey);
-    if (legacy == null || legacy.isEmpty) {
-      await prefs.setBool(_migrationGuard, true);
-      return;
-    }
-
-    String? secure;
+    String? old = prefs.getString(_legacyPrefsKey);
     try {
-      secure = await _storage.read(key: _apiKeyKey);
-    } catch (_) {
-      secure = null;
+      final secure = await _storage.read(key: _legacySecureKey);
+      if (secure != null && secure.isNotEmpty) old = secure;
+    } catch (e) {
+      logFailure('The old API key could not be read', e);
+      return; // Try again at the next start.
     }
-    if (secure == null || secure.isEmpty) {
+    if (old != null && old.isNotEmpty) {
+      final server =
+          prefs.getString('LLM_BASE_URL') ?? AiProvider.gemini.baseUrl;
       try {
-        await _storage.write(key: _apiKeyKey, value: legacy);
+        if ((await readApiKey(server)).isEmpty) await writeApiKey(server, old);
+        await _storage.delete(key: _legacySecureKey);
       } catch (_) {
-        return; // Keep plaintext fallback; retry next launch.
+        return;
       }
     }
     await prefs.remove(_legacyPrefsKey);
-    await prefs.setBool(_migrationGuard, true);
+    await prefs.remove('secure_migration_v1');
   }
 }

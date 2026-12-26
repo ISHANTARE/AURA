@@ -1,22 +1,27 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:go_router/go_router.dart';
 
-import 'core/router/app_router.dart';
-import 'core/providers/clock_providers.dart';
+import 'core/log.dart';
+import 'core/navigation/router.dart';
+import 'core/providers.dart';
+import 'core/settings/app_settings.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/theme_provider.dart';
-import 'platform/overlay_channel.dart';
-import 'features/capture/domain/services/offline_queue_processor.dart';
-import 'features/home/presentation/providers/home_providers.dart';
-import 'features/reminders/data/services/dnd_service.dart';
-import 'features/reminders/data/services/notification_service.dart';
-import 'features/reminders/domain/entities/reminder_models.dart';
-import 'features/reminders/domain/services/reminder_scheduling_service.dart';
+import 'core/time/time_text.dart';
+import 'core/widgets/feedback.dart';
+import 'features/capture/presentation/capture_controller.dart';
+import 'features/capture/presentation/capture_sheet.dart';
+import 'features/home/presentation/home_screen.dart';
+import 'features/items/data/attachment_store.dart';
+import 'features/reminders/data/alerts_channel.dart';
+import 'features/reminders/domain/alert_sync.dart';
 
-/// Root application widget.
-/// Consumes the router and theme — both Riverpod-aware.
+/// The app itself. The capture sheet and the share sheet over other apps are
+/// `SheetApp`.
 class AuraApp extends ConsumerStatefulWidget {
   const AuraApp({super.key});
 
@@ -25,199 +30,110 @@ class AuraApp extends ConsumerStatefulWidget {
 }
 
 class _AuraAppState extends ConsumerState<AuraApp> with WidgetsBindingObserver {
-  StreamSubscription<String?>? _notificationSub;
+  static const _navigation = MethodChannel('aura/navigation');
+
+  late final GoRouter _router =
+      createRouter(onboardingDone: ref.read(settingsProvider).onboardingDone);
+  StreamSubscription<void>? _connection;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-
-    // Listen for notification taps for deep linking
-    _notificationSub = NotificationService()
-        .selectNotificationStream
-        .listen(_onNotificationTapPayload);
-
-    // Listen for global floating orb taps from native system overlay
-    OverlayChannel.listenToOrbTaps(() {
-      final router = ref.read(appRouterProvider);
-      router.push('/capture-overlay');
+    AlertsChannel.channel.setMethodCallHandler((call) async {
+      if (call.method == 'sync') await _catchUp();
     });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // If running inside the pre-warmed background capture engine,
-      // skip heavy main-app sweeps to prevent duplicate DB contention.
-      final initialRoute = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
-      if (initialRoute == '/capture-overlay') {
-        return;
-      }
-
-      // Start DND service
-      ref.read(dndServiceProvider);
-
-      // Start the offline capture queue processor (drains when back online)
-      ref.read(offlineQueueProcessorProvider);
-
-      // Auto-start system-level floating orb if permission is granted
-      OverlayChannel.autoStartIfPermitted();
-
-      // Run nudge & overdue evaluation
-      _onAppActive();
+    _navigation.setMethodCallHandler((call) async {
+      // Android gets its answer at once. The user may have to give one first.
+      if (call.method == 'routeWaiting') unawaited(_quietly(_openWaitingRoute));
     });
+    _connection = ref
+        .read(connectionProvider)
+        .restored
+        .listen((_) => _quietly(_sortWaiting));
+    unawaited(_start());
   }
 
   @override
   void dispose() {
-    _notificationSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    AlertsChannel.channel.setMethodCallHandler(null);
+    _navigation.setMethodCallHandler(null);
+    _connection?.cancel();
+    _router.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      final initialRoute = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
-      if (initialRoute == '/capture-overlay') {
-        return;
-      }
-      // Roll "today" windows over if we were suspended across midnight.
-      _notifyDayRefresh();
-      _onAppActive();
-    }
+    if (state == AppLifecycleState.resumed) unawaited(_catchUp());
   }
 
-  Future<void> _onAppActive() async {
-    // Each startup job runs isolated: one failing step must never starve the
-    // remaining ones (a thrown exact-alarm exception used to kill them all).
-    // Process any actions triggered in background notifications first.
-    await _guarded('background-actions', _processPendingBackgroundActions);
+  Future<void> _start() async {
+    await _quietly(_openWaitingRoute);
+    await _catchUp();
+    await _quietly(ref.read(itemServiceProvider).purgeDeleted);
+    await _quietly(AttachmentStore(ref.read(databaseProvider)).removeLeftovers);
+  }
 
-    // Concurrently evaluate independent startup background tasks to prevent
-    // sequential blocking jank on app resume.
-    await Future.wait([
-      _guarded('briefing-scheduler',
-          () => ref.read(briefingSchedulerProvider).onAppActive()),
-      _guarded('recurring-reset',
-          () => ref.read(recurringTaskResetProvider).execute()),
-      _guarded(
-          'nudges', () => ref.read(nudgeEngineProvider).evaluateAndNudge()),
-      _guarded('overdue-check',
-          () => ref.read(overdueReminderUseCaseProvider).execute()),
-    ]);
+  /// Brings in what happened while the app was not looking: buttons on
+  /// notifications, captures from other apps, a journey to another time zone.
+  Future<void> _catchUp() async {
+    await _quietly(() => ref.read(prefsProvider).setBool(AlertSync.key24Hour,
+        WidgetsBinding.instance.platformDispatcher.alwaysUse24HourFormat));
+    await ref.read(alertSyncProvider).catchUp(ref.read(itemServiceProvider));
+    ref.read(databaseProvider).refreshFromDisk();
+    await _quietly(_sortWaiting);
+  }
 
-    // Heal DB ↔ OS schedule drift (fired marks, recurring advances, reboot
-    // recovery). Cheap when everything is already in sync.
-    await _guarded(
-      'schedule-resync',
-      () => ref.read(reminderSchedulingServiceProvider).resynchronizeAll(),
+  /// Reads the captures that waited for a connection, and says what was saved.
+  Future<void> _sortWaiting() async {
+    final saved = await ref.read(waitingCapturesProvider).run();
+    final context = _router.routerDelegate.navigatorKey.currentContext;
+    if (saved.isEmpty || context == null || !context.mounted) return;
+    showDone(
+      context,
+      saved.length == 1
+          ? savedMessage(context, saved.single)
+          : '${saved.length} captures that waited are saved',
+      undo: () async {
+        for (final each in saved) {
+          await each.undo?.call();
+        }
+      },
     );
   }
 
-  Future<void> _guarded(String label, Future<void> Function() step) async {
+  Future<void> _openWaitingRoute() async {
+    final route = await _navigation.invokeMethod<String>('takeRoute');
+    if (route != null && ref.read(settingsProvider).onboardingDone) {
+      // The morning summary is about today.
+      if (route == '/') ref.read(chosenDayProvider.notifier).state = null;
+      await openRoute(_router, route);
+    }
+  }
+
+  /// One step that fails must not stop the others.
+  Future<void> _quietly(Future<Object?> Function() step) async {
     try {
       await step();
-    } catch (e, st) {
-      debugPrint('_onAppActive[$label] failed: $e\n$st');
-    }
-  }
-
-  void _notifyDayRefresh() {
-    try {
-      ref.read(dayRefreshProvider.notifier).notifyResumed();
-    } catch (e) {
-      debugPrint('day refresh failed: $e');
-    }
-  }
-
-  Future<void> _processPendingBackgroundActions() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      // Support both new list queue and legacy single item for migration
-      final actions = prefs.getStringList('pending_bg_actions') ?? <String>[];
-      final legacyAction = prefs.getString('pending_bg_action');
-      if (legacyAction != null && legacyAction.isNotEmpty) {
-        actions.add(legacyAction);
-        await prefs.remove('pending_bg_action');
-      }
-
-      if (actions.isEmpty) return;
-      await prefs.remove('pending_bg_actions');
-
-      final itemDao = ref.read(itemDaoProvider);
-      final snoozeUseCase = ref.read(snoozeReminderUseCaseProvider);
-      final idPattern = RegExp(r'^[a-zA-Z0-9_\-]{1,64}$');
-
-      for (final pendingAction in actions) {
-        final parts = pendingAction.split(':');
-        if (parts.length < 2) continue;
-
-        final action = parts[0];
-        final payload = parts.sublist(1).join(':');
-        final rawItemId = payload.startsWith('item:') ? payload.substring(5) : payload;
-        final itemId = rawItemId.trim();
-
-        if (!idPattern.hasMatch(itemId)) {
-          debugPrint('Discarding invalid pending background action item ID: ');
-          continue;
-        }
-
-        if (action == 'MARK_DONE') {
-          await itemDao.updateStatus(itemId, 'completed');
-        } else if (action == 'SNOOZE_30M') {
-          final item = await itemDao.getById(itemId);
-          if (item != null) {
-            await snoozeUseCase.execute(
-              reminderId: itemId,
-              taskTitle: item.title,
-              taskId: itemId,
-              preset: SnoozePreset.minutes30,
-            );
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Error processing pending background actions: ');
-    }
-  }
-
-  /// Unified notification tap grammar:
-  ///   route:<location> | item:<itemId> | alarm:<alarmId>
-  /// Legacy bare UUID payloads (pre-codec schedules) are tolerated as items.
-  void _onNotificationTapPayload(String? payload) {
-    if (payload == null || payload.isEmpty) return;
-
-    final router = ref.read(appRouterProvider);
-
-    if (payload.startsWith('route:')) {
-      final route = payload.substring(6);
-      if (route == '/briefing') {
-        router.go(Routes.briefing);
-      } else {
-        router.push(route);
-      }
-    } else if (payload.startsWith('item:')) {
-      router.push(Routes.taskRoute(payload.substring(5)));
-    } else if (payload.startsWith('alarm:')) {
-      // Alarms are Items — open their detail view.
-      router.push(Routes.taskRoute(payload.substring(6)));
-    } else {
-      // Legacy bare-id payload from an old schedule.
-      router.push(Routes.taskRoute(payload));
+    } catch (e, stack) {
+      logFailure('A step of the start failed', e, stack);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final router = ref.watch(appRouterProvider);
-    final accent = ref.watch(themeAccentProvider);
-    final themeMode = ref.watch(themeModeProvider);
-
+    final settings = ref.watch(settingsProvider);
     return MaterialApp.router(
       title: 'AURA',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(accent.color),
-      darkTheme: AppTheme.dark(accent.color),
-      themeMode: themeMode,
-      routerConfig: router,
+      theme: AppTheme.of(settings.accent, Brightness.light),
+      darkTheme: AppTheme.of(settings.accent, Brightness.dark),
+      themeMode: settings.themeMode,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: appLocales,
+      routerConfig: _router,
     );
   }
 }
