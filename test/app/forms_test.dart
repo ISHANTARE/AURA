@@ -520,26 +520,26 @@ void main() {
     await closeApp(tester);
   });
 
-  testWidgets('an alarm for a time that has passed says which day it rings',
-      (tester) async {
-    await openApp(tester, phone, const AuraApp());
-    await tap(tester, 'Alarms');
-    await tap(tester, find.byIcon(Icons.add).last);
-    await tap(tester, 'Tap to choose the time');
-    await tap(tester, Icons.keyboard_outlined);
-    // Midnight is over on every day.
-    await tester.enterText(find.byType(TextField).at(0), '12');
-    await tester.enterText(find.byType(TextField).at(1), '00');
-    if (find.text('AM').evaluate().isNotEmpty) await tap(tester, 'AM');
-    await tap(tester, 'OK');
-    expect(find.text('Tomorrow'), findsOneWidget);
-    await tap(tester, 'Date');
-    await tap(tester, '${today.day}');
-    await tap(tester, 'OK');
-    expect(find.text('Today'), findsNothing);
-    expect(find.text('Tomorrow'), findsOneWidget);
-    await closeApp(tester);
-  });
+  for (final hour in const [7, 12, 22]) {
+    testWidgets('at $hour:34, an alarm for 6:05 says that it rings tomorrow',
+        (tester) async {
+      final now = DateTime(today.year, today.month, today.day, hour, 34);
+      await openApp(tester, phone, const AuraApp(),
+          overrides: [nowProvider.overrideWith(() => _TestClock(now))]);
+      await tap(tester, 'Alarms');
+      await tap(tester, find.byIcon(Icons.add).last);
+      await tap(tester, 'Tap to choose the time');
+      await chooseTime(tester, 6, 5);
+      expect(find.text('6:05 AM'), findsOneWidget);
+      expect(find.text('Tomorrow'), findsOneWidget);
+      await tap(tester, 'Date');
+      await tap(tester, '${today.day}');
+      await tap(tester, 'OK');
+      expect(find.text('Today'), findsNothing);
+      expect(find.text('Tomorrow'), findsOneWidget);
+      await closeApp(tester);
+    });
+  }
 
   testWidgets('an alarm is not offered a workspace', (tester) async {
     await openApp(tester, phone, const AuraApp(), fill: (db) async {

@@ -58,6 +58,22 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// Types a time into the open time picker and closes it. The page behind has
+/// text fields, too.
+Future<void> chooseTime(WidgetTester tester, int hour, int minute) async {
+  Finder inPicker(Finder finder) =>
+      find.descendant(of: find.byType(TimePickerDialog), matching: finder);
+  await tap(tester, inPicker(find.byIcon(Icons.keyboard_outlined)));
+  final half = inPicker(find.text(hour < 12 ? 'AM' : 'PM'));
+  final hasHalves = half.evaluate().isNotEmpty;
+  if (hasHalves) await tap(tester, half);
+  final fields = inPicker(find.byType(TextField));
+  await tester.enterText(
+      fields.first, '${hasHalves ? (hour + 11) % 12 + 1 : hour}');
+  await tester.enterText(fields.last, '$minute'.padLeft(2, '0'));
+  await tap(tester, inPicker(find.text('OK')));
+}
+
 /// Taps a text, an icon or anything else that [what] finds, and scrolls to it
 /// if necessary.
 Future<void> tap(WidgetTester tester, Object what) async {

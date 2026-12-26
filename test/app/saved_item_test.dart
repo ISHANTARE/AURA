@@ -321,11 +321,9 @@ void main() {
     await tap(tester, find.byTooltip('Remove time'));
     await tap(tester, 'Undo');
     await tap(tester, 'Time');
-    await tap(tester, Icons.keyboard_outlined);
-    await tester.enterText(find.byType(TextField).at(0), '12');
-    await tester.enterText(find.byType(TextField).at(1), '00');
-    await tap(tester, 'AM');
-    await tap(tester, 'OK');
+    await chooseTime(tester, 0, 0);
+    expect(find.text('12:00 AM'), findsOneWidget);
+    expect(find.text('Call Dad'), findsOneWidget);
     expect(warning, findsOneWidget);
     await closeApp(tester);
   });
